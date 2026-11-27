@@ -69,6 +69,42 @@ namespace
 		return error ? std::string() : path.string();
 	}
 
+	int readThreadCount(const int processId)
+	{
+		std::ifstream file(procPath(processId, "status"));
+
+		std::string line;
+
+		while (std::getline(file, line))
+		{
+			if (!line.starts_with("Threads:"))
+				continue;
+
+			int threadCount = 0;
+			std::istringstream(line.substr(std::strlen("Threads:"))) >> threadCount;
+
+			return threadCount;
+		}
+
+		return 0;
+	}
+
+	std::string readProcessName(const int processId)
+	{
+		const std::string comm = readComm(processId);
+		const std::string lowerComm = toLower(comm);
+
+		const std::string executableName = baseName(readExecutablePath(processId));
+		if (!executableName.empty() && toLower(executableName).starts_with(lowerComm))
+			return executableName;
+
+		const std::string argumentName = baseName(readArgumentZero(processId));
+		if (!argumentName.empty() && toLower(argumentName).starts_with(lowerComm))
+			return argumentName;
+
+		return comm;
+	}
+
 	bool nameMatches(const std::string& candidate, const std::string& wanted)
 	{
 		if (candidate.empty())
@@ -92,11 +128,11 @@ namespace
 		return !comm.empty() && comm.size() >= 15 && wanted.starts_with(comm);
 	}
 
-	int findProcessId(const std::string& processName)
+	std::vector<int> listProcessIds()
 	{
-		const std::string wanted = toLower(processName);
 		const int ownProcessId = static_cast<int>(getpid());
 
+		std::vector<int> processIds;
 		std::error_code error;
 
 		for (const auto& entry : std::filesystem::directory_iterator("/proc", error))
@@ -109,6 +145,18 @@ namespace
 			if (parseError != std::errc() || end != name.data() + name.size() || processId == ownProcessId)
 				continue;
 
+			processIds.push_back(processId);
+		}
+
+		return processIds;
+	}
+
+	int findProcessId(const std::string& processName)
+	{
+		const std::string wanted = toLower(processName);
+
+		for (const int processId : listProcessIds())
+		{
 			if (processMatches(processId, wanted))
 				return processId;
 		}
@@ -193,6 +241,18 @@ namespace
 		                      { return mapping.path == executablePath; });
 	}
 
+	Driver::ProcessInfo attachProcess(const int processId, const std::string& moduleName)
+	{
+		targetProcessId = processId;
+
+		if (memoryFile >= 0)
+			close(memoryFile);
+
+		memoryFile = open(procPath(processId, "mem").c_str(), O_RDWR);
+
+		return { processId, findModuleBase(processId, moduleName) };
+	}
+
 	void reportAccessError(const char* operation)
 	{
 		static bool reported = false;
@@ -224,14 +284,7 @@ Driver::ProcessInfo Driver::attach(const std::string& processName)
 	if (!processId)
 		return {};
 
-	targetProcessId = processId;
-
-	if (memoryFile >= 0)
-		close(memoryFile);
-
-	memoryFile = open(procPath(processId, "mem").c_str(), O_RDWR);
-
-	return { processId, findModuleBase(processId, processName) };
+	return attachProcess(processId, processName);
 }
 
 Driver::ProcessInfo Driver::attach(const int processId)
@@ -239,7 +292,22 @@ Driver::ProcessInfo Driver::attach(const int processId)
 	if (!processId || !std::filesystem::exists(procPath(processId, "maps")))
 		return {};
 
-	return attach(baseName(readArgumentZero(processId)).empty() ? readComm(processId) : baseName(readArgumentZero(processId)));
+	return attachProcess(processId, readProcessName(processId));
+}
+
+std::vector<Driver::RunningProcess> Driver::listProcesses()
+{
+	std::vector<RunningProcess> processes;
+
+	for (const int processId : listProcessIds())
+	{
+		if (readArgumentZero(processId).empty())
+			continue;
+
+		processes.push_back({ processId, readProcessName(processId), readThreadCount(processId), readComm(processId) });
+	}
+
+	return processes;
 }
 
 void Driver::read(const uint64_t address, void* buffer, const uint64_t size)

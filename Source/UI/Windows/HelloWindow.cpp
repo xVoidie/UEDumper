@@ -12,6 +12,167 @@
 #include "Common/Logger.hpp"
 #include "UI/Windows/MenuBar.hpp"
 
+#include <algorithm>
+#include <cctype>
+#include <compare>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace
+{
+	constexpr auto processPickerPopup = "Running processes";
+
+	std::vector<Driver::RunningProcess> runningProcesses;
+	char processFilter[64] = { 0 };
+	bool processesNeedSort = false;
+
+	std::weak_ordering compareIgnoreCase(const std::string_view left, const std::string_view right)
+	{
+		return std::lexicographical_compare_three_way(left.begin(), left.end(), right.begin(), right.end(), [](const unsigned char leftCharacter, const unsigned char rightCharacter)
+		                                              { return std::tolower(leftCharacter) <=> std::tolower(rightCharacter); });
+	}
+
+	bool containsIgnoreCase(const std::string_view text, const std::string_view part)
+	{
+		const auto match = std::ranges::search(text, part, [](const unsigned char textCharacter, const unsigned char partCharacter)
+		                                       { return std::tolower(textCharacter) == std::tolower(partCharacter); });
+
+		return !match.empty();
+	}
+
+	bool matchesFilter(const Driver::RunningProcess& process, const std::string_view filter)
+	{
+		if (filter.empty())
+			return true;
+
+		return containsIgnoreCase(process.name, filter) || containsIgnoreCase(process.mainThreadName, filter) || std::to_string(process.processId).starts_with(filter);
+	}
+
+	void refreshProcesses()
+	{
+		runningProcesses = Memory::getRunningProcesses();
+		processesNeedSort = true;
+	}
+
+	void sortProcesses(const ImGuiTableColumnSortSpecs& sortSpecs)
+	{
+		const bool ascending = sortSpecs.SortDirection == ImGuiSortDirection_Ascending;
+
+		std::ranges::stable_sort(runningProcesses, [&](const Driver::RunningProcess& left, const Driver::RunningProcess& right)
+		                         {
+			                         const auto ordering = [&]() -> std::weak_ordering
+			                         {
+				                         switch (sortSpecs.ColumnIndex)
+				                         {
+					                         case 1: return left.processId <=> right.processId;
+					                         case 2: return left.threadCount <=> right.threadCount;
+					                         case 3: return compareIgnoreCase(left.mainThreadName, right.mainThreadName);
+					                         default: return compareIgnoreCase(left.name, right.name);
+				                         }
+			                         }();
+
+			                         return ascending ? ordering < 0 : ordering > 0; });
+	}
+
+	bool renderProcessPicker(Driver::RunningProcess& chosenProcess)
+	{
+		ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		ImGui::SetNextWindowSize(ImVec2(UEDUMPER_LINUX ? 760.0f : 520.0f, 480.0f), ImGuiCond_Appearing);
+
+		if (!ImGui::BeginPopupModal(processPickerPopup, nullptr, ImGuiWindowFlags_NoSavedSettings))
+			return false;
+
+		if (ImGui::IsWindowAppearing())
+		{
+			processFilter[0] = '\0';
+			refreshProcesses();
+			ImGui::SetKeyboardFocusHere();
+		}
+
+		ImGui::SetNextItemWidth(-ImGui::CalcTextSize(ICON_FA_ARROWS_ROTATE " Refresh").x - ImGui::GetStyle().FramePadding.x * 2 - ImGui::GetStyle().ItemSpacing.x);
+		ImGui::InputTextWithHint("##processFilter", UEDUMPER_LINUX ? "Filter by name, main thread or PID" : "Filter by name or PID", processFilter, sizeof(processFilter));
+		ImGui::SameLine();
+
+		if (ImGui::Button(ICON_FA_ARROWS_ROTATE " Refresh"))
+			refreshProcesses();
+
+		constexpr int columnCount = UEDUMPER_LINUX ? 4 : 2;
+		constexpr ImGuiTableFlags tableFlags = ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable | ImGuiTableFlags_Sortable | ImGuiTableFlags_SizingStretchProp;
+
+		bool chosen = false;
+		int shownCount = 0;
+
+		if (ImGui::BeginTable("RunningProcessesTable", columnCount, tableFlags, ImVec2(0, -ImGui::GetFrameHeightWithSpacing())))
+		{
+			ImGui::TableSetupScrollFreeze(0, 1);
+			ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_WidthStretch, 3.0f);
+			ImGui::TableSetupColumn("PID", ImGuiTableColumnFlags_WidthFixed, 80.0f);
+
+#if UEDUMPER_LINUX
+			ImGui::TableSetupColumn("Threads", ImGuiTableColumnFlags_WidthFixed, 85.0f);
+			ImGui::TableSetupColumn("Main Thread Name", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+#endif
+
+			ImGui::TableHeadersRow();
+
+			ImGuiTableSortSpecs* sortSpecs = ImGui::TableGetSortSpecs();
+			if (sortSpecs && sortSpecs->SpecsCount > 0 && (sortSpecs->SpecsDirty || processesNeedSort))
+			{
+				sortProcesses(sortSpecs->Specs[0]);
+				sortSpecs->SpecsDirty = false;
+				processesNeedSort = false;
+			}
+
+			for (const auto& process : runningProcesses)
+			{
+				if (!matchesFilter(process, processFilter))
+					continue;
+
+				shownCount++;
+
+				ImGui::TableNextRow();
+				ImGui::TableNextColumn();
+				ImGui::PushID(process.processId);
+
+				if (ImGui::Selectable(process.name.c_str(), false, ImGuiSelectableFlags_SpanAllColumns))
+				{
+					chosenProcess = process;
+					chosen = true;
+				}
+
+				ImGui::PopID();
+
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", process.processId);
+
+#if UEDUMPER_LINUX
+				ImGui::TableNextColumn();
+				ImGui::Text("%d", process.threadCount);
+
+				ImGui::TableNextColumn();
+				ImGui::TextUnformatted(process.mainThreadName.c_str());
+#endif
+			}
+
+			ImGui::EndTable();
+		}
+
+		const float closeButtonWidth = ImGui::CalcTextSize("Close").x + ImGui::GetStyle().FramePadding.x * 2;
+
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextColored(Theme::Colors::grayedOut, "%d of %zu processes", shownCount, runningProcesses.size());
+		ImGui::SameLine();
+		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - closeButtonWidth);
+
+		if (ImGui::Button("Close") || ImGui::IsKeyPressed(ImGuiKey_Escape) || chosen)
+			ImGui::CloseCurrentPopup();
+
+		ImGui::EndPopup();
+		return chosen;
+	}
+}
+
 windows::HelloWindow::HelloWindow()
 {
 }
@@ -110,7 +271,7 @@ bool windows::HelloWindow::render()
 
 		if (ProcessIDInsteadOfName)
 		{
-			ImGui::PushItemWidth(280);
+			ImGui::PushItemWidth(250);
 			if (PIDInHex)
 				ImGui::Text("Enter running UE Game PID (hex)");
 			else
@@ -126,6 +287,13 @@ bool windows::HelloWindow::render()
 			ImGui::SameLine();
 			if (ImGui::Button("Name"))
 				ProcessIDInsteadOfName = false;
+
+			ImGui::SameLine();
+
+			if (ImGui::Button(ICON_FA_LIST "##ListProcesses"))
+				ImGui::OpenPopup(processPickerPopup);
+
+			ImGui::SetItemTooltip("Pick from running processes");
 			ImGui::EndDisabled();
 
 			auto sPID = std::string(processName);
@@ -145,7 +313,7 @@ bool windows::HelloWindow::render()
 
 		else
 		{
-			ImGui::PushItemWidth(350);
+			ImGui::PushItemWidth(320);
 			ImGui::Text("Enter running UE Game name");
 			ImGui::InputTextWithHint("##gameNameInput", "UEGame-Win64-Shipping.exe", processName, sizeof(processName));
 			ImGui::PopItemWidth();
@@ -155,6 +323,13 @@ bool windows::HelloWindow::render()
 
 			if (ImGui::Button("PID"))
 				ProcessIDInsteadOfName = true;
+
+			ImGui::SameLine();
+
+			if (ImGui::Button(ICON_FA_LIST "##ListProcesses"))
+				ImGui::OpenPopup(processPickerPopup);
+
+			ImGui::SetItemTooltip("Pick from running processes");
 			ImGui::EndDisabled();
 
 			ImGui::SameLine();
@@ -164,6 +339,15 @@ bool windows::HelloWindow::render()
 
 			else if (ImGui::Button(merge(ICON_FA_MAGNIFYING_GLASS, " Find##FindProcess")))
 				Memory::load(std::string(processName));
+		}
+
+		Driver::RunningProcess chosenProcess;
+
+		if (renderProcessPicker(chosenProcess))
+		{
+			Platform::formatTo(processName, "%s", chosenProcess.name.c_str());
+			ProcessIDInsteadOfName = false;
+			Memory::load(chosenProcess.processId);
 		}
 
 		ImGui::Spacing();

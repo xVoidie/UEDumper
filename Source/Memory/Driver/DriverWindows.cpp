@@ -7,6 +7,18 @@ namespace
 {
 	HANDLE processHandle = nullptr;
 
+	std::string toUtf8(const wchar_t* wideText)
+	{
+		const int size = WideCharToMultiByte(CP_UTF8, 0, wideText, -1, nullptr, 0, nullptr, nullptr);
+		if (size <= 1)
+			return {};
+
+		std::string text(static_cast<size_t>(size - 1), '\0');
+		WideCharToMultiByte(CP_UTF8, 0, wideText, -1, text.data(), size, nullptr, nullptr);
+
+		return text;
+	}
+
 	int findProcessId(const std::wstring& processName)
 	{
 		const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -75,6 +87,34 @@ Driver::ProcessInfo Driver::attach(const int processId)
 	processHandle = OpenProcess(PROCESS_ALL_ACCESS, FALSE, static_cast<DWORD>(processId));
 
 	return { processId, findBaseAddress(processId) };
+}
+
+std::vector<Driver::RunningProcess> Driver::listProcesses()
+{
+	std::vector<RunningProcess> processes;
+
+	const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+	if (snapshot == INVALID_HANDLE_VALUE)
+		return processes;
+
+	const DWORD ownProcessId = GetCurrentProcessId();
+
+	PROCESSENTRY32W entry{};
+	entry.dwSize = sizeof(entry);
+
+	if (Process32FirstW(snapshot, &entry))
+	{
+		do
+		{
+			if (entry.th32ProcessID == 0 || entry.th32ProcessID == ownProcessId)
+				continue;
+
+			processes.push_back({ static_cast<int>(entry.th32ProcessID), toUtf8(entry.szExeFile) });
+		} while (Process32NextW(snapshot, &entry));
+	}
+
+	CloseHandle(snapshot);
+	return processes;
 }
 
 void Driver::read(const uint64_t address, void* buffer, const uint64_t size)

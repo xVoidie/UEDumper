@@ -281,6 +281,11 @@ int Memory::getProcessID()
 	return processID;
 }
 
+std::vector<Driver::RunningProcess> Memory::getRunningProcesses()
+{
+	return Driver::listProcesses();
+}
+
 int Memory::getTotalReads()
 {
 	return totalReads;

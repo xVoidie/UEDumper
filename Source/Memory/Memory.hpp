@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Common/Common.hpp"
+#include "Memory/Driver/Driver.hpp"
 
 class Memory
 {
@@ -46,6 +47,8 @@ public:
 	static bool isElfImage();
 
 	static int getProcessID();
+
+	static std::vector<Driver::RunningProcess> getRunningProcesses();
 
 	static int getTotalReads();
 
