@@ -24,14 +24,7 @@ namespace EngineStructs
 ENGINE_CORE EngineCore
 {
 private:
-#if UE_VERSION < UE_4_25
-
 	inline static uint64_t gNames;
-
-#else
-
-	inline static uint64_t gNames;
-#endif
 
 	inline static std::unordered_map<std::string, uint64_t> fullStringCache{};
 
@@ -104,6 +97,8 @@ public:
 	static Offset getOffsetForName(const std::string& name);
 
 	static std::vector<Offset> getOffsets();
+
+	static void replaceOffsets(const std::vector<Offset>& newOffsets);
 
 	static bool generateFNameFile(int& progressDone, int& totalProgress);
 };

@@ -23,7 +23,76 @@ struct Offset
 	const char* sig = "";
 	std::string mask = "";
 
+	std::string pattern = "";
+
 	operator bool() const { return flag != -1; }
+
+	std::string getPattern() const
+	{
+		if (!pattern.empty() || !sig)
+			return pattern;
+
+		return std::string(sig, mask.length());
+	}
+
+	std::string formatPattern() const
+	{
+		const auto bytes = getPattern();
+
+		std::string text;
+
+		for (size_t i = 0; i < mask.length() && i < bytes.length(); i++)
+		{
+			if (i > 0)
+				text += ' ';
+
+			if (mask[i] != 'x')
+			{
+				text += '?';
+				continue;
+			}
+
+			char byteText[3];
+			std::snprintf(byteText, sizeof(byteText), "%02X", static_cast<uint8_t>(bytes[i]));
+			text += byteText;
+		}
+
+		return text;
+	}
+
+	bool parsePattern(const std::string& text)
+	{
+		std::string parsedPattern;
+		std::string parsedMask;
+
+		std::istringstream tokens(text);
+		std::string token;
+
+		while (tokens >> token)
+		{
+			if (token == "?" || token == "??")
+			{
+				parsedPattern += '\0';
+				parsedMask += '?';
+				continue;
+			}
+
+			if (token.length() > 2 || token.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+				return false;
+
+			parsedPattern += static_cast<char>(std::stoul(token, nullptr, 16));
+			parsedMask += 'x';
+		}
+
+		if (parsedMask.empty())
+			return false;
+
+		pattern = parsedPattern;
+		mask = parsedMask;
+		sig = nullptr;
+
+		return true;
+	}
 
 	nlohmann::json toJson() const
 	{
@@ -31,12 +100,10 @@ struct Offset
 		j["flag"] = flag;
 		j["name"] = name;
 		j["offset"] = offset;
-		nlohmann::json jSig;
-		for (int i = 0; i < mask.length(); i++)
-		{
-			const uint8_t b = *(sig + i);
-			jSig.push_back(b);
-		}
+		nlohmann::json jSig = nlohmann::json::array();
+		for (const char byte : getPattern())
+			jSig.push_back(static_cast<uint8_t>(byte));
+
 		j["sig"] = jSig;
 		j["mask"] = mask;
 		return j;
@@ -49,13 +116,11 @@ struct Offset
 		o.name = json["name"];
 		o.offset = json["offset"];
 		o.mask = json["mask"];
-		nlohmann::json jSig = json["sig"];
-		char* sig = new char[o.mask.length()];
-		int i = 0;
-		for (const uint8_t byte : jSig)
-		{
-			sig[i++] = byte;
-		}
+		o.sig = nullptr;
+
+		for (const uint8_t byte : json["sig"])
+			o.pattern += static_cast<char>(byte);
+
 		return o;
 	}
 };

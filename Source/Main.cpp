@@ -11,6 +11,8 @@
 #include "UI/Platform/Window.hpp"
 #include "UI/Textures.hpp"
 
+#include "Engine/Core/EngineCore.hpp"
+#include "Engine/Unreal/UnrealLayout.hpp"
 #include "Memory/Memory.hpp"
 #include "Settings/EngineSettings.hpp"
 
@@ -36,6 +38,12 @@ int main()
 	Textures::createDefaultTextures();
 
 	EngineSettings::loadMacros();
+
+	EngineCore::replaceOffsets(setOffsets());
+
+	EngineSettings::loadUserSettings();
+
+	UnrealLayout::build();
 
 	bool done = false;
 

@@ -94,6 +94,18 @@ public:
 
 	static bool loadJson(const nlohmann::json& json);
 
+	static nlohmann::json engineToJson();
+
+	static void engineFromJson(const nlohmann::json& json);
+
+	static std::filesystem::path getUserSettingsPath();
+
+	static bool loadUserSettings();
+
+	static bool saveUserSettings();
+
+	static int getUObjectItemSize();
+
 	static inline int _UE_VERSION = 0;
 	static inline int _USE_FNAME_ENCRYPTION = 0;
 	static inline int _WITH_CASE_PRESERVING_NAME = 0;
@@ -105,6 +117,7 @@ public:
 	static inline int _WITH_LIVE_CODING = 0;
 	static inline int _USTRUCT_FAST_ISCHILDOF_IMPL = 0;
 	static inline int _WITH_EDITORONLY_DATA = 0;
+	static inline int _STATS = 0;
 
 	static inline int _FNAME_CHECK = 1;
 
@@ -115,27 +128,13 @@ public:
 		_USE_FNAME_ENCRYPTION = USE_FNAME_ENCRYPTION;
 		_WITH_CASE_PRESERVING_NAME = WITH_CASE_PRESERVING_NAME;
 		_BREAK_IF_INVALID_NAME = BREAK_IF_INVALID_NAME;
-#if UE_VERSION < UE_4_23
 		_GNAMES_POOL_OFFSET = GNAMES_POOL_OFFSET;
-#endif
-#if UE_VERSION > UE_5_00
 		_UE_FNAME_OUTLINE_NUMBER = UE_FNAME_OUTLINE_NUMBER;
-#endif
-#if UE_VERSION == UE_4_25
 		_USE_LOWERCASE_STRUCT = USE_LOWERCASE_STRUCT;
-#endif
 		_UE_BLUEPRINT_EVENTGRAPH_FASTCALLS = UE_BLUEPRINT_EVENTGRAPH_FASTCALLS;
-#if UE_VERSION >= UE_5_00
 		_WITH_LIVE_CODING = WITH_LIVE_CODING;
-
-#endif
-#if UE_VERSION >= UE_4_22
 		_USTRUCT_FAST_ISCHILDOF_IMPL = USTRUCT_FAST_ISCHILDOF_IMPL;
-
-#endif
-
-#if UE_VERSION >= UE_4_25
 		_WITH_EDITORONLY_DATA = WITH_EDITORONLY_DATA;
-#endif
+		_STATS = STATS;
 	}
 };

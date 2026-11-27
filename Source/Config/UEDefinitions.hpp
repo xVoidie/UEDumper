@@ -52,43 +52,21 @@
 #define WITH_CASE_PRESERVING_NAME 0
 #define BREAK_IF_INVALID_NAME     1
 
-#if UE_VERSION < UE_4_23
 #define GNAMES_POOL_OFFSET 0
-#endif
 
-#if UE_VERSION > UE_5_00
 #define UE_FNAME_OUTLINE_NUMBER 0
-#endif
 
-#if UE_VERSION == UE_4_25
 #define USE_LOWERCASE_STRUCT 0
-#endif
 
-#if UE_VERSION >= UE_4_25
 #define STATS 0
-
-#if !STATS
-#define FUOBJECTITEM_SIZE 24
-#else
-#define FUOBJECTITEM_SIZE 32
-#endif
-#else
-#define FUOBJECTITEM_SIZE 24
-#endif
 
 #define UE_BLUEPRINT_EVENTGRAPH_FASTCALLS 1
 
-#if UE_VERSION >= UE_5_00
 #define WITH_LIVE_CODING 0
-#endif
 
-#if UE_VERSION >= UE_4_22
 #define USTRUCT_FAST_ISCHILDOF_IMPL 1
-#endif
 
-#if UE_VERSION >= UE_4_25
 #define WITH_EDITORONLY_DATA 0
-#endif
 
 #define GOBJECTS_XOR_ECRYPTION_KEY    0x0
 #define CHUNK_PADDING                 0x0

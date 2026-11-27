@@ -4,34 +4,59 @@
 #include "Engine/Unreal/UnrealClasses.hpp"
 #include "Common/Logger.hpp"
 #include "Memory/Memory.hpp"
+#include "Settings/EngineSettings.hpp"
+
+#include <array>
 
 ObjectsManager::UObjectManager ObjectsManager::gUObjectManager{};
 
-#if UE_VERSION >= UE_4_25
 ObjectsManager::FFieldManager ObjectsManager::gFFieldManager{};
-#endif
 
-void ObjectsManager::verifyUBigObjectSize(UObjectManager::UBigObject* bigObjectPtr, int requiredSize)
+namespace
 {
-	if (requiredSize > UOBJECT_MAX_SIZE)
+	bool layoutFits(const UnrealLayout::ClassLayout& layout)
+	{
+		return layout.game.size <= UOBJECT_MAX_SIZE && layout.localSize <= UOBJECT_MAX_SIZE;
+	}
+
+	void transcodeFromGame(const UnrealLayout::ClassLayout& layout, const uint64_t gamePtr, uint8_t* localObject)
+	{
+		std::array<uint8_t, UOBJECT_MAX_SIZE> gameBytes{};
+		Memory::read(reinterpret_cast<void*>(gamePtr), gameBytes.data(), layout.game.size);
+
+		UnrealLayout::transcode(layout, gameBytes.data(), layout.game.size, localObject);
+
+		*reinterpret_cast<uint64_t*>(localObject) = gamePtr;
+	}
+}
+
+bool ObjectsManager::loadUBigObject(UObjectManager::UBigObject* bigObjectPtr, const uint64_t gamePtr, const UnrealLayout::ClassLayout& layout)
+{
+	if (!layoutFits(layout))
 	{
 		Logger::log(LogLevel::Warning, "OBJECTSMANAGER",
-		            "HARD ERROR! A UObject tried to access more space (%d) than it can have max (%d). Try increasing UOBJECT_MAX_SIZE", requiredSize, UOBJECT_MAX_SIZE);
+		            "HARD ERROR! A UObject tried to access more space (%d) than it can have max (%d). Try increasing UOBJECT_MAX_SIZE", std::max(layout.game.size, layout.localSize), UOBJECT_MAX_SIZE);
 		errorReason = Logger::getLastLogMessage();
 		STOP_OPERATION();
+		return false;
+	}
+
+	transcodeFromGame(layout, gamePtr, reinterpret_cast<uint8_t*>(bigObjectPtr->object));
+
+	bigObjectPtr->readSize = layout.game.size;
+	bigObjectPtr->layout = &layout;
+
+	return true;
+}
+
+void ObjectsManager::verifyUBigObjectSize(UObjectManager::UBigObject* bigObjectPtr, const UnrealLayout::ClassLayout& layout)
+{
+	if (bigObjectPtr->layout && bigObjectPtr->layout->includes(layout))
 		return;
-	}
 
-	if (bigObjectPtr->readSize < requiredSize)
-	{
-		void* UObjectGamePtr = *reinterpret_cast<void**>(bigObjectPtr->object);
+	const auto gamePtr = *reinterpret_cast<uint64_t*>(bigObjectPtr->object);
 
-		Memory::read(UObjectGamePtr, &bigObjectPtr->object, requiredSize);
-
-		*reinterpret_cast<void**>(bigObjectPtr->object) = UObjectGamePtr;
-
-		bigObjectPtr->readSize = requiredSize;
-	}
+	loadUBigObject(bigObjectPtr, gamePtr, layout);
 }
 
 uint64_t ObjectsManager::getUObjectPtrByIndex(int index)
@@ -45,7 +70,7 @@ uint64_t ObjectsManager::getUObjectPtrByIndex(int index)
 		return 0;
 	}
 
-	return *reinterpret_cast<uint64_t*>(gUObjectManager.pGObjectPtrArray + (index * FUOBJECTITEM_SIZE) + FUOBJECTITEM_OBJECTPTR_OFFSET);
+	return *reinterpret_cast<uint64_t*>(gUObjectManager.pGObjectPtrArray + (index * EngineSettings::getUObjectItemSize()) + FUOBJECTITEM_OBJECTPTR_OFFSET);
 }
 
 void ObjectsManager::STOP_OPERATION()
@@ -70,7 +95,19 @@ ObjectsManager::ObjectsManager()
 		return;
 	}
 
-	gUObjectManager.UObjectArray = Memory::read<TypeUObjectArray>(UObjectAddr);
+	if (EngineSettings::_UE_VERSION < UE_4_20)
+	{
+		const auto fixedArray = Memory::read<FFixedUObjectArray>(UObjectAddr);
+
+		gUObjectManager.UObjectArray = {};
+		gUObjectManager.UObjectArray.Objects = reinterpret_cast<FUObjectItem**>(fixedArray.Objects);
+		gUObjectManager.UObjectArray.MaxElements = static_cast<int32_t>(fixedArray.MaxElements);
+		gUObjectManager.UObjectArray.NumElements = static_cast<int32_t>(fixedArray.NumElements);
+	}
+	else
+	{
+		gUObjectManager.UObjectArray = Memory::read<TypeUObjectArray>(UObjectAddr);
+	}
 
 #if GOBJECTS_XOR_ECRYPTION_KEY
 	gUObjectManager.UObjectArray.Objects = reinterpret_cast<FUObjectItem**>((decryptPointer(reinterpret_cast<uint64_t>(gUObjectManager.UObjectArray.Objects))));
@@ -82,7 +119,7 @@ ObjectsManager::ObjectsManager()
 	if (!gUObjectManager.UObjectArray.Objects)
 	{
 		Logger::log(LogLevel::Error, "OBJECTSMANAGER", "TUObject pointer is invalid!");
-		errorReason = "TUObject pointer is invalid! This means the OFFSET_GOBJECTS offset is wrong. Please set the right offset in Offsets.h";
+		errorReason = "TUObject pointer is invalid! This means the OFFSET_GOBJECTS offset is wrong. Please set the right offset in the engine settings";
 		STOP_OPERATION();
 		return;
 	}
@@ -95,7 +132,8 @@ ObjectsManager::ObjectsManager()
 		return;
 	}
 
-#if UE_VERSION >= UE_4_25
+	if (EngineSettings::_UE_VERSION < UE_4_25)
+		return;
 
 	gFFieldManager.pFFieldArray = reinterpret_cast<uint64_t>(calloc(1, FFIELD_CT * UOBJECT_MAX_SIZE));
 
@@ -118,8 +156,6 @@ ObjectsManager::ObjectsManager()
 		return;
 	}
 	Logger::log(LogLevel::Info, "OBJECTSMANAGER", "Allocated %llX bytes for FFieldClass cache", FFIELD_CLASSES_CT * sizeof(FFieldClass));
-
-#endif
 }
 
 bool ObjectsManager::CRITICAL_STOP_CALLED()
@@ -141,7 +177,10 @@ void ObjectsManager::copyGObjectPtrs(int64_t& finishedBytes, int64_t& totalBytes
 {
 	status = CS_busy;
 	finishedBytes = 0;
-	totalBytes = gUObjectManager.UObjectArray.NumElements * FUOBJECTITEM_SIZE;
+
+	const int64_t objectItemSize = EngineSettings::getUObjectItemSize();
+
+	totalBytes = gUObjectManager.UObjectArray.NumElements * objectItemSize;
 	gUObjectManager.pGObjectPtrArray = reinterpret_cast<uint64_t>(calloc(1, totalBytes));
 	Logger::log(LogLevel::Info, "OBJECTSMANAGER", "Allocating 0x%p bytes of memory for GObjectPtrArray at 0x%p", totalBytes, gUObjectManager.pGObjectPtrArray);
 	if (!gUObjectManager.pGObjectPtrArray)
@@ -153,35 +192,33 @@ void ObjectsManager::copyGObjectPtrs(int64_t& finishedBytes, int64_t& totalBytes
 		return;
 	}
 
-#if UE_VERSION < UE_4_20
-
-	const uint64_t objectArrayStart = reinterpret_cast<uint64_t>(gUObjectManager.UObjectArray.Objects);
-
-	while (finishedBytes + 0x100 < totalBytes)
+	if (EngineSettings::_UE_VERSION < UE_4_20)
 	{
-		Memory::read(reinterpret_cast<void*>(objectArrayStart + finishedBytes), reinterpret_cast<void*>(gUObjectManager.pGObjectPtrArray + finishedBytes), 0x100);
-		finishedBytes += 0x100;
+		const uint64_t objectArrayStart = reinterpret_cast<uint64_t>(gUObjectManager.UObjectArray.Objects);
+
+		while (finishedBytes + 0x100 < totalBytes)
+		{
+			Memory::read(reinterpret_cast<void*>(objectArrayStart + finishedBytes), reinterpret_cast<void*>(gUObjectManager.pGObjectPtrArray + finishedBytes), 0x100);
+			finishedBytes += 0x100;
+		}
+		const auto reminingBytes = totalBytes - finishedBytes;
+		Memory::read(reinterpret_cast<void*>(objectArrayStart + finishedBytes), reinterpret_cast<void*>(gUObjectManager.pGObjectPtrArray + finishedBytes), reminingBytes);
+		finishedBytes += reminingBytes;
+
+		status = CS_success;
+		Logger::log(LogLevel::Info, "OBJECTSMANAGER", "Loaded GObjectPtrArray successfully!");
+		return;
 	}
-	const auto reminingBytes = totalBytes - finishedBytes;
-	Memory::read(reinterpret_cast<void*>(objectArrayStart + finishedBytes), reinterpret_cast<void*>(gUObjectManager.pGObjectPtrArray + finishedBytes), reminingBytes);
-	finishedBytes += reminingBytes;
 
-#else
-
-#if UE_VERSION == UE_4_20
-	constexpr auto numElementsPerChunk = 65 * 1024;
-#else
-	constexpr auto numElementsPerChunk = 64 * 1024;
-#endif
-
-	constexpr auto chunkBytesSize = numElementsPerChunk * FUOBJECTITEM_SIZE;
+	const int64_t numElementsPerChunk = EngineSettings::_UE_VERSION == UE_4_20 ? 65 * 1024 : 64 * 1024;
+	const int64_t chunkBytesSize = numElementsPerChunk * objectItemSize;
 
 	for (int i = 0; i < gUObjectManager.UObjectArray.NumChunks; i++)
 	{
 		const auto chunkStart = Memory::read<uint64_t>(reinterpret_cast<uint64_t>(gUObjectManager.UObjectArray.Objects) + (i * 0x8)) + CHUNK_PADDING;
 
-		auto chunkBytesRead = 0;
-		printf("chunk %i from %llX to %llX\n", i, chunkStart, chunkStart + chunkBytesSize);
+		int64_t chunkBytesRead = 0;
+		printf("chunk %i from %llX to %llX\n", i, static_cast<unsigned long long>(chunkStart), static_cast<unsigned long long>(chunkStart + chunkBytesSize));
 
 		while (finishedBytes + 0x100 < totalBytes && chunkBytesRead < chunkBytesSize)
 		{
@@ -198,8 +235,6 @@ void ObjectsManager::copyGObjectPtrs(int64_t& finishedBytes, int64_t& totalBytes
 		}
 	}
 
-#endif
-
 	status = CS_success;
 	Logger::log(LogLevel::Info, "OBJECTSMANAGER", "Loaded GObjectPtrArray successfully!");
 }
@@ -210,7 +245,9 @@ void ObjectsManager::copyUBigObjects(int64_t& finishedBytes, int64_t& totalBytes
 
 	finishedBytes = 0;
 
-	totalBytes = gUObjectManager.UObjectArray.NumElements * sizeof(UObject);
+	const auto& objectLayout = UObject::layout;
+
+	totalBytes = gUObjectManager.UObjectArray.NumElements * static_cast<int64_t>(objectLayout.game.size);
 	const auto allocatedBytes = gUObjectManager.UObjectArray.NumElements * sizeof(UObjectManager::UBigObject);
 
 	gUObjectManager.pUBigObjectArray = reinterpret_cast<uint64_t>(calloc(1, allocatedBytes));
@@ -229,7 +266,7 @@ void ObjectsManager::copyUBigObjects(int64_t& finishedBytes, int64_t& totalBytes
 	int32_t numInvalidElements = 0;
 	for (int32_t i = 0; i < gUObjectManager.UObjectArray.NumElements; i++)
 	{
-		const uint64_t UObjectAddress = *reinterpret_cast<uint64_t*>(gUObjectManager.pGObjectPtrArray + (i * FUOBJECTITEM_SIZE) + FUOBJECTITEM_OBJECTPTR_OFFSET);
+		const uint64_t UObjectAddress = *reinterpret_cast<uint64_t*>(gUObjectManager.pGObjectPtrArray + (i * EngineSettings::getUObjectItemSize()) + FUOBJECTITEM_OBJECTPTR_OFFSET);
 
 		if (!UObjectAddress)
 		{
@@ -239,18 +276,19 @@ void ObjectsManager::copyUBigObjects(int64_t& finishedBytes, int64_t& totalBytes
 		else
 		{
 			UObjectManager::UBigObject* newBigObject = reinterpret_cast<UObjectManager::UBigObject*>(gUObjectManager.pUBigObjectArray + i * sizeof(UObjectManager::UBigObject));
-			newBigObject->readSize = sizeof(UObject);
 
-			Memory::read(reinterpret_cast<void*>(UObjectAddress), newBigObject->object, newBigObject->readSize);
-
-			*reinterpret_cast<uint64_t*>(newBigObject->object) = UObjectAddress;
+			if (!loadUBigObject(newBigObject, UObjectAddress, objectLayout))
+			{
+				status = CS_error;
+				return;
+			}
 
 			newBigObject->valid = true;
 
 			gUObjectManager.linkedUObjectPtrs.insert(std::pair(UObjectAddress, newBigObject));
 		}
 
-		finishedBytes += sizeof(UObject);
+		finishedBytes += objectLayout.game.size;
 	}
 
 	if (numInvalidElements > 0)
@@ -262,10 +300,30 @@ void ObjectsManager::copyUBigObjects(int64_t& finishedBytes, int64_t& totalBytes
 	Logger::log(LogLevel::Info, "ENGINECORE", "Loaded UBigObjectArray successfully!");
 }
 
-#if UE_VERSION >= UE_4_25
-
-uint64_t ObjectsManager::cacheFField(uint64_t gamePtr)
+uint64_t ObjectsManager::cacheFField(uint64_t gamePtr, const UnrealLayout::ClassLayout& layout)
 {
+	if (!layoutFits(layout))
+	{
+		Logger::log(LogLevel::Error, "OBJECTSMANAGER", "HARD ERROR! An FField tried to access more space (%d) than it can have max (%d). Try increasing UOBJECT_MAX_SIZE",
+		            std::max(layout.game.size, layout.localSize), UOBJECT_MAX_SIZE);
+		errorReason = Logger::getLastLogMessage();
+		STOP_OPERATION();
+		return 0;
+	}
+
+	if (const auto cached = gFFieldManager.linkedFFieldPtrs.find(gamePtr); cached != gFFieldManager.linkedFFieldPtrs.end())
+	{
+		auto& cachedLayout = gFFieldManager.linkedFFieldLayouts[gamePtr];
+
+		if (!cachedLayout || !cachedLayout->includes(layout))
+		{
+			transcodeFromGame(layout, gamePtr, reinterpret_cast<uint8_t*>(cached->second));
+			cachedLayout = &layout;
+		}
+
+		return cached->second;
+	}
+
 	if (gFFieldManager.linkedFFieldIndexCount >= gFFieldManager.maxFFieldCacheNum)
 	{
 		Logger::log(LogLevel::Error, "OBJECTSMANAGER",
@@ -275,9 +333,9 @@ uint64_t ObjectsManager::cacheFField(uint64_t gamePtr)
 		return 0;
 	}
 	uint64_t realAddress = gFFieldManager.pFFieldArray + gFFieldManager.linkedFFieldIndexCount * UOBJECT_MAX_SIZE;
-	Memory::read(reinterpret_cast<void*>(gamePtr), reinterpret_cast<void*>(realAddress), UOBJECT_MAX_SIZE);
-	*reinterpret_cast<uint64_t*>(realAddress) = gamePtr;
+	transcodeFromGame(layout, gamePtr, reinterpret_cast<uint8_t*>(realAddress));
 	gFFieldManager.linkedFFieldPtrs.insert(std::pair(gamePtr, realAddress));
+	gFFieldManager.linkedFFieldLayouts.insert(std::pair(gamePtr, &layout));
 	gFFieldManager.linkedFFieldIndexCount++;
 	return realAddress;
 }
@@ -298,15 +356,18 @@ FFieldClass* ObjectsManager::getFFieldClass(void* gamePtr)
 		STOP_OPERATION();
 		return nullptr;
 	}
+
+	const auto& layout = FFieldClass::layout;
+
+	std::array<uint8_t, UOBJECT_MAX_SIZE> gameBytes{};
+	Memory::read(gamePtr, gameBytes.data(), std::min<int>(layout.game.size, UOBJECT_MAX_SIZE));
+
 	uint64_t realAddress = gFFieldManager.pFFieldClassArray + gFFieldManager.linkedFFieldClassIndexCount * sizeof(FFieldClass);
-	Memory::read(gamePtr, reinterpret_cast<void*>(realAddress), sizeof(FFieldClass));
-	*reinterpret_cast<uint64_t*>(realAddress) = ptr;
+	UnrealLayout::transcode(layout, gameBytes.data(), layout.game.size, reinterpret_cast<uint8_t*>(realAddress));
 	gFFieldManager.linkedFFieldClassPtrs.insert(std::pair(ptr, realAddress));
 	gFFieldManager.linkedFFieldClassIndexCount++;
 	return reinterpret_cast<FFieldClass*>(realAddress);
 }
-
-#endif
 
 void ObjectsManager::setSDKGenerationDone()
 {

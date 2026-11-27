@@ -1,6 +1,44 @@
 #include "Settings/EngineSettings.hpp"
 
 #include "Common/Logger.hpp"
+#include "Engine/Core/EngineCore.hpp"
+
+#if UEDUMPER_WINDOWS
+#include <windows.h>
+#endif
+
+namespace
+{
+	std::filesystem::path executableDirectory()
+	{
+#if UEDUMPER_WINDOWS
+		std::wstring path(MAX_PATH, L'\0');
+
+		while (true)
+		{
+			const auto length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+			if (length == 0)
+				return std::filesystem::current_path();
+
+			if (length < path.size())
+			{
+				path.resize(length);
+				return std::filesystem::path(path).parent_path();
+			}
+
+			path.resize(path.size() * 2);
+		}
+#else
+		std::error_code error;
+
+		const auto path = std::filesystem::read_symlink("/proc/self/exe", error);
+		if (error)
+			return std::filesystem::current_path();
+
+		return path.parent_path();
+#endif
+	}
+}
 
 EngineSettings::EngineSettings()
 {
@@ -8,6 +46,9 @@ EngineSettings::EngineSettings()
 
 EngineSettings::EngineVersion EngineSettings::getEngineVersion()
 {
+	if (_UE_VERSION < 0 || _UE_VERSION >= static_cast<int>(std::size(UEVersionNames)))
+		return { _UE_VERSION, "Not set" };
+
 	return { _UE_VERSION, UEVersionNames[_UE_VERSION] };
 }
 
@@ -98,8 +139,130 @@ nlohmann::json EngineSettings::toJson()
 		EngineSettings["USTRUCT_FAST_ISCHILDOF_IMPL"] = _USTRUCT_FAST_ISCHILDOF_IMPL;
 
 	if (_UE_VERSION >= UE_4_25)
+	{
 		EngineSettings["WITH_EDITORONLY_DATA"] = _WITH_EDITORONLY_DATA;
+		EngineSettings["STATS"] = _STATS;
+	}
+
 	return EngineSettings;
+}
+
+nlohmann::json EngineSettings::engineToJson()
+{
+	nlohmann::json engine;
+	engine["UE_VERSION"] = _UE_VERSION;
+	engine["USE_FNAME_ENCRYPTION"] = _USE_FNAME_ENCRYPTION;
+	engine["WITH_CASE_PRESERVING_NAME"] = _WITH_CASE_PRESERVING_NAME;
+	engine["BREAK_IF_INVALID_NAME"] = _BREAK_IF_INVALID_NAME;
+	engine["GNAMES_POOL_OFFSET"] = _GNAMES_POOL_OFFSET;
+	engine["UE_FNAME_OUTLINE_NUMBER"] = _UE_FNAME_OUTLINE_NUMBER;
+	engine["USE_LOWERCASE_STRUCT"] = _USE_LOWERCASE_STRUCT;
+	engine["UE_BLUEPRINT_EVENTGRAPH_FASTCALLS"] = _UE_BLUEPRINT_EVENTGRAPH_FASTCALLS;
+	engine["WITH_LIVE_CODING"] = _WITH_LIVE_CODING;
+	engine["USTRUCT_FAST_ISCHILDOF_IMPL"] = _USTRUCT_FAST_ISCHILDOF_IMPL;
+	engine["WITH_EDITORONLY_DATA"] = _WITH_EDITORONLY_DATA;
+	engine["STATS"] = _STATS;
+
+	return engine;
+}
+
+void EngineSettings::engineFromJson(const nlohmann::json& json)
+{
+	_UE_VERSION = json.value("UE_VERSION", _UE_VERSION);
+	_USE_FNAME_ENCRYPTION = json.value("USE_FNAME_ENCRYPTION", _USE_FNAME_ENCRYPTION);
+	_WITH_CASE_PRESERVING_NAME = json.value("WITH_CASE_PRESERVING_NAME", _WITH_CASE_PRESERVING_NAME);
+	_BREAK_IF_INVALID_NAME = json.value("BREAK_IF_INVALID_NAME", _BREAK_IF_INVALID_NAME);
+	_GNAMES_POOL_OFFSET = json.value("GNAMES_POOL_OFFSET", _GNAMES_POOL_OFFSET);
+	_UE_FNAME_OUTLINE_NUMBER = json.value("UE_FNAME_OUTLINE_NUMBER", _UE_FNAME_OUTLINE_NUMBER);
+	_USE_LOWERCASE_STRUCT = json.value("USE_LOWERCASE_STRUCT", _USE_LOWERCASE_STRUCT);
+	_UE_BLUEPRINT_EVENTGRAPH_FASTCALLS = json.value("UE_BLUEPRINT_EVENTGRAPH_FASTCALLS", _UE_BLUEPRINT_EVENTGRAPH_FASTCALLS);
+	_WITH_LIVE_CODING = json.value("WITH_LIVE_CODING", _WITH_LIVE_CODING);
+	_USTRUCT_FAST_ISCHILDOF_IMPL = json.value("USTRUCT_FAST_ISCHILDOF_IMPL", _USTRUCT_FAST_ISCHILDOF_IMPL);
+	_WITH_EDITORONLY_DATA = json.value("WITH_EDITORONLY_DATA", _WITH_EDITORONLY_DATA);
+	_STATS = json.value("STATS", _STATS);
+}
+
+std::filesystem::path EngineSettings::getUserSettingsPath()
+{
+	return executableDirectory() / "UEDumperSettings.json";
+}
+
+bool EngineSettings::loadUserSettings()
+{
+	const auto path = getUserSettingsPath();
+	if (!std::filesystem::exists(path))
+		return false;
+
+	std::ifstream file(path);
+
+	const auto json = nlohmann::json::parse(file, nullptr, false);
+	if (json.is_discarded() || !json.is_object())
+	{
+		Logger::log(LogLevel::Warning, "ENGINESETTINGS", "Ignoring invalid settings file %s", path.string().c_str());
+		return false;
+	}
+
+	try
+	{
+		if (json.contains("engine"))
+			engineFromJson(json["engine"]);
+
+		if (json.contains("offsets") && json["offsets"].is_array())
+		{
+			auto offsets = EngineCore::getOffsets();
+
+			for (const auto& savedOffset : json["offsets"])
+			{
+				const auto offset = Offset::fromJson(savedOffset);
+
+				const auto existing = std::ranges::find(offsets, offset.name, &Offset::name);
+				if (existing != offsets.end())
+					*existing = offset;
+				else
+					offsets.push_back(offset);
+			}
+
+			EngineCore::replaceOffsets(offsets);
+		}
+	}
+	catch (const nlohmann::json::exception& exception)
+	{
+		Logger::log(LogLevel::Warning, "ENGINESETTINGS", "Ignoring broken settings in %s: %s", path.string().c_str(), exception.what());
+		return false;
+	}
+
+	Logger::log(LogLevel::Info, "ENGINESETTINGS", "Loaded settings from %s", path.string().c_str());
+	return true;
+}
+
+bool EngineSettings::saveUserSettings()
+{
+	nlohmann::json json;
+	json["engine"] = engineToJson();
+
+	nlohmann::json offsets = nlohmann::json::array();
+	for (const auto& offset : EngineCore::getOffsets())
+		offsets.push_back(offset.toJson());
+
+	json["offsets"] = offsets;
+
+	const auto path = getUserSettingsPath();
+
+	std::ofstream file(path);
+	if (!file)
+	{
+		Logger::log(LogLevel::Error, "ENGINESETTINGS", "Could not write settings to %s", path.string().c_str());
+		return false;
+	}
+
+	file << json.dump(4);
+
+	return true;
+}
+
+int EngineSettings::getUObjectItemSize()
+{
+	return _UE_VERSION >= UE_4_25 && _STATS ? 32 : 24;
 }
 
 bool EngineSettings::loadJson(const nlohmann::json& json)
@@ -161,6 +324,8 @@ bool EngineSettings::loadJson(const nlohmann::json& json)
 	checkMacro(_UE_VERSION >= UE_4_22, "USTRUCT_FAST_ISCHILDOF_IMPL", _USTRUCT_FAST_ISCHILDOF_IMPL);
 
 	checkMacro(_UE_VERSION >= UE_4_25, "WITH_EDITORONLY_DATA", _WITH_EDITORONLY_DATA);
+
+	_STATS = json.value("STATS", 0);
 
 	projectName = json["projectName"];
 

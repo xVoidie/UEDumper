@@ -2,6 +2,7 @@
 
 #include "Engine/Core/EngineCore.hpp"
 #include "Engine/Core/ObjectsManager.hpp"
+#include "Engine/Reflection/Reflection.hpp"
 
 #define UREADORNULL(x, y)                        \
 	if (y)                                       \
@@ -249,36 +250,56 @@ UField* UStruct::getChildren() const {
 
 UClass* UStruct::staticClass()
 {
-#if UE_VERSION == UE_4_25 && USE_LOWERCASE_STRUCT
+	if (EngineSettings::_UE_VERSION == UE_4_25 && EngineSettings::_USE_LOWERCASE_STRUCT)
+		return ObjectsManager::findObject<UClass>("/Script/CoreUObject.struct", true);
 
-	return ObjectsManager::findObject<UClass>("/Script/CoreUObject.struct", true);
-#else
 	return ObjectsManager::findObject<UClass>("/Script/CoreUObject.Struct", true);
-#endif
 }
 
 std::vector<TPair<FName, int64_t>> UEnum::getNames() const
 {
-	std::vector<TPair<FName, int64_t>> vec;
-#if UE_VERSION >= UE_5_06
-	vec.reserve(Names.NumValues);
+	constexpr int32_t maxEnumNames = 0x10000;
 
-	const FName* NamesPtr_InGame = reinterpret_cast<FName*>(reinterpret_cast<uintptr_t>(Names.Names) & FNameData::MaskPointer);
-	FName* NamesBuffer = static_cast<FName*>(calloc(Names.NumValues, sizeof(FName)));
-	Memory::read(NamesPtr_InGame, NamesBuffer, Names.NumValues * sizeof(FName));
+	std::vector<TPair<FName, int64_t>> names;
+	if (NumNames <= 0 || NumNames > maxEnumNames)
+		return names;
 
-	const int64_t* ValuesPtr_InGame = reinterpret_cast<int64_t*>(reinterpret_cast<uintptr_t>(Names.Values) & FNameData::MaskPointer);
-	int64_t* ValuesBuffer = static_cast<int64_t*>(calloc(Names.NumValues, sizeof(int64_t)));
-	Memory::read(ValuesPtr_InGame, ValuesBuffer, Names.NumValues * sizeof(int64_t));
+	const auto nameSize = static_cast<size_t>(UnrealLayout::nameSize());
+	names.reserve(NumNames);
 
-	for (int i = 0; i < Names.NumValues; i++)
-		vec.push_back(TPair{ NamesBuffer[i], ValuesBuffer[i] });
-#else
-	vec.reserve(Names.Count);
-	Memory::read(Names.Data, vec.data(), sizeof(TPair<FName, int64_t>) * Names.Count);
-#endif
+	if (EngineSettings::_UE_VERSION >= UE_5_06)
+	{
+		constexpr uint64_t tagMask = ~uint64_t{ 1 };
 
-	return vec;
+		std::vector<uint8_t> nameBytes(NumNames * nameSize);
+		Memory::read(reinterpret_cast<const void*>(NamesData & tagMask), nameBytes.data(), nameBytes.size());
+
+		std::vector<int64_t> values(NumNames);
+		Memory::read(reinterpret_cast<const void*>(ValuesData & tagMask), values.data(), values.size() * sizeof(int64_t));
+
+		for (int32_t i = 0; i < NumNames; i++)
+			names.push_back(TPair{ UnrealLayout::decodeName(nameBytes.data() + i * nameSize), values[i] });
+
+		return names;
+	}
+
+	const auto valueOffset = (nameSize + 7) & ~size_t{ 7 };
+	const auto pairSize = valueOffset + sizeof(int64_t);
+
+	std::vector<uint8_t> pairBytes(NumNames * pairSize);
+	Memory::read(reinterpret_cast<const void*>(NamesData), pairBytes.data(), pairBytes.size());
+
+	for (int32_t i = 0; i < NumNames; i++)
+	{
+		const auto pair = pairBytes.data() + i * pairSize;
+
+		int64_t value = 0;
+		std::memcpy(&value, pair + valueOffset, sizeof(value));
+
+		names.push_back(TPair{ UnrealLayout::decodeName(pair), value });
+	}
+
+	return names;
 }
 
 UClass* UEnum::staticClass()
@@ -384,6 +405,19 @@ int32_t UProperty::getOffset() const
 }
 
 fieldType UProperty::getType()
+{
+	auto type = getBaseType();
+	type.size = ElementSize;
+
+	if (type.propertyType == PropertyType::StructProperty)
+		type.alignment = castTo<UStructProperty>()->getStruct()->MinAlignment;
+	else
+		type.alignment = Reflection::resolveAlignment(Reflection::alignmentRule(type.propertyType), type.size);
+
+	return type;
+}
+
+fieldType UProperty::getBaseType()
 {
 	if (IsA<UDoubleProperty>()) { return { false, PropertyType::DoubleProperty, UDoubleProperty::typeName() }; }
 	if (IsA<UFloatProperty>()) { return { false, PropertyType::FloatProperty, UFloatProperty::typeName() }; };
@@ -688,8 +722,6 @@ UBoolProperty::BitInfo UBoolProperty::getMissingBitsCount(const UBoolProperty& l
 	return { std::numeric_limits<uint8_t>::digits - getBitPosition(lastProp.ByteMask) - 1, getBitPosition(ByteMask) };
 }
 
-#if UE_VERSION >= UE_4_25
-
 #define FREADORNULL(x, y)                       \
 	if (y)                                      \
 	{                                           \
@@ -721,6 +753,19 @@ int32_t FProperty::getOffset() const
 }
 
 fieldType FProperty::getType()
+{
+	auto type = getBaseType();
+	type.size = ElementSize;
+
+	if (type.propertyType == PropertyType::StructProperty)
+		type.alignment = castTo<FStructProperty>()->getStruct()->MinAlignment;
+	else
+		type.alignment = Reflection::resolveAlignment(Reflection::alignmentRule(type.propertyType), type.size);
+
+	return type;
+}
+
+fieldType FProperty::getBaseType()
 {
 	if (!ClassPrivate)
 	{
@@ -773,7 +818,7 @@ fieldType FProperty::getType()
 		return { false, PropertyType::BoolProperty, castTo<FBoolProperty>()->typeName() };
 
 	case ECCF_FStrProperty:
-		return { true, PropertyType::TextProperty, UStrProperty::typeName() };
+		return { true, PropertyType::StrProperty, UStrProperty::typeName() };
 
 	case ECCF_FNameProperty:
 		return { true, PropertyType::NameProperty, UNameProperty::typeName() };
@@ -813,8 +858,10 @@ fieldType FProperty::getType()
 		return { true, PropertyType::MulticastDelegateProperty, "FMulticastSparseDelegate" };
 
 	case ECCF_FSoftObjectProperty:
-	case ECCF_FWeakObjectProperty:
 		return { true, PropertyType::SoftObjectProperty, FObjectPropertyBase::weakTypeName(), castTo<FObjectPropertyBase>()->getSubTypes() };
+
+	case ECCF_FWeakObjectProperty:
+		return { true, PropertyType::WeakObjectProperty, FObjectPropertyBase::weakTypeName(), castTo<FObjectPropertyBase>()->getSubTypes() };
 
 	case ECCF_FSoftClassProperty:
 		return { true, PropertyType::SoftClassProperty, FSoftClassProperty::typeName(), castTo<FSoftClassProperty>()->getSubTypes() };
@@ -905,4 +952,3 @@ FFieldClass* FFieldPathProperty::getPropertyClass() const
 	return nullptr;
 }
 
-#endif

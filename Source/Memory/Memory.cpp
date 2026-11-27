@@ -271,6 +271,11 @@ uint64_t Memory::getBaseAddress()
 	return baseAddress;
 }
 
+bool Memory::isElfImage()
+{
+	return baseAddress != 0 && read<uint32_t>(baseAddress) == 0x464C457F;
+}
+
 int Memory::getProcessID()
 {
 	return processID;
@@ -308,12 +313,14 @@ void Memory::write(void* address, const void* buffer, const uint64_t size)
 
 uint64_t Memory::patternScan(const int flag, const char* pattern, const std::string& mask)
 {
-	static std::unordered_map<const char*, uint64_t> patternMap{};
+	static std::unordered_map<std::string, uint64_t> patternMap{};
 	static std::vector<CodeRegion> codeRegions;
 	static bool regionsLoaded = false;
 
-	if (patternMap.contains(pattern))
-		return patternMap[pattern];
+	const auto patternKey = std::to_string(flag) + ':' + mask + ':' + std::string(pattern, mask.size());
+
+	if (patternMap.contains(patternKey))
+		return patternMap[patternKey];
 
 	if (!regionsLoaded)
 	{
@@ -345,7 +352,7 @@ uint64_t Memory::patternScan(const int flag, const char* pattern, const std::str
 				result = region.start + index + relativeOffset + 7;
 			}
 
-			patternMap.insert(std::pair(pattern, result));
+			patternMap.insert(std::pair(patternKey, result));
 			return result;
 		}
 	}

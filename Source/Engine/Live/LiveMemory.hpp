@@ -2,6 +2,10 @@
 
 #include "Common/Common.hpp"
 
+#include <cstddef>
+#include <mutex>
+#include <span>
+
 #define MEMORY_UPDATE_SPEED 500
 
 class LiveMemory
@@ -31,6 +35,14 @@ public:
 			return *reinterpret_cast<T*>(buffer + offset);
 		}
 
+		std::span<const std::byte> bytes(const int offset, const int count) const
+		{
+			if (offset < 0 || count < 0 || offset + count > size)
+				return {};
+
+			return { reinterpret_cast<const std::byte*>(buffer + offset), static_cast<size_t>(count) };
+		}
+
 		template <typename T>
 		void write(int offset, T& data)
 		{
@@ -45,6 +57,8 @@ public:
 
 private:
 	static inline std::unordered_map<uint64_t, MemoryBlock> memoryBlocks{};
+
+	static inline std::mutex blocksMutex;
 
 	static void memoryLoop();
 

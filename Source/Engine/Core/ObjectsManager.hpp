@@ -6,14 +6,11 @@
 #include "Engine/Core/EngineStructs.hpp"
 #include "Common/Logger.hpp"
 #include "Memory/Memory.hpp"
+#include "Engine/Unreal/UnrealLayout.hpp"
 #define UOBJECT_MAX_SIZE 0x150
-
-#if UE_VERSION >= UE_4_25
 
 #define FFIELD_CT         400000
 #define FFIELD_CLASSES_CT 100000
-
-#endif
 
 class EngineCore;
 
@@ -26,7 +23,6 @@ class UProperty;
 class ObjectsManager
 {
 public:
-#if UE_VERSION < UE_4_20
 	struct FFixedUObjectArray
 	{
 		FUObjectItem* Objects = nullptr;
@@ -35,9 +31,6 @@ public:
 
 		uint32_t NumElements = 0;
 	};
-
-	typedef FFixedUObjectArray TypeUObjectArray;
-#else
 
 	struct FChunkedFixedUObjectArray
 	{
@@ -55,7 +48,6 @@ public:
 	};
 
 	typedef FChunkedFixedUObjectArray TypeUObjectArray;
-#endif
 
 private:
 	friend class EngineCore;
@@ -78,6 +70,8 @@ private:
 
 			size_t readSize = 0;
 
+			const UnrealLayout::ClassLayout* layout = nullptr;
+
 			char object[UOBJECT_MAX_SIZE];
 		};
 #pragma pack(pop)
@@ -93,12 +87,11 @@ private:
 
 	static UObjectManager gUObjectManager;
 
-#if UE_VERSION >= UE_4_25
-
 	struct FFieldManager
 	{
 		int linkedFFieldIndexCount = 0;
 		std::unordered_map<uint64_t, uint64_t> linkedFFieldPtrs{};
+		std::unordered_map<uint64_t, const UnrealLayout::ClassLayout*> linkedFFieldLayouts{};
 
 		uint64_t pFFieldArray = 0;
 
@@ -113,9 +106,9 @@ private:
 	};
 
 	static FFieldManager gFFieldManager;
-#endif
 
-	static void verifyUBigObjectSize(UObjectManager::UBigObject* bigObjectPtr, int requiredSize);
+	static bool loadUBigObject(UObjectManager::UBigObject* bigObjectPtr, uint64_t gamePtr, const UnrealLayout::ClassLayout& layout);
+	static void verifyUBigObjectSize(UObjectManager::UBigObject* bigObjectPtr, const UnrealLayout::ClassLayout& layout);
 	static uint64_t getUObjectPtrByIndex(int index);
 
 	static void STOP_OPERATION();
@@ -157,7 +150,7 @@ public:
 			return nullptr;
 		}
 
-		verifyUBigObjectSize(object, sizeof(T));
+		verifyUBigObjectSize(object, T::layout);
 
 		if (CRITICAL_STOP_CALLED())
 			return nullptr;
@@ -193,9 +186,12 @@ public:
 					return nullptr;
 				}
 
-				Memory::read(reinterpret_cast<void*>(gamePtr), bigObject->object, sizeof(T));
-				*reinterpret_cast<uint64_t*>(bigObject->object) = gamePtr;
-				bigObject->readSize = sizeof(T);
+				if (!loadUBigObject(bigObject, gamePtr, T::layout))
+				{
+					free(bigObject);
+					return nullptr;
+				}
+
 				gUObjectManager.linkedUObjectPtrs.insert(std::pair(gamePtr, bigObject));
 
 				return reinterpret_cast<T*>(bigObject->object);
@@ -204,7 +200,7 @@ public:
 			return nullptr;
 		}
 		UObjectManager::UBigObject* bigObject = gUObjectManager.linkedUObjectPtrs[gamePtr];
-		verifyUBigObjectSize(bigObject, sizeof(T));
+		verifyUBigObjectSize(bigObject, T::layout);
 
 		if (CRITICAL_STOP_CALLED())
 			return nullptr;
@@ -215,6 +211,18 @@ public:
 	static T* getUObject(void* gamePtr)
 	{
 		return getUObject<T>(reinterpret_cast<uint64_t>(gamePtr));
+	}
+
+	template <typename T>
+	static T readUObject(uint64_t gamePtr)
+	{
+		T object{};
+
+		UObjectManager::UBigObject bigObject{};
+		if (loadUBigObject(&bigObject, gamePtr, T::layout))
+			std::memcpy(static_cast<void*>(&object), bigObject.object, sizeof(T));
+
+		return object;
 	}
 	template <typename T>
 	static T* findObject(std::string name, bool raiseHardError = false)
@@ -261,19 +269,12 @@ public:
 		return nullptr;
 	}
 
-#if UE_VERSION >= UE_4_25
-
-	static uint64_t cacheFField(uint64_t gamePtr);
+	static uint64_t cacheFField(uint64_t gamePtr, const UnrealLayout::ClassLayout& layout);
 
 	template <typename T>
 	static T* getFField(uint64_t gamePtr)
 	{
-		if (gFFieldManager.linkedFFieldPtrs.contains(gamePtr))
-		{
-			return reinterpret_cast<T*>(gFFieldManager.linkedFFieldPtrs[gamePtr]);
-		}
-
-		return reinterpret_cast<T*>(cacheFField(gamePtr));
+		return reinterpret_cast<T*>(cacheFField(gamePtr, T::layout));
 	}
 
 	template <typename T>
@@ -283,8 +284,6 @@ public:
 	}
 
 	static FFieldClass* getFFieldClass(void* gamePtr);
-
-#endif
 
 	static void setSDKGenerationDone();
 

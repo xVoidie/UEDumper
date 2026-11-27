@@ -59,6 +59,10 @@ struct fieldType
 
 	std::vector<fieldType> subTypes = {};
 
+	int size = 0;
+
+	int alignment = 0;
+
 	fieldType() {}
 
 	fieldType(bool clickable, PropertyType propertyType, const std::string& name)
@@ -172,6 +176,8 @@ struct fieldType
 		for (const auto& subType : subTypes)
 			jsubTypes.push_back(subType.toJson());
 		j["s"] = jsubTypes;
+		j["sz"] = size;
+		j["al"] = alignment;
 		return j;
 	}
 	static fieldType fromJson(const nlohmann::json& json)
@@ -182,6 +188,8 @@ struct fieldType
 		t.name = json["n"];
 		for (const nlohmann::json& subType : json["s"])
 			t.subTypes.push_back(fromJson(subType));
+		t.size = json.value("sz", 0);
+		t.alignment = json.value("al", 0);
 		return t;
 	}
 
@@ -346,6 +354,7 @@ namespace EngineStructs
 			j["in"] = inherited;
 			j["sz"] = size;
 			j["msz"] = maxSize;
+			j["mal"] = minAlignment;
 			j["uc"] = unknownCount;
 			nlohmann::json jMembers;
 			for (const auto& member : definedMembers)
@@ -369,6 +378,7 @@ namespace EngineStructs
 			s.inherited = json["in"];
 			s.size = json["sz"];
 			s.maxSize = json["msz"];
+			s.minAlignment = json.value("mal", 0);
 			s.unknownCount = json["uc"];
 			for (const nlohmann::json& member : json["m"])
 				s.definedMembers.push_back(Member::fromJson(member));

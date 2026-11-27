@@ -77,14 +77,14 @@ This project DOES NOT work out of the box! To support your game, you still have 
    - Some games encrypt FNames. You then have to find the decryption function and add its code.
    - If there is no encryption, you can ignore this.
 4. **Game settings**
-   - Each UE version has a few options that change the engine's internal structs (`WITH_CASE_PRESERVING_NAME`, `UE_BLUEPRINT_EVENTGRAPH_FASTCALLS`, …, all in `Source/Config/UEDefinitions.hpp`). Make sure you know them!
+   - Each UE version has a few options that change the engine's internal structs (`WITH_CASE_PRESERVING_NAME`, `UE_BLUEPRINT_EVENTGRAPH_FASTCALLS`, …). You set them in the Engine Settings at runtime. Make sure you know them!
    - Some games (e.g. Fortnite or PUBG) modify Unreal Engine's internal structs. UEDumper can't dump them correctly unless you fix those structs yourself.
 
 ## Support for your game
-Once you have all the information, set it in the files below and rebuild.
+Once you have all the information, open the **Engine Settings** (the gear button on the start screen, or *Help*) and set the engine version, the game settings and the offsets there. No rebuild is needed: changes are saved to `UEDumperSettings.json` next to the executable and override the defaults compiled from `Source/Config/UEDefinitions.hpp` and `Source/Config/Offsets.hpp`. The engine settings and the dump offsets are locked while a project is open; live editor offsets such as GWorld stay editable.
 
 ### UE version and game settings
-In `Source/Config/UEDefinitions.hpp`, set `UE_VERSION` to your game's version (`UE_4_19` … `UE_5_07`), then the settings that match your game:
+Pick your game's version (4.19 … 5.7) in the Engine Settings, then the settings that match your game. Only the settings that apply to the selected version are shown. The defaults come from `UE_VERSION` and the macros in `Source/Config/UEDefinitions.hpp`:
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -104,10 +104,12 @@ In `Source/Config/UEDefinitions.hpp`, set `UE_VERSION` to your game's version (`
 | `CHUNK_PADDING` | `0x0` | Padding when an XOR-encrypted chunk starts with a null pointer (e.g. `0x8` for Back 4 Blood). |
 | `FUOBJECTITEM_OBJECTPTR_OFFSET` | `0x0` | Offset of `UObject* FUObjectItem::Object` when it isn't at `0x0` (e.g. `0x8` for LongVinter). |
 
-You can also add your own macros for game-specific struct changes.
+`WRITE_STATIC_ASSERT_TESTS`, `GOBJECTS_XOR_ECRYPTION_KEY`, `CHUNK_PADDING` and `FUOBJECTITEM_OBJECTPTR_OFFSET` are compile-time only; change them in `UEDefinitions.hpp` and rebuild. You can also add your own macros for game-specific struct changes.
+
+UEDumper computes the engine's class layouts from these settings at runtime. Windows games (also under Wine or Proton) use the MSVC layout rules, native Linux games (ELF) the Itanium rules. The Engine Settings show the resulting `FName`, `UObject`, `UStruct` and `FProperty` sizes, so you can compare them with the game.
 
 ### Offsets or signatures
-Add all your offsets to `setOffsets()` in `Source/Config/Offsets.hpp`.
+Set `OFFSET_GNAMES`, `OFFSET_GOBJECTS` and `OFFSET_GWORLD` in the Engine Settings. Each one is either an address relative to the module base or a signature written as hex bytes with `?` wildcards (`48 8B 05 ? ? ? ?`). *Signature (RIP-relative)* follows the 7-byte `mov reg, [rip+X]` at the match. The defaults, and any extra offsets, come from `setOffsets()` in `Source/Config/Offsets.hpp`.
 - `OFFSET_GNAMES` and `OFFSET_GOBJECTS` are required and must have exactly these names. Every offset name must be unique.
 - Offsets are relative to the module base (`base + offset`). Most of them lead to a pointer to the data, not to the data itself. GNames, for example, is a pointer or the start of a struct of pointers.
 - Offsets for the live editor must lead to a valid UObject and need the `OFFSET_LIVE_EDITOR` flag. For UWorld, `base + offset` of the pointer is enough.
@@ -132,7 +134,7 @@ In a mask, `x` compares the byte and `?` is a wildcard. Useful starting points:
 - **GObjects:** `48 8B 05 ? ? ? ? 48 8B 0C C8 48 8D 04 D1 48 85 C0`
 - **FName::ToString:** `E8 ? ? ? ? 83 7D E8 00 4C 8D 05 ? ? ? ? 48 8D 15 ? ? ? ?` (follow the call), or `48 8D 0D ? ? ? ? E8 ? ? ? ? 4C 8B C0 C6 05`
 
-The placeholder value `0xDEADBEEF` makes UEDumper refuse to dump, so replace all of them. You can also add a macro in `UEDefinitions.hpp` per game to switch offsets easily.
+The placeholder value `0xDEADBEEF` makes UEDumper refuse to dump, so replace all of them, either in the Engine Settings or in `Offsets.hpp`.
 
 ### FName decryption
 Add your decryption routine to `fname_decrypt(char* inputBuf, int namelength)` in `Source/Config/FNameDecryption.hpp` and set `USE_FNAME_ENCRYPTION` to `1`.
@@ -169,9 +171,11 @@ Once everything is set, you are ready to dump. Here is a basic explanation of th
    - You can save the project, save changes or generate an SDK, MDK, Dumpspace files or an FName dump at any time. Files go to your working directory. *Save project* writes a `.uedproj` you can load next time. *Save changes* only writes the changes you made to structs and classes, as a `StructDefinitions` file you can use to replace `Source/Config/StructDefinitions.hpp`.
 3. **Live editor**
    - Reads the game's memory while it runs, using the dumped structs. For example, you can browse all of UWorld's members and write values. Open structs are refreshed every 500 ms by default.
-   - You can inspect an address (which must point directly to the UObject) or use an offset from `Offsets.hpp`. An offset must point to a pointer to the UObject, like the common UWorld signature. That way the live editor follows automatically when the world changes.
+   - You can inspect an address (which must point directly to the UObject) or use an offset with the `OFFSET_LIVE_EDITOR` flag, such as GWorld. An offset must point to a pointer to the UObject, like the common UWorld signature. That way the live editor follows automatically when the world changes.
    - The live editor can crash at any time, so save your changes first.
-   - Only members that aren't pointers or custom data types can be written, because writing pointers could crash the game. Some fully custom types can't be displayed at all.
+   - Supported types: numbers, bools and bitfields, enums (`TEnumAsByte` and `enum class` of any width, picked from a list), `FName`, `FString`, `FText`, structs (including inherited ones), object pointers, `TScriptInterface`, fixed-size C arrays, and `TArray`, `TMap` and `TSet` of any of these. Containers show 100 elements per page. Weak, soft and lazy object pointers show their object index and serial number.
+   - Numbers, bools and enums can be written. Pointers, strings and containers are read-only, because writing them could crash the game.
+   - The value decoding lives in `Source/Engine/Reflection/` (`Reflection`, `Containers`, `Values`) and can be used outside the live editor, e.g. `Reflection::readStructProperty(component, "USceneComponent", "RelativeLocation")` or `Reflection::readEnumProperty(...)`.
 4. **Custom structs, members and data types**
    - The type names used in the editor and dumps (e.g. `uint8_t`, `int64_t`) are set in `Source/Config/Datatypes.hpp`.
    - To override a class completely or partly, or to add a new one that shows in the editor and the live editor, use `Source/Config/StructDefinitions.hpp`. See [StructDefinitions rules](#structdefinitions-rules).
@@ -211,7 +215,7 @@ Once everything is set, you are ready to dump. Here is a basic explanation of th
 |---|---|
 | `Source/Common` | Shared includes, platform helpers, logger |
 | `Source/Config` | Per-game settings |
-| `Source/Engine` | Core, Unreal classes, SDK/MDK/Dumpspace generation, live memory |
+| `Source/Engine` | Core, Unreal classes, SDK/MDK/Dumpspace generation, reflection (struct/enum lookups, container and value decoding), live memory |
 | `Source/Memory` | Memory access; `Driver/` holds the Windows and Linux backends |
 | `Source/Settings` | Engine and project settings |
 | `Source/UI` | Theme, widgets, textures, windows; `Platform/` holds the Win32+DX11 and SDL3+OpenGL backends |

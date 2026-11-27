@@ -266,8 +266,6 @@ enum EObjectFlags : uint32_t
 	RF_WillBeLoaded = 0x08000000,
 };
 
-#if UE_VERSION >= UE_4_25
-
 enum EClassFlags
 {
 	CLASS_None = 0x00000000u,
@@ -409,37 +407,16 @@ enum class EArrayPropertyFlags
 	None,
 	UsesMemoryImageAllocator
 };
-#endif
 
-#if UE_VERSION < UE_4_23
-typedef int32_t NAME_INDEX;
-
-typedef NAME_INDEX FNameEntryId;
-
-#else
 typedef uint32_t FNameEntryId;
-#endif
 
 struct FName
 {
 	FNameEntryId ComparisonIndex = 0;
 
-#if UE_VERSION >= UE_5_01
-#if !UE_FNAME_OUTLINE_NUMBER
-
-	FNameEntryId Number = 0;
-#endif
-#endif
-
-#if WITH_CASE_PRESERVING_NAME
+	int32_t Number = 0;
 
 	FNameEntryId DisplayIndex = 0;
-#endif
-
-#if UE_VERSION < UE_5_01
-
-	int32_t Number = 0;
-#endif
 };
 
 struct FUObjectItem
@@ -451,9 +428,6 @@ struct FUObjectItem
 	int32_t ClusterRootIndex;
 
 	int32_t SerialNumber;
-#if STATS
-	uintptr_t StatID;
-#endif
 };
 
 template <class T>
@@ -836,8 +810,6 @@ struct FText
 	char UnknownData[0x10];
 };
 
-#if UE_VERSION >= UE_5_03
-
 struct FObjectPtr
 {
 public:
@@ -905,4 +877,3 @@ public:
 private:
 	TObjectPtr<T> ObjectPtr{};
 };
-#endif

@@ -2,6 +2,8 @@
 
 #include "Common/Common.hpp"
 
+#include <array>
+
 #include <imgui.h>
 
 namespace windows
@@ -10,7 +12,13 @@ namespace windows
 	{
 		static inline bool bRenderHelpWindow = false;
 
+		static inline std::unordered_map<std::string, std::array<char, 256>> patternInputs{};
+
 		static void renderHelpWindow();
+
+		static bool drawEngineOptions();
+
+		static void drawOffsetOptions(bool engineLocked, bool& saveNeeded);
 
 	public:
 		MenuBar();

@@ -43,6 +43,8 @@ public:
 
 	static uint64_t getBaseAddress();
 
+	static bool isElfImage();
+
 	static int getProcessID();
 
 	static int getTotalReads();

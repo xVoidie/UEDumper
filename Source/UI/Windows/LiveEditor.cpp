@@ -11,6 +11,12 @@
 #include "Engine/Live/StrucGraph.hpp"
 #include "Memory/Memory.hpp"
 #include "Config/Datatypes.hpp"
+#include "Engine/Reflection/Containers.hpp"
+#include "Engine/Reflection/Reflection.hpp"
+#include "Engine/Reflection/Values.hpp"
+
+#include <algorithm>
+#include <cstring>
 
 #include "UI/Assets/IconsFontAwesome.hpp"
 #include "Engine/Core/ObjectsManager.hpp"
@@ -64,7 +70,7 @@ void windows::LiveEditor::renderAddAddress()
 			tab.name = std::string(addAddressNameValue);
 			tab.address = std::stoull(st, nullptr, 16);
 
-			const std::string structName = Memory::read<UObject>(tab.address).getClass()->getCName();
+			const std::string structName = ObjectsManager::readUObject<UObject>(tab.address).getClass()->getCName();
 
 			if (structName == "nil")
 			{
@@ -201,9 +207,9 @@ void windows::LiveEditor::renderAddOffset()
 		tab.name = std::string(displayName);
 		tab.address = address;
 
-		if (Memory::read<UObject>(followAddress).getClass())
+		if (ObjectsManager::readUObject<UObject>(followAddress).getClass())
 		{
-			const std::string structName = Memory::read<UObject>(followAddress).getClass()->getCName();
+			const std::string structName = ObjectsManager::readUObject<UObject>(followAddress).getClass()->getCName();
 			if (structName != "nil" && !structName.empty())
 			{
 				const auto info = EngineCore::getInfoOfObject(structName);
@@ -285,6 +291,53 @@ void windows::LiveEditor::renderAddInspector()
 std::string windows::LiveEditor::appendSecret(const std::string& secret, const std::string& newName, const int offset)
 {
 	return std::string(secret + "->" + std::to_string(offset) + newName);
+}
+
+std::string windows::LiveEditor::typeLabel(const fieldType& type)
+{
+	if (type.subTypes.empty())
+		return type.name;
+
+	std::string label = type.name + "<";
+
+	for (size_t i = 0; i < type.subTypes.size(); i++)
+	{
+		if (i > 0)
+			label += ", ";
+
+		label += typeLabel(type.subTypes[i]);
+	}
+
+	return label + ">";
+}
+
+void windows::LiveEditor::drawMemberLabel(const EngineStructs::Member& member)
+{
+	ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10);
+	ImGui::TextColored(Theme::Colors::classGreen, "%s", typeLabel(member.type).c_str());
+	ImGui::SameLine();
+	ImGui::TextColored(Theme::Colors::varPink, "%s", member.name.c_str());
+}
+
+int windows::LiveEditor::drawPageSelector(const std::string& id, const int pageCount)
+{
+	auto& page = containerPages[id];
+	page = std::clamp(page, 0, std::max(pageCount - 1, 0));
+
+	if (pageCount <= 1)
+		return page;
+
+	if (ImGui::ArrowButton(std::string("##previousPage" + id).c_str(), ImGuiDir_Left) && page > 0)
+		page--;
+
+	ImGui::SameLine();
+	ImGui::Text("Page %d / %d", page + 1, pageCount);
+	ImGui::SameLine();
+
+	if (ImGui::ArrowButton(std::string("##nextPage" + id).c_str(), ImGuiDir_Right) && page < pageCount - 1)
+		page++;
+
+	return page;
 }
 
 void windows::LiveEditor::drawReadWriteableField(LiveMemory::MemoryBlock* block, const int offset, const int bitOffset, bool isBit, const fieldType& type, const std::string& secret)
@@ -455,165 +508,306 @@ void windows::LiveEditor::drawMemberArrayProperty(const EngineStructs::Member& m
 	if (!block)
 		return;
 
+	const int offset = member.offset + innerOffset;
+	const auto header = Reflection::parseArrayHeader(block->bytes(offset, Reflection::arrayHeaderSize));
+
 	ImGui::PushStyleColor(ImGuiCol_Text, Theme::Colors::classGreen);
-	if (ImGui::TreeNode(std::string(member.type.name + "##" + secret + std::to_string(member.offset + innerOffset)).c_str()))
-	{
-		ImGui::PopStyleColor();
-
-		if (member.type.subTypes.size() != 1)
-		{
-			ImGui::Text("Broken TArray!");
-			ImGui::TreePop();
-			return;
-		}
-
-		ImGui::SameLine();
-
-		ImGui::TextColored(Theme::Colors::classGreen, member.type.subTypes[0].name.c_str());
-
-		if (member.type.subTypes[0].propertyType == PropertyType::ObjectProperty || member.type.subTypes[0].propertyType == PropertyType::ClassProperty)
-		{
-			Widgets::sameLineEx(0);
-			ImGui::Text("*");
-		}
-		ImGui::SameLine();
-
-		ImGui::TextColored(Theme::Colors::varPink, member.name.c_str());
-
-		const auto arr = block->read<TArray<uint64_t>>(member.offset + innerOffset);
-		ImGui::SameLine();
-		ImGui::TextColored(Theme::Colors::grayedOut, "(Count: %d) 0x%llX", arr.Count, arr.Data);
-
-		if (arr.Data == nullptr || arr.Count <= 0)
-		{
-			ImGui::TreePop();
-			return;
-		}
-
-		if (!member.type.subTypes[0].clickable && getSize(member.type.subTypes[0].name) > 0 && getSize(member.type.subTypes[0].name) != -1)
-		{
-			const auto subBlock = LiveMemory::addNewBlock(reinterpret_cast<uint64_t>(arr.Data), getSize(member.type.subTypes[0].name) * arr.Count);
-			if (!subBlock)
-			{
-				ImGui::TreePop();
-				return;
-			}
-			for (int i = 0; i < arr.Count; i++)
-			{
-				drawReadWriteableField(subBlock, getSize(member.type.subTypes[0].name) * i, 0, false, member.type.subTypes[0], appendSecret(secret, member.type.name + std::to_string(reinterpret_cast<uint64_t>(arr.Data)), i));
-			}
-			ImGui::TreePop();
-			return;
-		}
-
-		EngineStructs::Struct* st;
-		if (!isValidStructName(reinterpret_cast<uint64_t>(arr.Data), member.type.subTypes[0].name, st))
-		{
-			ImGui::TextColored(Theme::Colors::red, "Struct or Class doesnt exist in the SDK!");
-			ImGui::TreePop();
-			return;
-		}
-
-		if (member.type.subTypes[0].propertyType == PropertyType::ObjectProperty || member.type.subTypes[0].propertyType == PropertyType::ClassProperty)
-		{
-			const auto arrBlock = LiveMemory::addNewBlock(reinterpret_cast<uint64_t>(arr.Data), 8 * arr.Count);
-			if (!arrBlock)
-			{
-				ImGui::TextColored(Theme::Colors::red, "Could not load memory block for the array!");
-				ImGui::TreePop();
-				return;
-			}
-
-			const uint64_t firstIndexPtr = arrBlock->read<uint64_t>(0);
-
-			if (!isValidStructName(firstIndexPtr, member.type.subTypes[0].name, st, true))
-			{
-				ImGui::TextColored(Theme::Colors::red, "Struct or Class doesnt exist in the SDK!");
-				ImGui::TreePop();
-				return;
-			}
-
-			std::vector<uint64_t> objs(arr.Count);
-
-			if (arrBlock->buffer)
-				memcpy(objs.data(), reinterpret_cast<void*>(arrBlock->buffer), arr.Count * 8);
-
-			for (int i = 0; i < objs.size(); i++)
-			{
-				const auto& objPtr = objs[i];
-				ImGui::PushStyleColor(ImGuiCol_Text, Theme::Colors::classGreen);
-
-				char addressBuf[30] = { 0 };
-				Platform::formatTo(addressBuf, "0x%llX", objPtr);
-
-				if (ImGui::TreeNode(std::string(std::to_string(i) + " " + member.type.subTypes[0].name + "##" + secret + std::to_string(objPtr)).c_str()))
-				{
-					ImGui::PopStyleColor();
-					Widgets::sameLineEx(0);
-
-					ImGui::Text("*");
-					ImGui::SameLine();
-
-					ImGui::TextColored(Theme::Colors::varBlue, std::string(addressBuf).c_str());
-
-					LiveMemory::addNewBlock(objPtr, st->size);
-
-					renderStruct(st, objPtr, member.name, appendSecret(secret, member.type.name + std::to_string(objPtr), member.offset + innerOffset), "", depth + 1);
-					ImGui::TreePop();
-					continue;
-				}
-				ImGui::PopStyleColor();
-				Widgets::sameLineEx(0);
-				ImGui::Text("*");
-				ImGui::SameLine();
-
-				if (!arrBlock->valid())
-					Widgets::spinner();
-				else
-					ImGui::TextColored(Theme::Colors::varBlue, std::string(addressBuf).c_str());
-			}
-		}
-		else
-		{
-			const auto subBlock = LiveMemory::addNewBlock(reinterpret_cast<uint64_t>(arr.Data), st->size * arr.Count);
-			if (!subBlock)
-			{
-				ImGui::TextColored(Theme::Colors::red, "Could not load memory block for the array!");
-				ImGui::TreePop();
-				return;
-			}
-
-			for (int i = 0; i < arr.Count; i++)
-				drawStructProperty(st, member.name + "_" + std::to_string(i), subBlock,
-				                   appendSecret(secret, member.type.name + std::to_string(reinterpret_cast<uint64_t>(arr.Data)), i), st->size * i + innerOffset, depth + 1);
-		}
-		ImGui::TreePop();
-		return;
-	}
-
+	const bool isOpen = ImGui::TreeNode(std::string(member.type.name + "##" + secret + std::to_string(offset)).c_str());
 	ImGui::PopStyleColor();
 
 	if (member.type.subTypes.size() > 0)
 	{
 		ImGui::SameLine();
-		ImGui::TextColored(Theme::Colors::classGreen, member.type.subTypes[0].name.c_str());
+		ImGui::TextColored(Theme::Colors::classGreen, "%s", member.type.subTypes[0].name.c_str());
+
 		if (member.type.subTypes[0].propertyType == PropertyType::ObjectProperty || member.type.subTypes[0].propertyType == PropertyType::ClassProperty)
 		{
 			Widgets::sameLineEx(0);
 			ImGui::Text("*");
 		}
 	}
+
 	ImGui::SameLine();
-	ImGui::TextColored(Theme::Colors::varPink, member.name.c_str());
+	ImGui::TextColored(Theme::Colors::varPink, "%s", member.name.c_str());
 	ImGui::SameLine();
 
 	if (!block->valid())
 		Widgets::spinner();
+	else if (!header)
+		ImGui::TextColored(Theme::Colors::red, "(Invalid array header)");
 	else
+		ImGui::TextColored(Theme::Colors::grayedOut, "(Count: %d) 0x%llX", header->count, static_cast<unsigned long long>(header->data));
+
+	if (!isOpen)
+		return;
+
+	if (member.type.subTypes.size() != 1)
 	{
-		const auto arr = block->read<TArray<uint64_t>>(member.offset);
-		ImGui::TextColored(Theme::Colors::grayedOut, "(Count: %d) 0x%llX", arr.Count, arr.Data);
+		ImGui::TextColored(Theme::Colors::red, "Broken TArray!");
+		ImGui::TreePop();
+		return;
 	}
+
+	if (!header || header->count == 0)
+	{
+		ImGui::TreePop();
+		return;
+	}
+
+	const auto& elementType = member.type.subTypes[0];
+
+	const auto stride = Reflection::typeSize(elementType);
+	if (stride <= 0 || stride > Reflection::maxContainerElementSize)
+	{
+		ImGui::TextColored(Theme::Colors::red, "Unknown element size for %s!", elementType.name.c_str());
+		ImGui::TreePop();
+		return;
+	}
+
+	const auto pageCount = (header->count + CONTAINER_PAGE_SIZE - 1) / CONTAINER_PAGE_SIZE;
+	const auto page = drawPageSelector(secret + std::to_string(offset), pageCount);
+	const auto firstIndex = page * CONTAINER_PAGE_SIZE;
+	const auto elementCount = std::min(CONTAINER_PAGE_SIZE, header->count - firstIndex);
+	const auto pageAddress = header->data + static_cast<uint64_t>(firstIndex) * stride;
+
+	const auto pageBlock = LiveMemory::addNewBlock(pageAddress, elementCount * stride);
+	if (!pageBlock)
+	{
+		ImGui::TextColored(Theme::Colors::red, "Could not load memory block for the array!");
+		ImGui::TreePop();
+		return;
+	}
+
+	for (int i = 0; i < elementCount; i++)
+	{
+		EngineStructs::Member element;
+		element.type = elementType;
+		element.name = "[" + std::to_string(firstIndex + i) + "]";
+		element.offset = i * stride;
+		element.size = stride;
+
+		drawMember(element, pageBlock, appendSecret(secret, member.name + std::to_string(pageAddress), i), 0, depth);
+	}
+
+	ImGui::TreePop();
+}
+
+void windows::LiveEditor::drawStaticArrayProperty(const EngineStructs::Member& member, LiveMemory::MemoryBlock* block, const std::string& secret, int innerOffset, int depth)
+{
+	const int offset = member.offset + innerOffset;
+	const auto elementSize = Reflection::memberElementSize(member);
+
+	ImGui::PushStyleColor(ImGuiCol_Text, Theme::Colors::classGreen);
+	const bool isOpen = ImGui::TreeNode(std::string(typeLabel(member.type) + "##" + secret + std::to_string(offset) + "[]").c_str());
+	ImGui::PopStyleColor();
+
+	ImGui::SameLine();
+	ImGui::TextColored(Theme::Colors::varPink, "%s[%d]", member.name.c_str(), member.arrayDim);
+
+	if (!isOpen)
+		return;
+
+	for (int i = 0; i < member.arrayDim; i++)
+	{
+		auto element = member;
+		element.name = "[" + std::to_string(i) + "]";
+		element.offset = member.offset + i * elementSize;
+		element.size = elementSize;
+		element.arrayDim = 1;
+
+		drawMember(element, block, secret, innerOffset, depth);
+	}
+
+	ImGui::TreePop();
+}
+
+void windows::LiveEditor::drawMemberSparseProperty(const EngineStructs::Member& member, LiveMemory::MemoryBlock* block, const std::string& secret, int innerOffset, int depth)
+{
+	const int offset = member.offset + innerOffset;
+	const auto header = Reflection::parseSparseHeader(block->bytes(offset, Reflection::sparseHeaderSize), block->gameAddress + offset);
+
+	ImGui::PushStyleColor(ImGuiCol_Text, Theme::Colors::classGreen);
+	const bool isOpen = ImGui::TreeNode(std::string(typeLabel(member.type) + "##" + secret + std::to_string(offset)).c_str());
+	ImGui::PopStyleColor();
+
+	ImGui::SameLine();
+	ImGui::TextColored(Theme::Colors::varPink, "%s", member.name.c_str());
+	ImGui::SameLine();
+
+	if (!block->valid())
+		Widgets::spinner();
+	else if (!header)
+		ImGui::TextColored(Theme::Colors::red, "(Invalid container header)");
+	else
+		ImGui::TextColored(Theme::Colors::grayedOut, "(Count: %d)", header->count);
+
+	if (!isOpen)
+		return;
+
+	const auto layout = Reflection::sparseLayout(member.type);
+	if (!layout)
+	{
+		ImGui::TextColored(Theme::Colors::red, "Unknown element layout!");
+		ImGui::TreePop();
+		return;
+	}
+
+	if (!header || header->count == 0)
+	{
+		ImGui::TreePop();
+		return;
+	}
+
+	const bool isMap = member.type.propertyType == PropertyType::MapProperty;
+	const auto slotCount = header->slots.count;
+	const auto flagsSize = Reflection::allocationFlagsSize(slotCount);
+
+	const auto pageCount = (slotCount + CONTAINER_PAGE_SIZE - 1) / CONTAINER_PAGE_SIZE;
+	const auto page = drawPageSelector(secret + std::to_string(offset), pageCount);
+	const auto firstSlot = page * CONTAINER_PAGE_SIZE;
+	const auto slotsOnPage = std::min(CONTAINER_PAGE_SIZE, slotCount - firstSlot);
+	const auto pageAddress = header->slots.data + static_cast<uint64_t>(firstSlot) * layout->stride;
+
+	const auto flagsBlock = LiveMemory::addNewBlock(header->allocationFlags, flagsSize);
+	const auto slotsBlock = LiveMemory::addNewBlock(pageAddress, slotsOnPage * layout->stride);
+
+	if (!flagsBlock || !slotsBlock)
+	{
+		ImGui::TextColored(Theme::Colors::red, "Could not load memory block for the container!");
+		ImGui::TreePop();
+		return;
+	}
+
+	if (!flagsBlock->valid() || !slotsBlock->valid())
+	{
+		Widgets::spinner();
+		ImGui::TreePop();
+		return;
+	}
+
+	const auto flagBytes = flagsBlock->bytes(0, flagsSize);
+	const std::vector allocationFlags(flagBytes.begin(), flagBytes.end());
+
+	for (int i = 0; i < slotsOnPage; i++)
+	{
+		const auto slotIndex = firstSlot + i;
+		if (!Reflection::isSlotAllocated(allocationFlags, slotIndex))
+			continue;
+
+		const auto slotName = "[" + std::to_string(slotIndex) + "]";
+		const auto elementSecret = appendSecret(secret, member.name + std::to_string(pageAddress), i);
+
+		EngineStructs::Member key;
+		key.type = member.type.subTypes[0];
+		key.name = isMap ? slotName + " Key" : slotName;
+		key.offset = i * layout->stride;
+		key.size = Reflection::typeSize(key.type);
+
+		drawMember(key, slotsBlock, elementSecret, 0, depth);
+
+		if (!isMap)
+			continue;
+
+		EngineStructs::Member value;
+		value.type = member.type.subTypes[1];
+		value.name = slotName + " Value";
+		value.offset = i * layout->stride + layout->valueOffset;
+		value.size = Reflection::typeSize(value.type);
+
+		drawMember(value, slotsBlock, elementSecret + "Value", 0, depth);
+	}
+
+	ImGui::TreePop();
+}
+
+void windows::LiveEditor::drawStringProperty(const EngineStructs::Member& member, LiveMemory::MemoryBlock* block, int innerOffset)
+{
+	drawMemberLabel(member);
+	ImGui::SameLine();
+
+	if (!block->valid())
+	{
+		Widgets::spinner();
+		return;
+	}
+
+	const auto header = Reflection::parseArrayHeader(block->bytes(member.offset + innerOffset, Reflection::arrayHeaderSize));
+	if (!header)
+	{
+		ImGui::TextColored(Theme::Colors::red, "(Invalid string header)");
+		return;
+	}
+
+	drawUtf16Text(header->data, header->count);
+}
+
+void windows::LiveEditor::drawTextProperty(const EngineStructs::Member& member, LiveMemory::MemoryBlock* block, int innerOffset)
+{
+	drawMemberLabel(member);
+	ImGui::SameLine();
+
+	if (!block->valid())
+	{
+		Widgets::spinner();
+		return;
+	}
+
+	const auto layout = Reflection::textLayout();
+
+	const auto textData = block->read<uint64_t>(member.offset + innerOffset + layout.dataOffset);
+	if (!textData)
+	{
+		ImGui::TextColored(Theme::Colors::stringRed, "\"\"");
+		return;
+	}
+
+	const auto textDataBlock = LiveMemory::addNewBlock(textData, std::max(layout.textOffset + 8, layout.lengthOffset + 4));
+	if (!textDataBlock || !textDataBlock->valid())
+	{
+		Widgets::spinner();
+		return;
+	}
+
+	drawUtf16Text(textDataBlock->read<uint64_t>(layout.textOffset), textDataBlock->read<int32_t>(layout.lengthOffset));
+}
+
+void windows::LiveEditor::drawUtf16Text(const uint64_t address, const int length)
+{
+	const auto characterCount = std::min(length, Reflection::maxStringLength);
+	if (!address || characterCount <= 0)
+	{
+		ImGui::TextColored(Theme::Colors::stringRed, "\"\"");
+		return;
+	}
+
+	const auto byteCount = characterCount * static_cast<int>(sizeof(char16_t));
+
+	const auto textBlock = LiveMemory::addNewBlock(address, byteCount);
+	if (!textBlock || !textBlock->valid())
+	{
+		Widgets::spinner();
+		return;
+	}
+
+	const auto text = Reflection::decodeUtf16(textBlock->bytes(0, byteCount));
+
+	ImGui::TextColored(Theme::Colors::stringRed, "\"%s\"%s", text.c_str(), length > characterCount ? "..." : "");
+}
+
+void windows::LiveEditor::drawWeakObjectProperty(const EngineStructs::Member& member, LiveMemory::MemoryBlock* block, int innerOffset)
+{
+	drawMemberLabel(member);
+	ImGui::SameLine();
+
+	if (!block->valid())
+	{
+		Widgets::spinner();
+		return;
+	}
+
+	const auto reference = block->read<Reflection::WeakObjectReference>(member.offset + innerOffset);
+
+	ImGui::TextColored(Theme::Colors::grayedOut, "(Index: %d, Serial: %d)", reference.objectIndex, reference.serialNumber);
 }
 
 void windows::LiveEditor::drawStructProperty(const EngineStructs::Struct* struc, const std::string& name, LiveMemory::MemoryBlock* block, const std::string& secret, int offset, int depth)
@@ -690,10 +884,7 @@ void windows::LiveEditor::drawStructProperty(const EngineStructs::Struct* struc,
 			}
 		}
 
-		else
-		{
-			drawMembers(subStruct, block->gameAddress, secret, offset, depth);
-		}
+		drawMembers(subStruct, block->gameAddress, secret, offset, depth);
 		ImGui::TreePop();
 	}
 	else
@@ -775,58 +966,169 @@ void windows::LiveEditor::drawMemberObjectProperty(const EngineStructs::Member& 
 		ImGui::TextColored(Theme::colToVec(255, 255, 255, 150), "0x%llX", memberPtr);
 }
 
-void windows::LiveEditor::drawTEnumAsByteProperty(const EngineStructs::Member& member, const EngineStructs::Enum* subEnum, LiveMemory::MemoryBlock* block,
-                                                  const std::string& secret, int innerOffset)
+void windows::LiveEditor::drawEnumProperty(const EngineStructs::Member& member, const EngineStructs::Enum* subEnum, LiveMemory::MemoryBlock* block, const std::string& secret, int innerOffset)
 {
-	std::vector<std::string> items;
+	const int offset = member.offset + innerOffset;
+	const auto valueSize = std::clamp(Reflection::memberElementSize(member), 1, static_cast<int>(sizeof(uint64_t)));
 
-	std::ranges::transform(subEnum->members, std::back_inserter(items),
-	                       [](const std::pair<std::string, int>& pair)
-	                       {
-		                       return pair.first;
-	                       });
+	uint64_t rawValue = 0;
 
-	ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10);
+	const auto valueBytes = block->bytes(offset, valueSize);
+	if (!valueBytes.empty())
+		std::memcpy(&rawValue, valueBytes.data(), valueSize);
 
-	ImGui::TextColored(Theme::Colors::classGreen, member.type.name.c_str());
-	ImGui::SameLine();
+	const Reflection::EnumValue enumValue(subEnum->cppName, rawValue, valueSize, block->gameAddress + offset);
 
-	ImGui::TextColored(Theme::Colors::varPink, member.name.c_str());
+	drawMemberLabel(member);
+	Widgets::sameLineEx(10, -3);
 
-	int value = block->read<uint8_t>(member.offset + innerOffset);
-	for (int i = 0; i < subEnum->members.size(); ++i)
+	if (!block->valid() || valueBytes.empty())
 	{
-		if (subEnum->members[i].second == value)
-		{
-			value = i;
-			break;
-		}
+		Widgets::spinner();
+		return;
 	}
 
-	Widgets::sameLineEx(10, -3);
 	ImGui::PushItemWidth(350);
-	if (ImGui::BeginCombo(std::string("##" + secret + member.name).c_str(), value >= 0 ? items[value].c_str() : ""))
-	{
-		for (int i = 0; i < items.size() - 1; ++i)
-		{
-			const bool isSelected = (value == i);
-			if (ImGui::Selectable(items[i].c_str(), isSelected))
-			{
-				value = i;
 
-				Logger::log(LogLevel::Debug, "LIVEEDITOR", "selected new index %d (%s : %d)", value, subEnum->members[value].first.c_str(), subEnum->members[value].second);
-				uint8_t newData = subEnum->members[value].second;
-				block->write(member.offset + innerOffset, newData);
-				Memory::write(block->gameAddress + member.offset + innerOffset, newData);
-			}
-			if (isSelected)
+	if (ImGui::BeginCombo(std::string("##" + secret + member.name + std::to_string(offset)).c_str(), enumValue.toString().c_str()))
+	{
+		for (const auto& [entryName, entryValue] : subEnum->members)
+		{
+			const bool isSelected = entryValue == enumValue.getValue();
+
+			if (ImGui::Selectable(entryName.c_str(), isSelected))
 			{
-				ImGui::SetItemDefaultFocus();
+				Logger::log(LogLevel::Debug, "LIVEEDITOR", "selected new enum value %s : %d", entryName.c_str(), entryValue);
+
+				const auto newValue = static_cast<uint64_t>(static_cast<int64_t>(entryValue));
+
+				std::memcpy(reinterpret_cast<void*>(block->buffer + offset), &newValue, valueSize);
+				Memory::write(reinterpret_cast<void*>(block->gameAddress + offset), &newValue, valueSize);
 			}
+
+			if (isSelected)
+				ImGui::SetItemDefaultFocus();
 		}
+
 		ImGui::EndCombo();
 	}
+
 	ImGui::PopItemWidth();
+
+	ImGui::SameLine();
+	ImGui::TextColored(Theme::Colors::grayedOut, "(%lld)", static_cast<long long>(enumValue.getValue()));
+}
+
+void windows::LiveEditor::drawMember(const EngineStructs::Member& member, LiveMemory::MemoryBlock* block, const std::string& secret, int innerOffset, int depth)
+{
+	if (member.arrayDim > 1)
+	{
+		drawStaticArrayProperty(member, block, secret, innerOffset, depth);
+		return;
+	}
+
+	if (!member.type.clickable)
+	{
+		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10);
+		drawNonclickableMember(member, block, innerOffset, secret);
+		return;
+	}
+
+	switch (member.type.propertyType)
+	{
+	case PropertyType::ObjectProperty:
+	case PropertyType::ClassProperty:
+		drawMemberObjectProperty(member, block, secret, innerOffset, block->gameAddress, depth + 1);
+		break;
+
+	case PropertyType::InterfaceProperty:
+	{
+		auto objectMember = member;
+		objectMember.type = { true, PropertyType::ObjectProperty, member.type.subTypes.empty() ? std::string("UObject") : member.type.subTypes[0].name };
+
+		drawMemberObjectProperty(objectMember, block, secret, innerOffset, block->gameAddress, depth + 1);
+		break;
+	}
+
+	case PropertyType::ArrayProperty:
+		drawMemberArrayProperty(member, block, secret, innerOffset, block->gameAddress, depth + 1);
+		break;
+
+	case PropertyType::MapProperty:
+	case PropertyType::SetProperty:
+		drawMemberSparseProperty(member, block, secret, innerOffset, depth + 1);
+		break;
+
+	case PropertyType::StructProperty:
+	{
+		EngineStructs::Struct* subStruct;
+
+		if (isValidStructName(block->gameAddress, member.type.name, subStruct))
+		{
+			drawStructProperty(subStruct, member.name, block, secret, innerOffset + member.offset, depth + 1);
+			break;
+		}
+
+		drawMemberLabel(member);
+		ImGui::SameLine();
+		ImGui::TextColored(Theme::Colors::red, "(Struct not found in the SDK!)");
+		break;
+	}
+
+	case PropertyType::NameProperty:
+	{
+		drawMemberLabel(member);
+		ImGui::SameLine();
+
+		const auto nameBytes = block->bytes(member.offset + innerOffset, UnrealLayout::nameSize());
+		const auto nameText = nameBytes.empty() ? std::string() : EngineCore::FNameToString(UnrealLayout::decodeName(reinterpret_cast<const uint8_t*>(nameBytes.data())));
+
+		ImGui::TextColored(Theme::Colors::stringRed, "%s", nameText.c_str());
+		break;
+	}
+
+	case PropertyType::StrProperty:
+	case PropertyType::TextProperty:
+		if (member.type.name == "FText")
+			drawTextProperty(member, block, innerOffset);
+		else
+			drawStringProperty(member, block, innerOffset);
+		break;
+
+	case PropertyType::ByteProperty:
+	case PropertyType::EnumProperty:
+	{
+		EngineStructs::Enum* subEnum;
+
+		if (isValidEnumName(Reflection::enumNameOf(member.type), subEnum))
+		{
+			drawEnumProperty(member, subEnum, block, secret, innerOffset);
+			break;
+		}
+
+		drawMemberLabel(member);
+		ImGui::SameLine();
+		ImGui::TextColored(Theme::Colors::red, "(Enum not found in the SDK!)");
+		break;
+	}
+
+	case PropertyType::WeakObjectProperty:
+	case PropertyType::SoftObjectProperty:
+	case PropertyType::SoftClassProperty:
+	case PropertyType::LazyObjectProperty:
+		drawWeakObjectProperty(member, block, innerOffset);
+		break;
+
+	default:
+		drawMemberLabel(member);
+
+		if (!block->valid())
+		{
+			ImGui::SameLine();
+			Widgets::spinner();
+		}
+		break;
+	}
 }
 
 void windows::LiveEditor::drawMembers(const EngineStructs::Struct* struc, uint64_t address, const std::string& secret, int innerOffset, int depth)
@@ -861,70 +1163,7 @@ void windows::LiveEditor::drawMembers(const EngineStructs::Struct* struc, uint64
 
 		ImGui::SetCursorPosX(posX + 75);
 
-		if (member.type.clickable)
-		{
-			switch (member.type.propertyType)
-			{
-			case PropertyType::ObjectProperty:
-			case PropertyType::ClassProperty:
-				drawMemberObjectProperty(member, block, secret, innerOffset, struc->memoryAddress, depth + 1);
-				break;
-
-			case PropertyType::ArrayProperty:
-				drawMemberArrayProperty(member, block, secret, innerOffset, struc->memoryAddress, depth + 1);
-				break;
-
-			case PropertyType::StructProperty:
-			{
-				EngineStructs::Struct* subStruct;
-
-				if (isValidStructName(address, member.type.name, subStruct))
-				{
-					drawStructProperty(subStruct, member.name, block, secret, innerOffset + member.offset, depth + 1);
-				}
-				break;
-			}
-
-			case PropertyType::NameProperty:
-
-				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10);
-				ImGui::TextColored(Theme::Colors::classGreen, member.type.name.c_str());
-				ImGui::SameLine();
-				ImGui::TextColored(Theme::Colors::varPink, member.name.c_str());
-				ImGui::SameLine();
-
-				ImGui::TextColored(Theme::Colors::stringRed, EngineCore::FNameToString(block->read<FName>(member.offset + innerOffset)).c_str());
-				break;
-
-			case PropertyType::ByteProperty:
-			{
-				EngineStructs::Enum* subEnum;
-
-				if (member.type.subTypes.size() == 1 && isValidEnumName(member.type.subTypes[0].name, subEnum))
-				{
-					drawTEnumAsByteProperty(member, subEnum, block, secret, innerOffset);
-				}
-				break;
-			}
-			default:
-
-				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10);
-				ImGui::TextColored(Theme::Colors::classGreen, member.type.name.c_str());
-				ImGui::SameLine();
-				ImGui::TextColored(Theme::Colors::varPink, member.name.c_str());
-
-				if (!block->valid())
-				{
-					ImGui::SameLine();
-					Widgets::spinner();
-				}
-				break;
-			}
-			continue;
-		}
-
-		ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10);
-		drawNonclickableMember(member, block, innerOffset, secret);
+		drawMember(member, block, secret, innerOffset, depth);
 	}
 }
 
@@ -1037,24 +1276,16 @@ bool windows::LiveEditor::isValidStructName(uint64_t classPointer, const std::st
 	}
 tryAgain:
 
-	const auto info = EngineCore::getInfoOfObject(CName);
-	if (!info || !info->valid)
-		return false;
+	outStruct = Reflection::findStruct(CName);
 
-	outStruct = static_cast<EngineStructs::Struct*>(info->target);
-
-	return true;
+	return outStruct != nullptr;
 }
 
 bool windows::LiveEditor::isValidEnumName(const std::string& CName, EngineStructs::Enum*& enu)
 {
-	const auto info = EngineCore::getInfoOfObject(CName);
-	if (!info || !info->valid || info->type != ObjectInfo::OI_Enum)
-		return false;
+	enu = Reflection::findEnum(CName);
 
-	enu = static_cast<EngineStructs::Enum*>(info->target);
-
-	return true;
+	return enu != nullptr;
 }
 
 windows::LiveEditor::LiveEditor()

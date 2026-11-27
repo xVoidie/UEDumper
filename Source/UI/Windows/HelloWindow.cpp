@@ -20,27 +20,26 @@ bool windows::HelloWindow::render()
 {
 	if (alreadyCompleted) return true;
 
-	static bool bUserKnowsWhatTheyAreDoing = true;
-	static bool checkOffsets = true;
-	if (checkOffsets)
+	const auto offsets = EngineCore::getOffsets();
+
+	const bool offsetsConfigured = std::ranges::none_of(offsets,
+	                                                    [](const Offset& offset)
+	                                                    {
+		                                                    return offset.offset == SHOW_README_IF_OFFSETS_ARE_VALUE;
+	                                                    });
+	const bool versionConfigured = EngineSettings::_UE_VERSION != UE_NOT_SET;
+	const bool bUserKnowsWhatTheyAreDoing = offsetsConfigured && versionConfigured;
+
+	static bool loggedMissingSettings = false;
+	if (!bUserKnowsWhatTheyAreDoing && !loggedMissingSettings)
 	{
-		for (const auto& offset : setOffsets())
-		{
-			if (offset.offset == SHOW_README_IF_OFFSETS_ARE_VALUE)
-			{
-				Logger::log(LogLevel::Error, "OFFSETS",
-				            "ERROR: Offsets were not changed. Please read the README and specify the correct offsets.");
-				bUserKnowsWhatTheyAreDoing = false;
-				break;
-			}
-		}
-		if (EngineSettings::_UE_VERSION == UE_NOT_SET)
-		{
-			bUserKnowsWhatTheyAreDoing = false;
-			Logger::log(LogLevel::Error, "UE VERSION",
-			            "ERROR: UE Version not set. Please read the README and specify the correct offsets.");
-		}
-		checkOffsets = false;
+		if (!offsetsConfigured)
+			Logger::log(LogLevel::Error, "OFFSETS", "ERROR: Offsets were not changed. Set them in the engine settings or read the README.");
+
+		if (!versionConfigured)
+			Logger::log(LogLevel::Error, "UE VERSION", "ERROR: UE Version not set. Set it in the engine settings or read the README.");
+
+		loggedMissingSettings = true;
 	}
 
 	static char processName[100] = { 0 };
@@ -81,7 +80,8 @@ bool windows::HelloWindow::render()
 			ImGui::SetCursorPosY(70);
 			ImGui::TextColored(Theme::Colors::white, "Hi there! Looks like you're new to this tool.");
 			ImGui::TextColored(Theme::Colors::red, "The tool DOES NOT WORK OUT OF THE BOX!");
-			ImGui::TextColored(Theme::Colors::white, "Please read the included README.md file to proceed.");
+			ImGui::TextColored(Theme::Colors::white, "Set the engine version and offsets with the gear button above,");
+			ImGui::TextColored(Theme::Colors::white, "or read the included README.md file to proceed.");
 			ImGui::EndChild();
 			ImGui::EndChild();
 			return false;
@@ -196,7 +196,7 @@ bool windows::HelloWindow::render()
 	}
 	else
 	{
-		constexpr auto childSize = ImVec2(510, 310);
+		constexpr auto childSize = ImVec2(720, 560);
 		ImGui::SetCursorPos(ImVec2(bigWindow.x / 2 - childSize.x / 2, bigWindow.y / 2 - childSize.y / 2));
 		MenuBar::drawEngineSettings(childSize, &showEngineInfos);
 	}

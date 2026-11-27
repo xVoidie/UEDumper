@@ -3,14 +3,14 @@
 #include "Common/Common.hpp"
 
 #include "Engine/Unreal/UnrealTypes.hpp"
+#include "Engine/Unreal/UnrealLayout.hpp"
 #include "Engine/Core/EngineCore.hpp"
 #include "Engine/Core/ObjectsManager.hpp"
 #include "Config/Datatypes.hpp"
+#include "Settings/EngineSettings.hpp"
 
-#if UE_VERSION >= UE_4_25
 class FField;
 class FProperty;
-#endif
 class UProperty;
 class UClass;
 
@@ -28,6 +28,8 @@ public:
 	FName NamePrivate = FName();
 
 	class UObject* OuterPrivate = nullptr;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	static std::string typeName() { return "UObject"; }
 
@@ -86,15 +88,12 @@ public:
 	static UClass* staticClass();
 };
 
-#if UE_VERSION >= UE_4_22
 class FStructBaseChain
 {
 public:
 	FStructBaseChain** StructBaseChainArray;
 	int32_t NumStructBasesInChainMinusOne;
 };
-typedef FStructBaseChain* PFStructBaseChain;
-#endif
 
 class UField : public UObject
 {
@@ -103,34 +102,12 @@ public:
 
 	UField* Next;
 
+	static inline UnrealLayout::ClassLayout layout{};
+
 	UField* getNext() const;
 
 	static UClass* staticClass();
-
-#if UE_VERSION >= UE_4_22
-#if USTRUCT_FAST_ISCHILDOF_IMPL
-private:
-	FStructBaseChain** StructBaseChainArray;
-	int32_t NumStructBasesInChainMinusOne;
-#endif
-#endif
 };
-
-#if UE_VERSION >= UE_5_06
-struct FNameData
-{
-	static inline constexpr uintptr_t TagDynamic = 0x1;
-
-	static inline constexpr uintptr_t MaskPointer = ~0x1;
-
-	FName* Names;
-	int64_t* Values;
-	int32_t NumValues;
-};
-using FEnumDataType = FNameData;
-#else
-using FEnumDataType = TArray<TPair<FName, int64_t>>;
-#endif
 
 class UEnum : public UField
 {
@@ -146,9 +123,15 @@ public:
 
 	FString CppType;
 
-	FEnumDataType Names;
+	uint64_t NamesData = 0;
+
+	uint64_t ValuesData = 0;
+
+	int32_t NumNames = 0;
 
 	ECppForm CppForm;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	std::vector<TPair<FName, int64_t>> getNames() const;
 
@@ -160,98 +143,17 @@ class UStruct : public UField
 public:
 	using UField::UField;
 
-#if UE_VERSION >= UE_4_22
-#if USTRUCT_FAST_ISCHILDOF_IMPL
-	FStructBaseChain baseChainInheritance;
-#endif
-#endif
-
-#if UE_VERSION < UE_5_03
-
 	UStruct* SuperStruct;
 
 	UField* Children;
-
-#else
-
-	UStruct* SuperStruct;
-
-	UField* Children;
-#endif
-
-#if UE_VERSION >= UE_4_25
 
 	FField* ChildProperties;
-#endif
 
 	int32_t PropertiesSize;
 
 	int32_t MinAlignment;
 
-	TArray<uint8_t> Script;
-
-#if UE_VERSION < UE_4_25
-
-	UProperty* PropertyLink;
-
-	UProperty* RefLink;
-
-	UProperty* DestructorLink;
-
-	UProperty* PostConstructLink;
-
-	TArray<UObject*> ScriptObjectReferences;
-
-#else
-
-	FProperty* PropertyLink;
-
-	FProperty* RefLink;
-
-	FProperty* DestructorLink;
-
-	FProperty* PostConstructLink;
-
-#if UE_VERSION < UE_5_03
-
-	TArray<UObject*> ScriptAndPropertyObjectReferences;
-#else
-
-	TArray<TObjectPtr<UObject>> ScriptAndPropertyObjectReferences;
-
-#endif
-
-	uintptr_t UnresolvedScriptProperties;
-
-#if WITH_EDITORONLY_DATA
-
-	TArray<uintptr_t> PropertyWrappers;
-
-	int32_t FieldPathSerialNumber;
-
-#endif
-
-#if UE_VERSION < UE_5_00
-
-	uintptr_t UnversionedSchema = 0;
-#else
-
-	uintptr_t UnversionedGameSchema = 0;
-
-#if WITH_EDITORONLY_DATA
-
-	uintptr_t UnversionedEditorSchema = 0;
-
-#if UE_VERSION > UE_5_00
-
-	bool bHasAssetRegistrySearchableProperties;
-#endif
-
-#endif
-
-#endif
-
-#endif
+	static inline UnrealLayout::ClassLayout layout{};
 
 	template <typename T>
 	T* getSuper();
@@ -265,9 +167,7 @@ public:
 
 	UField* getChildren() const;
 
-#if UE_VERSION >= UE_4_25
 	FProperty* getChildProperties() const;
-#endif
 
 	static UClass* staticClass();
 };
@@ -299,21 +199,15 @@ public:
 
 	UProperty* FirstPropertyToInit;
 
-#if UE_BLUEPRINT_EVENTGRAPH_FASTCALLS
-
 	UFunction* EventGraphFunction;
 
 	int32_t EventGraphCallOffset;
-#endif
-
-#if UE_VERSION >= UE_5_00
-#if WITH_LIVE_CODING
 
 	UFunction** SingletonPtr;
-#endif
-#endif
 
 	uintptr_t Func;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	std::string getFunctionFlagsString() const;
 
@@ -351,11 +245,16 @@ public:
 
 	UProperty* PostConstructLinkNext;
 
+	static inline UnrealLayout::ClassLayout layout{};
+
 	static UClass* staticClass();
 
 	int32_t getOffset() const;
 
 	fieldType getType();
+
+private:
+	fieldType getBaseType();
 };
 
 class UNumericProperty : public UProperty
@@ -372,6 +271,8 @@ public:
 	using UNumericProperty::UNumericProperty;
 
 	uintptr_t Enum;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	UEnum* getEnum() const;
 
@@ -484,6 +385,8 @@ public:
 
 	uint8_t FieldMask;
 
+	static inline UnrealLayout::ClassLayout layout{};
+
 	static int getBitPosition(uint8_t byteMask);
 
 	struct BitInfo
@@ -507,6 +410,8 @@ public:
 	using UProperty::UProperty;
 
 	UClass* PropertyClass;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	UClass* getPropertyClass() const;
 
@@ -534,6 +439,8 @@ public:
 
 	UClass* MetaClass;
 
+	static inline UnrealLayout::ClassLayout layout{};
+
 	UClass* getMetaClass() const;
 
 	std::string typeName() const { return getPropertyClass()->getCName(); }
@@ -547,6 +454,8 @@ public:
 	using UProperty::UProperty;
 
 	UProperty* InterfaceClass;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	UProperty* getInterfaceClass() const;
 
@@ -596,6 +505,8 @@ public:
 
 	uintptr_t MetaClass;
 
+	static inline UnrealLayout::ClassLayout layout{};
+
 	static UClass* staticClass();
 };
 
@@ -614,6 +525,8 @@ public:
 	using UProperty::UProperty;
 
 	UScriptStruct* Struct;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	UScriptStruct* getStruct() const;
 
@@ -646,6 +559,8 @@ public:
 
 	UProperty* Inner;
 
+	static inline UnrealLayout::ClassLayout layout{};
+
 	UProperty* getInner() const;
 
 	static std::string typeName() { return "TArray"; }
@@ -663,6 +578,8 @@ public:
 	UProperty* KeyProp;
 	UProperty* ValueProp;
 
+	static inline UnrealLayout::ClassLayout layout{};
+
 	UProperty* getKeyProp() const;
 
 	UProperty* getValueProp() const;
@@ -678,6 +595,8 @@ class USetProperty : public UProperty
 public:
 	UProperty* ElementProp;
 
+	static inline UnrealLayout::ClassLayout layout{};
+
 	UProperty* getElementProp() const;
 
 	static std::string typeName() { return "TSet"; }
@@ -692,11 +611,9 @@ public:
 
 	UFunction* SignatureFunction;
 
-#if UE_VERSION < UE_4_25
-	static std::string typeName() { return "UDelegateProperty"; }
-#else
-	static std::string typeName() { return "FDelegateProperty"; }
-#endif
+	static inline UnrealLayout::ClassLayout layout{};
+
+	static std::string typeName() { return EngineSettings::_UE_VERSION < UE_4_25 ? "UDelegateProperty" : "FDelegateProperty"; }
 
 	static UClass* staticClass();
 };
@@ -708,11 +625,9 @@ public:
 
 	UFunction* SignatureFunction;
 
-#if UE_VERSION < UE_4_25
-	static std::string typeName() { return "UMulticastDelegate"; }
-#else
-	static std::string typeName() { return "FMulticastDelegate"; }
-#endif
+	static inline UnrealLayout::ClassLayout layout{};
+
+	static std::string typeName() { return EngineSettings::_UE_VERSION < UE_4_25 ? "UMulticastDelegate" : "FMulticastDelegate"; }
 	static UClass* staticClass();
 };
 
@@ -723,6 +638,8 @@ public:
 
 	uintptr_t UnderlyingProp;
 	UEnum* Enum;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	UEnum* getEnum() const;
 
@@ -735,7 +652,6 @@ public:
 
 	static UClass* staticClass();
 };
-#if UE_VERSION >= UE_4_25
 
 class FFieldVariant;
 
@@ -744,19 +660,11 @@ class FFieldClass
 public:
 	FName Name;
 
-#if UE_VERSION >= UE_5_07
-
 	EClassFlags ClassFlags;
-#endif
 
 	uint64_t Id;
 
 	uint64_t CastFlags;
-
-#if UE_VERSION < UE_5_07
-
-	EClassFlags ClassFlags;
-#endif
 
 	FFieldClass* SuperClass;
 
@@ -765,6 +673,8 @@ public:
 	FField* (*ConstructFn)(const FFieldVariant&, const FName&, EObjectFlags);
 
 	uint32_t UnqiueNameIndexCounter;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	std::string getName() const;
 };
@@ -778,9 +688,7 @@ public:
 		UObject* Object;
 	} Container;
 
-#if UE_VERSION < UE_5_03
 	bool bIsUObject;
-#endif
 };
 
 class FField
@@ -797,6 +705,8 @@ public:
 	FName NamePrivate;
 
 	EObjectFlags FlagsPrivate;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	operator bool() const { return ClassPrivate != nullptr; }
 
@@ -834,17 +744,24 @@ public:
 
 	FProperty* PostConstructLinkNext;
 
+	static inline UnrealLayout::ClassLayout layout{};
+
 	static UClass staticClass();
 
 	int32_t getOffset() const;
 
 	fieldType getType();
+
+private:
+	fieldType getBaseType();
 };
 
 class FObjectPropertyBase : public FProperty
 {
 public:
 	UClass* PropertyClass;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	UClass* getPropertyClass() const;
 
@@ -860,6 +777,8 @@ class FSoftClassProperty : public FProperty
 public:
 	UClass* MetaClass;
 
+	static inline UnrealLayout::ClassLayout layout{};
+
 	UClass* getMetaClass() const;
 
 	static std::string typeName() { return "TSoftObjectPtr"; }
@@ -870,13 +789,11 @@ public:
 class FArrayProperty : public FProperty
 {
 public:
-#if UE_VERSION < UE_5_03
 	FProperty* Inner;
+
 	EArrayPropertyFlags ArrayFlags;
-#else
-	EArrayPropertyFlags ArrayFlags;
-	FProperty* Inner;
-#endif
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	FProperty* getInner() const;
 
@@ -889,6 +806,8 @@ class FStructProperty : public FProperty
 {
 public:
 	UStruct* Struct;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	UStruct* getStruct() const;
 
@@ -905,6 +824,8 @@ public:
 	uint8_t ByteMask;
 
 	uint8_t FieldMask;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	static int getBitPosition(uint8_t byteMask);
 
@@ -927,6 +848,8 @@ public:
 	FProperty* UnderlyingProp;
 	UEnum* Enum;
 
+	static inline UnrealLayout::ClassLayout layout{};
+
 	UEnum* getEnum() const;
 
 	std::string typeName() const { return getEnum()->getName(); }
@@ -936,6 +859,8 @@ class FInterfaceProperty : public FProperty
 {
 public:
 	UClass* InterfaceClass;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	UProperty* getInterfaceClass() const;
 
@@ -949,6 +874,8 @@ class FMapProperty : public FProperty
 public:
 	FProperty* KeyProp;
 	FProperty* ValueProp;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	FProperty* getKeyProp() const;
 
@@ -964,6 +891,8 @@ class FSetProperty : public FProperty
 public:
 	FProperty* ElementProp;
 
+	static inline UnrealLayout::ClassLayout layout{};
+
 	FProperty* getElementProp() const;
 
 	static std::string typeName() { return "TSet"; }
@@ -976,6 +905,8 @@ class FFieldPathProperty : public FProperty
 public:
 	FFieldClass* PropertyClass;
 
+	static inline UnrealLayout::ClassLayout layout{};
+
 	FFieldClass* getPropertyClass() const;
 	static std::string typeName() { return "TFieldPath"; }
 	std::vector<fieldType> getSubTypes() const { return std::vector<fieldType>{ { true, PropertyType::StructProperty, "F" + EngineCore::FNameToString(NamePrivate) } }; }
@@ -985,6 +916,8 @@ class FByteProperty : public FProperty
 {
 public:
 	UEnum* Enum;
+
+	static inline UnrealLayout::ClassLayout layout{};
 
 	UEnum* getEnum() const;
 
@@ -999,4 +932,3 @@ public:
 	};
 };
 
-#endif

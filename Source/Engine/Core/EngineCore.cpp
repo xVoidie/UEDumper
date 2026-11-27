@@ -30,44 +30,6 @@ std::string EngineCore::FNameToString(FName fname)
 		return FNameCache[fname.ComparisonIndex];
 	}
 
-#if UE_VERSION < UE_4_23
-	constexpr auto ElementsPerChunk = 0x4000;
-
-	enum
-	{
-		NAME_SIZE = 1024
-	};
-
-	char name[NAME_SIZE + 1] = { 0 };
-
-#if WITH_CASE_PRESERVING_NAME
-	const int32_t Index = fname.DisplayIndex;
-#else
-	const int32_t Index = fname.ComparisonIndex;
-#endif
-
-	const int32_t ChunkIndex = Index / ElementsPerChunk;
-	const int32_t WithinChunkIndex = Index % ElementsPerChunk;
-
-	const uint64_t ElementType = Memory::read<uint64_t>(gNames + 8 * ChunkIndex + GNAMES_POOL_OFFSET);
-
-	const auto FNameEntryPtrPtr = ElementType + (WithinChunkIndex * 8);
-
-	const auto FNameEntryPtr = Memory::read<uint64_t>(FNameEntryPtrPtr);
-
-#if UE_VERSION == UE_4_22
-	const uint64_t AnsiName = FNameEntryPtr + 0xC;
-#else
-	const uint64_t AnsiName = FNameEntryPtr + 0x10;
-#endif
-
-	Memory::read(
-	    reinterpret_cast<void*>(AnsiName),
-	    name,
-	    NAME_SIZE);
-
-#else
-
 	enum
 	{
 		NAME_SIZE = 4095
@@ -76,87 +38,87 @@ std::string EngineCore::FNameToString(FName fname)
 	static char name[(NAME_SIZE + 1) << 2] = { 0 };
 	static char16_t wideName[NAME_SIZE + 1] = { 0 };
 
-	const unsigned int chunkOffset = fname.ComparisonIndex >> 16;
-	const unsigned short nameOffset = fname.ComparisonIndex;
+	int nameLength = 0;
 
-#if WITH_CASE_PRESERVING_NAME
-	uint64_t namePoolChunk = Memory::read<uint64_t>(gNames + 8 * (chunkOffset + 2)) + 4 * nameOffset;
-
-	const auto nameLength = Memory::read<uint16_t>(namePoolChunk + 4) >> 1;
-
-	if (nameLength > NAME_SIZE)
+	if (EngineSettings::_UE_VERSION < UE_4_23)
 	{
-		Logger::log(LogLevel::Error, "CORE", "Memory corruption avoided! FName nameLength > NAME_SIZE! Setting WITH_CASE_PRESERVING_NAME=TRUE might resolve this issue");
-		puts("Memory corruption avoided! FName nameLength > NAME_SIZE! Setting WITH_CASE_PRESERVING_NAME=TRUE might resolve this issue");
-	}
+		constexpr int32_t elementsPerChunk = 0x4000;
+		constexpr int legacyNameSize = 1024;
 
-	Memory::read(
-	    reinterpret_cast<void*>(namePoolChunk + 6),
-	    name,
+		const int32_t index = EngineSettings::_WITH_CASE_PRESERVING_NAME ? static_cast<int32_t>(fname.DisplayIndex) : static_cast<int32_t>(fname.ComparisonIndex);
 
-	    nameLength < NAME_SIZE ? nameLength : NAME_SIZE);
-#else
+		const int32_t chunkIndex = index / elementsPerChunk;
+		const int32_t withinChunkIndex = index % elementsPerChunk;
 
-	struct FNameEntryHeader
-	{
-		unsigned short bIsWide : 1;
-#if WITH_CASE_PRESERVING_NAME
-		unsigned short Len : 15;
-#else
-		unsigned short LowercaseProbeHash : 5;
-		unsigned short Len : 10;
-#endif
-	};
+		const uint64_t elementType = Memory::read<uint64_t>(gNames + 8 * chunkIndex + EngineSettings::_GNAMES_POOL_OFFSET);
+		const auto nameEntryPointer = Memory::read<uint64_t>(elementType + withinChunkIndex * 8);
+		const uint64_t ansiName = nameEntryPointer + (EngineSettings::_UE_VERSION == UE_4_22 ? 0xC : 0x10);
 
-	FNameEntryHeader Chunk;
+		std::memset(name, 0, legacyNameSize + 1);
+		Memory::read(reinterpret_cast<void*>(ansiName), name, legacyNameSize);
 
-	int64_t namePoolChunk = Memory::read<uint64_t>(gNames + 8 * (chunkOffset + 2)) + 2 * nameOffset;
-
-	*(uint16_t*)&Chunk = Memory::read<uint16_t>(namePoolChunk);
-
-	const auto nameLength = Chunk.Len;
-
-	if (nameLength > NAME_SIZE)
-	{
-		Logger::log(LogLevel::Error, "CORE", "Memory corruption avoided! FName nameLength > NAME_SIZE! Setting WITH_CASE_PRESERVING_NAME=TRUE might resolve this issue");
-		puts("Memory corruption avoided! FName nameLength > NAME_SIZE! Setting WITH_CASE_PRESERVING_NAME=TRUE might resolve this issue");
-
-		return std::string();
-	}
-
-	if (Chunk.bIsWide)
-	{
-		Memory::read(
-		    reinterpret_cast<void*>(namePoolChunk + 2),
-		    wideName,
-		    nameLength * sizeof(char16_t));
-
-		const std::string converted = utf16ToUtf8(wideName, nameLength);
-		std::memcpy(name, converted.c_str(), converted.size() + 1);
+		nameLength = static_cast<int>(strnlen(name, legacyNameSize));
 	}
 	else
 	{
-		Memory::read(
-		    reinterpret_cast<void*>(namePoolChunk + 2),
-		    name,
+		const unsigned int chunkOffset = fname.ComparisonIndex >> 16;
+		const unsigned short nameOffset = fname.ComparisonIndex;
 
-		    nameLength);
-
-		name[nameLength] = '\0';
-		if (*name == 's' && Platform::equalsIgnoreCase(name, "switch"))
+		if (EngineSettings::_WITH_CASE_PRESERVING_NAME)
 		{
-			*name = 'S';
+			const uint64_t namePoolChunk = Memory::read<uint64_t>(gNames + 8 * (chunkOffset + 2)) + 4 * nameOffset;
+
+			nameLength = Memory::read<uint16_t>(namePoolChunk + 4) >> 1;
+
+			if (nameLength > NAME_SIZE)
+			{
+				Logger::log(LogLevel::Error, "CORE", "Memory corruption avoided! FName nameLength > NAME_SIZE! Setting WITH_CASE_PRESERVING_NAME=TRUE might resolve this issue");
+				puts("Memory corruption avoided! FName nameLength > NAME_SIZE! Setting WITH_CASE_PRESERVING_NAME=TRUE might resolve this issue");
+				nameLength = NAME_SIZE;
+			}
+
+			Memory::read(reinterpret_cast<void*>(namePoolChunk + 6), name, nameLength);
+			name[nameLength] = '\0';
+		}
+		else
+		{
+			const int64_t namePoolChunk = Memory::read<uint64_t>(gNames + 8 * (chunkOffset + 2)) + 2 * nameOffset;
+
+			const auto header = Memory::read<uint16_t>(namePoolChunk);
+			const bool isWide = (header & 1) != 0;
+
+			nameLength = (header >> 6) & 0x3FF;
+
+			if (nameLength > NAME_SIZE)
+			{
+				Logger::log(LogLevel::Error, "CORE", "Memory corruption avoided! FName nameLength > NAME_SIZE! Setting WITH_CASE_PRESERVING_NAME=TRUE might resolve this issue");
+				puts("Memory corruption avoided! FName nameLength > NAME_SIZE! Setting WITH_CASE_PRESERVING_NAME=TRUE might resolve this issue");
+
+				return std::string();
+			}
+
+			if (isWide)
+			{
+				Memory::read(reinterpret_cast<void*>(namePoolChunk + 2), wideName, nameLength * sizeof(char16_t));
+
+				const std::string converted = utf16ToUtf8(wideName, nameLength);
+				std::memcpy(name, converted.c_str(), converted.size() + 1);
+			}
+			else
+			{
+				Memory::read(reinterpret_cast<void*>(namePoolChunk + 2), name, nameLength);
+
+				name[nameLength] = '\0';
+				if (*name == 's' && Platform::equalsIgnoreCase(name, "switch"))
+				{
+					*name = 'S';
+				}
+			}
 		}
 	}
 
-#endif
-
-#endif
-
-#if USE_FNAME_ENCRYPTION
-
-	fname_decrypt(name, nameLength);
-#endif
+	if (EngineSettings::_USE_FNAME_ENCRYPTION)
+		fname_decrypt(name, nameLength);
 
 	std::string finalName = std::string(name);
 
@@ -175,7 +137,8 @@ uint64_t EngineCore::getOffsetAddress(const Offset& offset)
 
 	if (offset.flag & OFFSET_SIGNATURE)
 	{
-		return Memory::patternScan(offset.flag, offset.sig, offset.mask);
+		const auto pattern = offset.getPattern();
+		return Memory::patternScan(offset.flag, pattern.data(), offset.mask);
 	}
 	if (offset.flag & OFFSET_ADDRESS)
 	{
@@ -197,6 +160,11 @@ Offset EngineCore::getOffsetForName(const std::string& name)
 std::vector<Offset> EngineCore::getOffsets()
 {
 	return offsets;
+}
+
+void EngineCore::replaceOffsets(const std::vector<Offset>& newOffsets)
+{
+	offsets = newOffsets;
 }
 
 bool EngineCore::generateFNameFile(int& progressDone, int& totalProgress)
@@ -260,8 +228,7 @@ bool EngineCore::generateStructOrClass(UStruct* object, std::vector<EngineStruct
 		}
 	}
 
-#if UE_VERSION < UE_4_25
-	if (object->Children)
+	if (EngineSettings::_UE_VERSION < UE_4_25 && object->Children)
 	{
 		for (auto child = object->getChildren(); child; child = child->getNext())
 		{
@@ -303,10 +270,7 @@ bool EngineCore::generateStructOrClass(UStruct* object, std::vector<EngineStruct
 			eStruct.definedMembers.push_back(member);
 		}
 	}
-
-#else
-
-	if (object->ChildProperties)
+	else if (EngineSettings::_UE_VERSION >= UE_4_25 && object->ChildProperties)
 	{
 		for (auto child = object->getChildProperties(); child; child = child->getNext())
 		{
@@ -345,7 +309,6 @@ bool EngineCore::generateStructOrClass(UStruct* object, std::vector<EngineStruct
 			eStruct.definedMembers.push_back(member);
 		}
 	}
-#endif
 
 	generateFunctions(object, eStruct.functions);
 	data.push_back(eStruct);
@@ -425,14 +388,8 @@ bool EngineCore::generateEnum(const UEnum* object, std::vector<EngineStructs::En
 
 bool EngineCore::generateFunctions(const UStruct* object, std::vector<EngineStructs::Function>& data)
 {
-#if UE_VERSION < UE_4_25
 	if (!object->Children)
 		return false;
-#else
-	if (!object->Children)
-		return false;
-
-#endif
 
 	for (auto fieldChild = object->getChildren(); fieldChild; fieldChild = fieldChild->getNext())
 	{
@@ -451,19 +408,8 @@ bool EngineCore::generateFunctions(const UStruct* object, std::vector<EngineStru
 		eFunction.functionFlags = fn->getFunctionFlagsString();
 		eFunction.binaryOffset = fn->Func - Memory::getBaseAddress();
 
-#if UE_VERSION < UE_4_25
-
-		for (auto child = fn->getChildren(); child; child = child->getNext())
+		const auto addParameter = [&eFunction](auto* propChild)
 		{
-			const auto propChild = child->castTo<UProperty>();
-#else
-
-		for (auto child = fn->getChildProperties(); child; child = child->getNext())
-		{
-			const auto propChild = child;
-
-#endif
-
 			const auto propertyFlags = propChild->PropertyFlags;
 
 			if (propertyFlags & EPropertyFlags::CPF_ReturnParm && !eFunction.returnType)
@@ -472,6 +418,17 @@ bool EngineCore::generateFunctions(const UStruct* object, std::vector<EngineStru
 			{
 				eFunction.params.push_back(std::tuple(propChild->getType(), propChild->getName(), propertyFlags, propChild->ArrayDim));
 			}
+		};
+
+		if (EngineSettings::_UE_VERSION < UE_4_25)
+		{
+			for (auto child = fn->getChildren(); child; child = child->getNext())
+				addParameter(child->castTo<UProperty>());
+		}
+		else
+		{
+			for (auto child = fn->getChildProperties(); child; child = child->getNext())
+				addParameter(child);
 		}
 
 		if (!eFunction.returnType)
@@ -744,7 +701,7 @@ EngineCore::EngineCore()
 	{
 		Logger::log(LogLevel::Debug, "ENGINECORE", "Loading core...");
 
-		offsets = setOffsets();
+		UnrealLayout::build();
 
 		gNames = getOffsetAddress(getOffsetForName("OFFSET_GNAMES"));
 		Logger::log(LogLevel::Info, "ENGINECORE", "GNames -> 0x%p", gNames);
@@ -754,16 +711,16 @@ EngineCore::EngineCore()
 			return;
 		}
 
-#if UE_VERSION < UE_4_24
-
-		gNames = Memory::read<uint64_t>(gNames);
-		Logger::log(LogLevel::Info, "ENGINECORE", "GNames -> 0x%p", gNames);
-		if (!gNames)
+		if (EngineSettings::_UE_VERSION < UE_4_24)
 		{
-			Logger::log(LogLevel::Error, "ENGINECORE", "GNames offset seems zero!");
-			return;
+			gNames = Memory::read<uint64_t>(gNames);
+			Logger::log(LogLevel::Info, "ENGINECORE", "GNames -> 0x%p", gNames);
+			if (!gNames)
+			{
+				Logger::log(LogLevel::Error, "ENGINECORE", "GNames offset seems zero!");
+				return;
+			}
 		}
-#endif
 
 		loaded = true;
 	}
@@ -792,8 +749,7 @@ void EngineCore::cacheFNames(int64_t& finishedNames, int64_t& totalNames, CopySt
 
 		auto res = object->getName();
 
-#if BREAK_IF_INVALID_NAME
-		if (bIsFirstValidObject && res != "/Script/CoreUObject")
+		if (EngineSettings::_BREAK_IF_INVALID_NAME && bIsFirstValidObject && res != "/Script/CoreUObject")
 		{
 			Logger::log(LogLevel::Error, "ENGINECORE",
 			            "ERROR: The first object name should be always /Script/CoreUObject! Instead got \"%s\".This is most likely the result of a invalid FName offset or no decryption!", res.c_str());
@@ -801,8 +757,6 @@ void EngineCore::cacheFNames(int64_t& finishedNames, int64_t& totalNames, CopySt
 			return;
 		}
 		bIsFirstValidObject = false;
-
-#endif
 	}
 	status = CS_success;
 	Logger::log(LogLevel::Debug, "ENGINECORE", "Cached all FNames!");
@@ -1416,6 +1370,8 @@ bool EngineCore::loadProject(const std::string& filepath, int& progressDone, int
 	if (!EngineSettings::loadJson(engineSettings))
 		return false;
 
+	UnrealLayout::build();
+
 	progressDone++;
 
 	const nlohmann::json unordered_maps = UEDProject["unordered_maps"];
@@ -1473,6 +1429,7 @@ bool EngineCore::loadProject(const std::string& filepath, int& progressDone, int
 	progressDone++;
 
 	nlohmann::json jOffsets = vectors["Offsets"];
+	offsets.clear();
 	for (const nlohmann::json& offset : jOffsets)
 		offsets.push_back(Offset::fromJson(offset));
 

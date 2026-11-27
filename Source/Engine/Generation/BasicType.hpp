@@ -2,6 +2,8 @@
 
 #include "Common/Common.hpp"
 #include "Config/UEDefinitions.hpp"
+#include "Settings/EngineSettings.hpp"
+
 struct DefinedStruct
 {
 	std::string name;
@@ -136,32 +138,35 @@ struct FName
     /** Index into the Names array (used to find String portion of the string/number pair used for comparison) */
     FNameEntryId ComparisonIndex = 0;
 )";
-	dStruct.definition +=
-#if UE_VERSION >= UE_5_01
-#if !UE_FNAME_OUTLINE_NUMBER
-	    R"(
+
+	if (EngineSettings::_UE_VERSION >= UE_5_01 && !EngineSettings::_UE_FNAME_OUTLINE_NUMBER)
+	{
+		dStruct.definition +=
+		    R"(
 	/** Number portion of the string/number pair (stored internally as 1 more than actual, so zero'd memory will be the default, no-instance case) */
     FNameEntryId Number = 0;
 )";
-	dStruct.definition +=
-#endif
-#endif
+	}
 
-#if WITH_CASE_PRESERVING_NAME
-	    R"(
+	if (EngineSettings::_WITH_CASE_PRESERVING_NAME)
+	{
+		dStruct.definition +=
+		    R"(
 	/** Index into the Names array (used to find String portion of the string/number pair used for display) */
     FNameEntryId DisplayIndex = 0;
 )";
-	dStruct.definition +=
-#endif
+	}
 
-#if UE_VERSION < UE_5_01
-	    R"(
+	if (EngineSettings::_UE_VERSION < UE_5_01)
+	{
+		dStruct.definition +=
+		    R"(
     /** Number portion of the string/number pair (stored internally as 1 more than actual, so zero'd memory will be the default, no-instance case) */
 	int32_t Number = 0;
 )";
+	}
+
 	dStruct.definition +=
-#endif
 	    R"(
 };
 )";

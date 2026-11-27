@@ -2,28 +2,29 @@
 
 inline void overrideStructs()
 {
+	const auto& game = UnrealLayout::get();
+
 	EngineStructs::Struct uObject;
 	uObject.fullName = "/Script/CoreUObject.Object";
 	uObject.cppName = "UObject";
-	uObject.size = sizeof(UObject);
+	uObject.size = game.Object.record.size;
 	uObject.maxSize = uObject.size;
 	uObject.inherited = false;
 	uObject.isClass = true;
 
-	int uObjectOffset = 0;
 	uObject.definedMembers = std::vector<EngineStructs::Member>{
 
-		{ { false, PropertyType::ObjectProperty, "uint64_t" }, "vtable", uObjectOffset, 8 },
+		{ { false, PropertyType::ObjectProperty, "uint64_t" }, "vtable", game.Object.objectptr, 8 },
 
-		{ { true, PropertyType::EnumProperty, "EObjectFlags" }, "ObjectFlags", uObjectOffset += 8, sizeof(EObjectFlags) },
+		{ { true, PropertyType::EnumProperty, "EObjectFlags" }, "ObjectFlags", game.Object.ObjectFlags, sizeof(EObjectFlags) },
 
-		{ { false, PropertyType::IntProperty, "int" }, "InternalIndex", uObjectOffset += sizeof(EObjectFlags), 4 },
+		{ { false, PropertyType::IntProperty, "int" }, "InternalIndex", game.Object.InternalIndex, 4 },
 
-		{ { true, PropertyType::ObjectProperty, "UClass" }, "ClassPrivate", uObjectOffset += 4, 8 },
+		{ { true, PropertyType::ObjectProperty, "UClass" }, "ClassPrivate", game.Object.ClassPrivate, 8 },
 
-		{ { true, PropertyType::NameProperty, "FName" }, "NamePrivate", uObjectOffset += 8, sizeof(FName) },
+		{ { true, PropertyType::NameProperty, "FName" }, "NamePrivate", game.Object.NamePrivate, game.Name.record.size },
 
-		{ { true, PropertyType::ObjectProperty, "UObject" }, "OuterPrivate", uObjectOffset += sizeof(FName), 8 }
+		{ { true, PropertyType::ObjectProperty, "UObject" }, "OuterPrivate", game.Object.OuterPrivate, 8 }
 	};
 
 	EngineCore::overrideStruct(uObject);
@@ -31,74 +32,68 @@ inline void overrideStructs()
 	EngineStructs::Struct uField;
 	uField.fullName = "/Script/CoreUObject.Field";
 	uField.cppName = "UField";
-	uField.size = sizeof(UField);
+	uField.size = game.Field.record.size;
 	uField.maxSize = uField.size;
 	uField.isClass = true;
 	uField.inherited = true;
 
 	uField.superNames = std::vector<std::string>{ "UObject" };
-	constexpr int uFieldOffet = sizeof(UObject);
 	uField.definedMembers = std::vector<EngineStructs::Member>{
-		{ { true, PropertyType::ObjectProperty, "UField" }, "Next", uFieldOffet, 8 },
-#if UE_VERSION >= UE_4_22
-		{ { false, PropertyType::ObjectProperty, "FStructBaseChain**" }, "StructBaseChainArray", uFieldOffet + 8, 8 },
-		{ { false, PropertyType::IntProperty, TYPE_I32 }, "NumStructBasesInChainMinusOne", uFieldOffet + 8 + 8, 8 }
-#endif
+		{ { true, PropertyType::ObjectProperty, "UField" }, "Next", game.Field.Next, 8 },
 	};
 
 	EngineCore::overrideStruct(uField);
 
 	EngineStructs::Struct uStruct;
-#if UE_VERSION == UE_4_25 && USE_LOWERCASE_STRUCT
+	const bool usesLowercaseStruct = EngineSettings::_UE_VERSION == UE_4_25 && EngineSettings::_USE_LOWERCASE_STRUCT;
 
-	uStruct.fullName = "/Script/CoreUObject.struct";
-#else
-	uStruct.fullName = "/Script/CoreUObject.Struct";
-#endif
+	uStruct.fullName = usesLowercaseStruct ? "/Script/CoreUObject.struct" : "/Script/CoreUObject.Struct";
 	uStruct.cppName = "UStruct";
-	uStruct.size = sizeof(UStruct);
+	uStruct.size = game.Struct.record.size;
 	uStruct.maxSize = uStruct.size;
 	uStruct.isClass = true;
 	uStruct.inherited = true;
 
 	uStruct.superNames = std::vector<std::string>{ "UField", "UObject" };
-	int uStructOffet = sizeof(UField);
 	uStruct.definedMembers = std::vector<EngineStructs::Member>{
-		{ { true, PropertyType::ObjectProperty, "UStruct" }, "SuperStruct", uStructOffet, 8 },
-		{ { true, PropertyType::ObjectProperty, "UField" }, "Children", uStructOffet += 8, 8 }
+		{ { true, PropertyType::ObjectProperty, "UStruct" }, "SuperStruct", game.Struct.SuperStruct, 8 },
+		{ { true, PropertyType::ObjectProperty, "UField" }, "Children", game.Struct.Children, 8 }
 	};
+
+	if (game.Struct.baseChainInheritance >= 0)
+	{
+		uStruct.definedMembers.push_back({ { false, PropertyType::ObjectProperty, "FStructBaseChain**" }, "StructBaseChainArray", game.Struct.baseChainInheritance, 8 });
+		uStruct.definedMembers.push_back({ { false, PropertyType::IntProperty, TYPE_I32 }, "NumStructBasesInChainMinusOne", game.Struct.baseChainInheritance + 8, 8 });
+	}
+
+	std::ranges::sort(uStruct.definedMembers, {}, &EngineStructs::Member::offset);
 
 	EngineCore::overrideStruct(uStruct);
 }
 
 inline void addStructs()
 {
+	const auto& game = UnrealLayout::get();
+
 	EngineStructs::Struct Fname;
 	Fname.fullName = "/Custom/FName";
 	Fname.cppName = "FName";
-	Fname.size = sizeof(FName);
+	Fname.size = game.Name.record.size;
 	Fname.maxSize = Fname.size;
 	Fname.isClass = false;
 	Fname.inherited = false;
-	int FnameOffset = 0;
 
 	Fname.definedMembers = std::vector<EngineStructs::Member>{
-		{ { false, PropertyType::IntProperty, "int" }, "ComparisonIndex", 0, 4 },
-#if UE_VERSION >= UE_5_01
-#if !UE_FNAME_OUTLINE_NUMBER
-		{ { false, PropertyType::IntProperty, "int" }, "Number", FnameOffset += 4, 4 },
-#endif
-#endif
-
-#if WITH_CASE_PRESERVING_NAME
-		{ { false, PropertyType::IntProperty, "int" }, "DisplayIndex", FnameOffset += 4, 4 },
-#endif
-
-#if UE_VERSION < UE_5_01
-
-		{ { false, PropertyType::IntProperty, "int" }, "Number", FnameOffset += 4, 4 }
-#endif
+		{ { false, PropertyType::IntProperty, "int" }, "ComparisonIndex", game.Name.ComparisonIndex, 4 },
 	};
+
+	if (game.Name.Number >= 0)
+		Fname.definedMembers.push_back({ { false, PropertyType::IntProperty, "int" }, "Number", game.Name.Number, 4 });
+
+	if (game.Name.DisplayIndex >= 0)
+		Fname.definedMembers.push_back({ { false, PropertyType::IntProperty, "int" }, "DisplayIndex", game.Name.DisplayIndex, 4 });
+
+	std::ranges::sort(Fname.definedMembers, {}, &EngineStructs::Member::offset);
 
 	EngineCore::createStruct(Fname);
 
@@ -349,7 +344,7 @@ inline void overrideUnknownMembers()
 	Engine.cppName = "UEngine";
 	Engine.definedMembers = std::vector<EngineStructs::Member>{
 
-		{ { true, PropertyType::MulticastDelegateProperty, "FSimpleMulticastDelegate" }, "OnPostEngineInit", sizeof(UObject), 8 },
+		{ { true, PropertyType::MulticastDelegateProperty, "FSimpleMulticastDelegate" }, "OnPostEngineInit", UnrealLayout::get().Object.record.size, 8 },
 
 	};
 	EngineCore::overrideStructMembers(Engine);
