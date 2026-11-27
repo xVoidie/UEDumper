@@ -34,11 +34,60 @@ namespace
 
 		delete request;
 	}
+
+	bool isTerminalPaste(const SDL_Event& event)
+	{
+		if (event.type != SDL_EVENT_KEY_DOWN || event.key.key != SDLK_V)
+			return false;
+
+		const bool hasControl = (event.key.mod & SDL_KMOD_CTRL) != 0;
+		const bool hasShift = (event.key.mod & SDL_KMOD_SHIFT) != 0;
+		const bool hasAlt = (event.key.mod & SDL_KMOD_ALT) != 0;
+
+		return hasControl && hasShift && !hasAlt && ImGui::GetIO().WantTextInput;
+	}
+
+	void replayAsPaste()
+	{
+		ImGuiIO& io = ImGui::GetIO();
+
+		io.AddKeyEvent(ImGuiMod_Shift, false);
+		io.AddKeyEvent(ImGuiKey_V, true);
+		io.AddKeyEvent(ImGuiKey_V, false);
+		io.AddKeyEvent(ImGuiMod_Shift, true);
+	}
+
+	bool isPrimarySelectionPaste(const SDL_Event& event)
+	{
+		const bool isMiddleClick = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_MIDDLE;
+
+		return isMiddleClick && ImGui::GetMouseCursor() == ImGuiMouseCursor_TextInput;
+	}
+
+	void pastePrimarySelection()
+	{
+		char* primaryText = SDL_GetPrimarySelectionText();
+
+		if (primaryText && primaryText[0] != '\0')
+		{
+			ImGuiIO& io = ImGui::GetIO();
+
+			io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+			io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+			io.AddInputCharactersUTF8(primaryText);
+		}
+
+		SDL_free(primaryText);
+	}
 }
 
 bool Window::create(const char* title, const int width, const int height)
 {
 	SDL_SetAppMetadata("UEDumper", "2.0.0", "com.spuckwaffel.uedumper");
+
+#ifdef __linux__
+	SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland,x11");
+#endif
 
 	if (!SDL_Init(SDL_INIT_VIDEO))
 	{
@@ -89,7 +138,16 @@ void Window::pollEvents(bool& done)
 
 	while (SDL_PollEvent(&event))
 	{
+		if (isTerminalPaste(event))
+		{
+			replayAsPaste();
+			continue;
+		}
+
 		ImGui_ImplSDL3_ProcessEvent(&event);
+
+		if (isPrimarySelectionPaste(event))
+			pastePrimarySelection();
 
 		if (event.type == SDL_EVENT_QUIT)
 			done = true;

@@ -207,7 +207,8 @@ Once everything is set, you are ready to dump. Here is a basic explanation of th
 
 ## Linux
 - **Targets:** UEDumper dumps both native Linux Unreal Engine games (ELF) and Windows games running under Wine or Proton (PE). Enter the executable name as the game shows it, for example `ShooterGame-Win64-Shipping.exe` for a Proton game, or the game's PID.
-- **Window system:** SDL3 picks Wayland or X11 automatically. Set `SDL_VIDEODRIVER=x11` or `SDL_VIDEODRIVER=wayland` to force one.
+- **Window system:** UEDumper prefers native Wayland and falls back to X11. Under XWayland, wlroots-based compositors refuse clipboard reads while another app has focus, which breaks pasting text copied elsewhere; native Wayland avoids that. Set `SDL_VIDEO_DRIVER=x11` to force X11 anyway.
+- **Paste:** text fields accept Ctrl+V, Shift+Insert, Ctrl+Shift+V and a middle-click, which pastes the primary selection.
 - **Permissions:** reading another process's memory needs ptrace permission. Run UEDumper as root, give it `CAP_SYS_PTRACE` (`sudo setcap cap_sys_ptrace=eip UEDumper`), or set `kernel.yama.ptrace_scope` to `0`.
 
 ## Project layout
