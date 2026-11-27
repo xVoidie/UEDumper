@@ -33,6 +33,16 @@ UEDumper is an all-in-one Unreal Engine dumper for Unreal Engine 4.19 – 5.7. I
 
 ImGui, nlohmann/json, stb_image and AES are vendored in `ThirdParty/`. vcpkg is not needed.
 
+### Build scripts
+The scripts wrap the CMake presets and default to a release build using 80% of your CPU cores.
+
+| Script | Host | Options |
+|---|---|---|
+| `./build.sh [debug\|release]` | Linux | `--windows` (cross-compile with MinGW-w64), `--clean`, `--fetch-sdl3`, `--jobs N` |
+| `build.bat [debug\|release]` | Windows | `--clean`, `--jobs N` |
+
+`build.bat` finds Visual Studio 2022 itself, so it works from any terminal or a double-click.
+
 ### Presets
 | Preset | Host | Output |
 |---|---|---|
