@@ -1,18 +1,43 @@
 name: Build UEDumper
+
 on:
   pull_request:
   push:
+
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - name: Check out repository code
         uses: actions/checkout@v4
 
-      - name: Configure build for x64
+      - name: Set up MSVC for x64
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
 
+      - name: Configure
+        run: cmake --preset windows-msvc-release
+
       - name: Build
-        run: msbuild
+        run: cmake --build --preset windows-msvc-release
+
+  linux:
+    runs-on: ubuntu-24.04
+    env:
+      CC: gcc-14
+      CXX: g++-14
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-14 libgl1-mesa-dev libegl1-mesa-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev
+
+      - name: Configure
+        run: cmake --preset linux-release
+
+      - name: Build
+        run: cmake --build --preset linux-release
