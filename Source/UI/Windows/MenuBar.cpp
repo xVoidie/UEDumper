@@ -60,7 +60,7 @@ void windows::MenuBar::renderHelpWindow()
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowTitleAlign, ImVec2(0.5f, 0.5f));
 	ImGui::SetNextWindowFocus();
 	ImGui::Begin("Help", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoMove);
-	ImGui::SetWindowSize(ImVec2(800, 590), ImGuiCond_Once);
+	ImGui::SetWindowSize(ImVec2(1000, 760), ImGuiCond_Once);
 	const ImVec2 smallWindow = ImGui::GetWindowSize();
 	ImGui::SetWindowPos(ImVec2(bigWindow.x / 2 - smallWindow.x / 2, bigWindow.y / 2 - smallWindow.y / 2));
 	ImGui::PopStyleVar();
@@ -72,7 +72,7 @@ void windows::MenuBar::renderHelpWindow()
 		Window::openUrl("https://twitter.com/Spuckwaffel");
 	ImGui::EndChild();
 	ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 50);
-	constexpr auto childSize = ImVec2(783, 310);
+	constexpr auto childSize = ImVec2(983, 480);
 	drawEngineSettings(childSize, &bRenderHelpWindow);
 	ImGui::End();
 }
@@ -201,7 +201,10 @@ void windows::MenuBar::drawEngineSettings(const ImVec2 window, bool* show)
 	if (saveNeeded)
 		EngineSettings::saveUserSettings();
 
-	ImGui::TextColored(Theme::Colors::grayedOut, "Saved to %s", EngineSettings::getUserSettingsPath().string().c_str());
+	const auto settingsPath = EngineSettings::getUserSettingsPath();
+
+	ImGui::TextColored(Theme::Colors::grayedOut, "Saved to %s next to the executable", settingsPath.filename().string().c_str());
+	ImGui::SetItemTooltip("%s", settingsPath.string().c_str());
 
 	if (show)
 	{

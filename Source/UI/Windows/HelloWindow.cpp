@@ -389,7 +389,7 @@ bool windows::HelloWindow::render()
 	}
 	else
 	{
-		constexpr auto childSize = ImVec2(720, 560);
+		constexpr auto childSize = ImVec2(960, 720);
 		ImGui::SetCursorPos(ImVec2(bigWindow.x / 2 - childSize.x / 2, bigWindow.y / 2 - childSize.y / 2));
 		MenuBar::drawEngineSettings(childSize, &showEngineInfos);
 	}
