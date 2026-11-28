@@ -90,10 +90,10 @@ Pick your game's version (4.19 … 5.7) in the Engine Settings, then the setting
 |---|---|---|
 | `WRITE_STATIC_ASSERT_TESTS` | `1` | The generated SDK contains static asserts that check struct sizes and member offsets. |
 | `USE_FNAME_ENCRYPTION` | `0` | Calls your decryption function in `Source/Config/FNameDecryption.hpp`. |
-| `WITH_CASE_PRESERVING_NAME` | `0` | Set to `1` if the game uses `WITH_CASE_PRESERVING_NAME` (`WITH_EDITORONLY_DATA`). Try this if GNames fail. |
+| `WITH_CASE_PRESERVING_NAME` | `0` | Set to `1` if the game uses `WITH_CASE_PRESERVING_NAME` (`WITH_EDITORONLY_DATA`). Detected automatically when the game loads (see *Memory layout*). |
 | `BREAK_IF_INVALID_NAME` | `1` | Stops when the first name isn't `/Script/CoreUObject.Object`. Set to `0` if the dump always stops with an invalid FName offset. |
 | `GNAMES_POOL_OFFSET` | `0` | UE < 4.23: extra offset in the FNameEntry calculation used by some games (e.g. Fortnite 3.5). |
-| `UE_FNAME_OUTLINE_NUMBER` | `0` | UE 5.1+: FName numbers are stored in the name table. |
+| `UE_FNAME_OUTLINE_NUMBER` | `0` | UE 5.1+: FName numbers are stored in the name table. Detected automatically when the game loads. |
 | `USE_LOWERCASE_STRUCT` | `0` | UE 4.25 only. |
 | `STATS` | `0` | UE 4.25+: some server builds enable STATS, which grows `FUObjectItem` to 32 bytes. |
 | `UE_BLUEPRINT_EVENTGRAPH_FASTCALLS` | `1` | Set to `0` if all function offsets are 0 or nonsense. |
@@ -102,11 +102,18 @@ Pick your game's version (4.19 … 5.7) in the Engine Settings, then the setting
 | `WITH_EDITORONLY_DATA` | `0` | UE 4.25+: set to `1` if all function types show `None`. |
 | `GOBJECTS_XOR_ECRYPTION_KEY` | `0x0` | XOR key for encrypted GObjects (e.g. `0x8375` for Back 4 Blood). |
 | `CHUNK_PADDING` | `0x0` | Padding when an XOR-encrypted chunk starts with a null pointer (e.g. `0x8` for Back 4 Blood). |
-| `FUOBJECTITEM_OBJECTPTR_OFFSET` | `0x0` | Offset of `UObject* FUObjectItem::Object` when it isn't at `0x0` (e.g. `0x8` for LongVinter). |
 
-`WRITE_STATIC_ASSERT_TESTS`, `GOBJECTS_XOR_ECRYPTION_KEY`, `CHUNK_PADDING` and `FUOBJECTITEM_OBJECTPTR_OFFSET` are compile-time only; change them in `UEDefinitions.hpp` and rebuild. You can also add your own macros for game-specific struct changes.
+`WRITE_STATIC_ASSERT_TESTS`, `GOBJECTS_XOR_ECRYPTION_KEY` and `CHUNK_PADDING` are compile-time only; change them in `UEDefinitions.hpp` and rebuild. You can also add your own macros for game-specific struct changes.
 
 UEDumper computes the engine's class layouts from these settings at runtime. Windows games (also under Wine or Proton) use the MSVC layout rules, native Linux games (ELF) the Itanium rules. The Engine Settings show the resulting `FName`, `UObject`, `UStruct` and `FProperty` sizes, so you can compare them with the game.
+
+### Memory layout
+When you load the game on the start screen, UEDumper detects how the game stores names and objects and shows the result under *Memory layout* in the Engine Settings:
+- **Name pool:** where `FNamePool::Blocks` sits (`+0x10` on most builds, `+0x40` on some Linux builds), the entry header offset, the length shift, the entry stride and the block bits. Before UE 4.23 it finds where the name starts inside a legacy `FNameEntry`.
+- **Object array:** where `NumElements`, `MaxElements`, `NumChunks` and `MaxChunks` sit (UE 5.5+ swapped them), the elements per chunk, `sizeof(FUObjectItem)`, the offset of `UObject*` inside it, and packed `FUObjectItem`s (`UE_PACK_FUOBJECT_ITEM`, 32 bytes with a split pointer).
+- **FName flags:** `WITH_CASE_PRESERVING_NAME` and `UE_FNAME_OUTLINE_NUMBER`.
+
+Every value can be edited. Editing a value turns off auto-detection for that group, so your value survives the next load; *Detect now* re-runs detection for the groups that still auto-detect. The values are saved in `UEDumperSettings.json` and in the project file.
 
 ### Offsets or signatures
 Set `OFFSET_GNAMES`, `OFFSET_GOBJECTS` and `OFFSET_GWORLD` in the Engine Settings. Each one is either an address relative to the module base or a signature written as hex bytes with `?` wildcards (`48 8B 05 ? ? ? ?`). *Signature (RIP-relative)* follows the 7-byte `mov reg, [rip+X]` at the match. The defaults, and any extra offsets, come from `setOffsets()` in `Source/Config/Offsets.hpp`.
@@ -140,7 +147,7 @@ The placeholder value `0xDEADBEEF` makes UEDumper refuse to dump, so replace all
 Add your decryption routine to `fname_decrypt(char* inputBuf, int namelength)` in `Source/Config/FNameDecryption.hpp` and set `USE_FNAME_ENCRYPTION` to `1`.
 - The caller (`EngineCore::FNameToString` in `Source/Engine/Core/EngineCore.cpp`) expects the decrypted name written back into `inputBuf`. If the game's routine writes to a second buffer, `memcpy` the result into `inputBuf`.
 - Read any game memory the routine needs with `Memory::read`. Keep the game's global values in `static` variables in that file.
-- Also check that `EngineCore::FNameToString` reads the name pool chunk and FNameEntry correctly for your game; this can vary from game to game.
+- The name pool layout that `EngineCore::FNameToString` uses is detected when the game loads and can be changed in the Engine Settings under *Memory layout*.
 
 ### Reading and writing memory
 Almost every popular game uses an anticheat, so you might need your own read/write routines. Each platform has one driver file implementing the interface in `Source/Memory/Driver/Driver.hpp`:

@@ -70,7 +70,31 @@ uint64_t ObjectsManager::getUObjectPtrByIndex(int index)
 		return 0;
 	}
 
-	return *reinterpret_cast<uint64_t*>(gUObjectManager.pGObjectPtrArray + (index * EngineSettings::getUObjectItemSize()) + FUOBJECTITEM_OBJECTPTR_OFFSET);
+	const auto& arrayLayout = EngineSettings::_OBJECT_ARRAY_LAYOUT;
+	const auto item = reinterpret_cast<const uint8_t*>(gUObjectManager.pGObjectPtrArray + static_cast<uint64_t>(index) * arrayLayout.itemStride);
+
+	return itemObjectPointer(item, arrayLayout);
+}
+
+uint64_t ObjectsManager::itemObjectPointer(const uint8_t* item, const EngineSettings::ObjectArrayLayout& layout)
+{
+	if (layout.packedItems)
+	{
+		uint64_t flagsAndReferenceCount = 0;
+		uint32_t objectPointerLow = 0;
+
+		std::memcpy(&flagsAndReferenceCount, item, sizeof(flagsAndReferenceCount));
+		std::memcpy(&objectPointerLow, item + 8, sizeof(objectPointerLow));
+
+		const uint64_t objectPointerHigh = (flagsAndReferenceCount >> 32) & 0x1FFF;
+
+		return objectPointerHigh << 35 | static_cast<uint64_t>(objectPointerLow) << 3;
+	}
+
+	uint64_t objectPointer = 0;
+	std::memcpy(&objectPointer, item + layout.objectPointerOffset, sizeof(objectPointer));
+
+	return objectPointer;
 }
 
 void ObjectsManager::STOP_OPERATION()
@@ -95,18 +119,17 @@ ObjectsManager::ObjectsManager()
 		return;
 	}
 
-	if (EngineSettings::_UE_VERSION < UE_4_20)
-	{
-		const auto fixedArray = Memory::read<FFixedUObjectArray>(UObjectAddr);
+	const auto& arrayLayout = EngineSettings::_OBJECT_ARRAY_LAYOUT;
 
-		gUObjectManager.UObjectArray = {};
-		gUObjectManager.UObjectArray.Objects = reinterpret_cast<FUObjectItem**>(fixedArray.Objects);
-		gUObjectManager.UObjectArray.MaxElements = static_cast<int32_t>(fixedArray.MaxElements);
-		gUObjectManager.UObjectArray.NumElements = static_cast<int32_t>(fixedArray.NumElements);
-	}
-	else
+	gUObjectManager.UObjectArray = {};
+	gUObjectManager.UObjectArray.Objects = reinterpret_cast<FUObjectItem**>(Memory::read<uint64_t>(UObjectAddr + arrayLayout.objectsOffset));
+	gUObjectManager.UObjectArray.MaxElements = Memory::read<int32_t>(UObjectAddr + arrayLayout.maxElementsOffset);
+	gUObjectManager.UObjectArray.NumElements = Memory::read<int32_t>(UObjectAddr + arrayLayout.numElementsOffset);
+
+	if (arrayLayout.chunked)
 	{
-		gUObjectManager.UObjectArray = Memory::read<TypeUObjectArray>(UObjectAddr);
+		gUObjectManager.UObjectArray.MaxChunks = Memory::read<int32_t>(UObjectAddr + arrayLayout.maxChunksOffset);
+		gUObjectManager.UObjectArray.NumChunks = Memory::read<int32_t>(UObjectAddr + arrayLayout.numChunksOffset);
 	}
 
 #if GOBJECTS_XOR_ECRYPTION_KEY
@@ -178,7 +201,8 @@ void ObjectsManager::copyGObjectPtrs(int64_t& finishedBytes, int64_t& totalBytes
 	status = CS_busy;
 	finishedBytes = 0;
 
-	const int64_t objectItemSize = EngineSettings::getUObjectItemSize();
+	const auto& arrayLayout = EngineSettings::_OBJECT_ARRAY_LAYOUT;
+	const int64_t objectItemSize = arrayLayout.itemStride;
 
 	totalBytes = gUObjectManager.UObjectArray.NumElements * objectItemSize;
 	gUObjectManager.pGObjectPtrArray = reinterpret_cast<uint64_t>(calloc(1, totalBytes));
@@ -192,7 +216,7 @@ void ObjectsManager::copyGObjectPtrs(int64_t& finishedBytes, int64_t& totalBytes
 		return;
 	}
 
-	if (EngineSettings::_UE_VERSION < UE_4_20)
+	if (!arrayLayout.chunked)
 	{
 		const uint64_t objectArrayStart = reinterpret_cast<uint64_t>(gUObjectManager.UObjectArray.Objects);
 
@@ -210,7 +234,7 @@ void ObjectsManager::copyGObjectPtrs(int64_t& finishedBytes, int64_t& totalBytes
 		return;
 	}
 
-	const int64_t numElementsPerChunk = EngineSettings::_UE_VERSION == UE_4_20 ? 65 * 1024 : 64 * 1024;
+	const int64_t numElementsPerChunk = arrayLayout.elementsPerChunk;
 	const int64_t chunkBytesSize = numElementsPerChunk * objectItemSize;
 
 	for (int i = 0; i < gUObjectManager.UObjectArray.NumChunks; i++)
@@ -263,10 +287,13 @@ void ObjectsManager::copyUBigObjects(int64_t& finishedBytes, int64_t& totalBytes
 		return;
 	}
 
+	const auto& arrayLayout = EngineSettings::_OBJECT_ARRAY_LAYOUT;
+
 	int32_t numInvalidElements = 0;
 	for (int32_t i = 0; i < gUObjectManager.UObjectArray.NumElements; i++)
 	{
-		const uint64_t UObjectAddress = *reinterpret_cast<uint64_t*>(gUObjectManager.pGObjectPtrArray + (i * EngineSettings::getUObjectItemSize()) + FUOBJECTITEM_OBJECTPTR_OFFSET);
+		const auto item = reinterpret_cast<const uint8_t*>(gUObjectManager.pGObjectPtrArray + static_cast<uint64_t>(i) * arrayLayout.itemStride);
+		const uint64_t UObjectAddress = itemObjectPointer(item, arrayLayout);
 
 		if (!UObjectAddress)
 		{

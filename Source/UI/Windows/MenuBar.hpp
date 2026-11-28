@@ -18,6 +18,8 @@ namespace windows
 
 		static bool drawEngineOptions();
 
+		static void drawLayoutOptions(bool& saveNeeded);
+
 		static void drawOffsetOptions(bool engineLocked, bool& saveNeeded);
 
 	public:

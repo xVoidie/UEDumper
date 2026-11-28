@@ -7,6 +7,7 @@
 #include "Common/Logger.hpp"
 #include "Memory/Memory.hpp"
 #include "Engine/Unreal/UnrealLayout.hpp"
+#include "Settings/EngineSettings.hpp"
 #define UOBJECT_MAX_SIZE 0x150
 
 #define FFIELD_CT         400000
@@ -23,15 +24,6 @@ class UProperty;
 class ObjectsManager
 {
 public:
-	struct FFixedUObjectArray
-	{
-		FUObjectItem* Objects = nullptr;
-
-		uint32_t MaxElements = 0;
-
-		uint32_t NumElements = 0;
-	};
-
 	struct FChunkedFixedUObjectArray
 	{
 		FUObjectItem** Objects;
@@ -128,6 +120,8 @@ public:
 	static void copyGObjectPtrs(int64_t& finishedBytes, int64_t& totalBytes, CopyStatus& status);
 
 	static void copyUBigObjects(int64_t& finishedBytes, int64_t& totalBytes, CopyStatus& status);
+
+	static uint64_t itemObjectPointer(const uint8_t* item, const EngineSettings::ObjectArrayLayout& layout);
 
 	template <typename T>
 	static T* getUObjectByIndex(int32_t index)

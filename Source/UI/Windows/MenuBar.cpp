@@ -14,6 +14,45 @@
 #include "Settings/EngineSettings.hpp"
 #include "Engine/Core/EngineCore.hpp"
 #include "Engine/Unreal/UnrealLayout.hpp"
+#include "Engine/Core/LayoutDetection.hpp"
+#include "Memory/Memory.hpp"
+
+namespace
+{
+	bool layoutInput(const char* label, int& value, const bool hexadecimal, bool& saveNeeded)
+	{
+		ImGui::TableNextColumn();
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted(label);
+
+		ImGui::TableNextColumn();
+		ImGui::SetNextItemWidth(90);
+		ImGui::PushID(label);
+
+		const bool changed = ImGui::InputScalar("##value", ImGuiDataType_S32, &value, nullptr, nullptr, hexadecimal ? "%X" : "%d",
+		                                        hexadecimal ? ImGuiInputTextFlags_CharsHexadecimal : ImGuiInputTextFlags_CharsDecimal);
+		saveNeeded |= ImGui::IsItemDeactivatedAfterEdit();
+
+		ImGui::PopID();
+		return changed;
+	}
+
+	bool layoutCheckbox(const char* label, bool& value, bool& saveNeeded)
+	{
+		ImGui::TableNextColumn();
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted(label);
+
+		ImGui::TableNextColumn();
+		ImGui::PushID(label);
+
+		const bool changed = ImGui::Checkbox("##value", &value);
+		saveNeeded |= changed;
+
+		ImGui::PopID();
+		return changed;
+	}
+}
 
 void windows::MenuBar::renderHelpWindow()
 {
@@ -144,11 +183,16 @@ void windows::MenuBar::drawEngineSettings(const ImVec2 window, bool* show)
 
 	ImGui::BeginDisabled(engineLocked);
 
+	const int previousVersion = EngineSettings::_UE_VERSION;
+
 	if (drawEngineOptions())
 	{
+		LayoutDetection::onEngineOptionsChanged(EngineSettings::_UE_VERSION != previousVersion);
 		UnrealLayout::build();
 		saveNeeded = true;
 	}
+
+	drawLayoutOptions(saveNeeded);
 
 	ImGui::EndDisabled();
 
@@ -256,6 +300,121 @@ bool windows::MenuBar::drawEngineOptions()
 	                   usesFieldProperties ? layout.FProperty.record.size : layout.Property.record.size);
 
 	return changed;
+}
+
+void windows::MenuBar::drawLayoutOptions(bool& saveNeeded)
+{
+	ImGui::SeparatorText("Memory layout");
+
+	ImGui::BeginDisabled(Memory::getStatus() != Memory::MemoryStatus::loaded);
+
+	if (ImGui::Button(ICON_FA_MAGNIFYING_GLASS " Detect now"))
+		LayoutDetection::run();
+
+	ImGui::SetItemTooltip("Detects the layouts marked for auto-detection from the loaded game");
+	ImGui::EndDisabled();
+
+	ImGui::SameLine();
+	ImGui::PushStyleColor(ImGuiCol_Text, Theme::Colors::grayedOut);
+	ImGui::TextWrapped("%s", LayoutDetection::getLastSummary().c_str());
+	ImGui::PopStyleColor();
+
+	auto& names = EngineSettings::_NAME_POOL_LAYOUT;
+
+	if (ImGui::TreeNode("Name pool"))
+	{
+		saveNeeded |= ImGui::Checkbox("Auto-detect when the game loads##names", &EngineSettings::_AUTO_DETECT_NAME_LAYOUT);
+
+		bool edited = false;
+
+		if (ImGui::BeginTable("NamePoolLayout", 4, ImGuiTableFlags_SizingFixedFit))
+		{
+			if (EngineSettings::_UE_VERSION < UE_4_23)
+			{
+				edited |= layoutInput("Name offset", names.legacyNameOffset, true, saveNeeded);
+			}
+			else
+			{
+				edited |= layoutInput("Blocks offset", names.blocksOffset, true, saveNeeded);
+				edited |= layoutInput("Header offset", names.entryHeaderOffset, true, saveNeeded);
+				edited |= layoutInput("Length shift", names.lengthShift, false, saveNeeded);
+				edited |= layoutInput("Entry stride", names.entryStride, false, saveNeeded);
+				edited |= layoutInput("Block bits", names.blockBits, false, saveNeeded);
+			}
+
+			ImGui::EndTable();
+		}
+
+		if (ImGui::Button("Use version defaults##names"))
+		{
+			names = EngineSettings::defaultNamePoolLayout();
+			edited = true;
+			saveNeeded = true;
+		}
+
+		if (edited)
+		{
+			names.blocksOffset = std::max(names.blocksOffset, 0);
+			names.entryHeaderOffset = std::max(names.entryHeaderOffset, 0);
+			names.lengthShift = std::clamp(names.lengthShift, 0, 15);
+			names.entryStride = std::clamp(names.entryStride, 1, 16);
+			names.blockBits = std::clamp(names.blockBits, 1, 30);
+			names.legacyNameOffset = std::max(names.legacyNameOffset, 0);
+
+			EngineSettings::_AUTO_DETECT_NAME_LAYOUT = false;
+		}
+
+		ImGui::TreePop();
+	}
+
+	auto& objects = EngineSettings::_OBJECT_ARRAY_LAYOUT;
+
+	if (ImGui::TreeNode("Object array"))
+	{
+		saveNeeded |= ImGui::Checkbox("Auto-detect when the game loads##objects", &EngineSettings::_AUTO_DETECT_OBJECT_LAYOUT);
+
+		bool edited = false;
+
+		if (ImGui::BeginTable("ObjectArrayLayout", 4, ImGuiTableFlags_SizingFixedFit))
+		{
+			edited |= layoutCheckbox("Chunked", objects.chunked, saveNeeded);
+			edited |= layoutInput("Objects offset", objects.objectsOffset, true, saveNeeded);
+			edited |= layoutInput("NumElements offset", objects.numElementsOffset, true, saveNeeded);
+			edited |= layoutInput("MaxElements offset", objects.maxElementsOffset, true, saveNeeded);
+
+			if (objects.chunked)
+			{
+				edited |= layoutInput("NumChunks offset", objects.numChunksOffset, true, saveNeeded);
+				edited |= layoutInput("MaxChunks offset", objects.maxChunksOffset, true, saveNeeded);
+				edited |= layoutInput("Elements per chunk", objects.elementsPerChunk, true, saveNeeded);
+			}
+
+			edited |= layoutInput("Item stride", objects.itemStride, true, saveNeeded);
+			edited |= layoutInput("UObject* offset", objects.objectPointerOffset, true, saveNeeded);
+			edited |= layoutCheckbox("Packed items", objects.packedItems, saveNeeded);
+
+			ImGui::EndTable();
+		}
+
+		if (ImGui::Button("Use version defaults##objects"))
+		{
+			objects = EngineSettings::defaultObjectArrayLayout();
+			edited = true;
+			saveNeeded = true;
+		}
+
+		if (edited)
+		{
+			objects.objectsOffset = std::max(objects.objectsOffset, 0);
+			objects.elementsPerChunk = std::max(objects.elementsPerChunk, 1);
+			objects.itemStride = std::max(objects.itemStride, objects.packedItems ? 16 : 8);
+			objects.objectPointerOffset = std::clamp(objects.objectPointerOffset, 0, objects.itemStride - 8);
+
+			EngineSettings::_AUTO_DETECT_OBJECT_LAYOUT = false;
+		}
+
+		ImGui::TreePop();
+	}
 }
 
 void windows::MenuBar::drawOffsetOptions(const bool engineLocked, bool& saveNeeded)

@@ -171,6 +171,46 @@ namespace
 
 		return true;
 	}
+
+	uint64_t readImageSize(const uint64_t imageBase)
+	{
+		const auto magic = Memory::read<uint32_t>(imageBase);
+
+		if ((magic & 0xFFFF) == 0x5A4D)
+		{
+			const auto peHeaderOffset = Memory::read<uint32_t>(imageBase + 0x3C);
+
+			return Memory::read<uint32_t>(imageBase + peHeaderOffset + 0x50);
+		}
+
+		if (magic != 0x464C457F)
+			return 0;
+
+		const auto programHeaderOffset = Memory::read<uint64_t>(imageBase + 0x20);
+		const auto programHeaderSize = Memory::read<uint16_t>(imageBase + 0x36);
+		const auto programHeaderCount = Memory::read<uint16_t>(imageBase + 0x38);
+
+		constexpr uint32_t loadableSegment = 1;
+
+		uint64_t lowestAddress = UINT64_MAX;
+		uint64_t highestAddress = 0;
+
+		for (uint16_t index = 0; index < programHeaderCount; index++)
+		{
+			const uint64_t programHeader = imageBase + programHeaderOffset + static_cast<uint64_t>(index) * programHeaderSize;
+
+			if (Memory::read<uint32_t>(programHeader) != loadableSegment)
+				continue;
+
+			const auto virtualAddress = Memory::read<uint64_t>(programHeader + 0x10);
+			const auto memorySize = Memory::read<uint64_t>(programHeader + 0x28);
+
+			lowestAddress = std::min(lowestAddress, virtualAddress);
+			highestAddress = std::max(highestAddress, virtualAddress + memorySize);
+		}
+
+		return highestAddress > lowestAddress ? highestAddress - lowestAddress : 0;
+	}
 }
 
 Memory::Memory()
@@ -221,7 +261,10 @@ Memory::LoadError Memory::load(const std::string& processName)
 	const LoadError result = finishLoad(Driver::attach(processName), baseAddress, processID);
 
 	if (result == success)
+	{
 		status = loaded;
+		imageSize = readImageSize(baseAddress);
+	}
 
 	return result;
 }
@@ -240,7 +283,10 @@ Memory::LoadError Memory::load(const int processPID)
 	const LoadError result = finishLoad(Driver::attach(processPID), baseAddress, processID);
 
 	if (result == success)
+	{
 		status = loaded;
+		imageSize = readImageSize(baseAddress);
+	}
 
 	return result;
 }
@@ -269,6 +315,11 @@ Memory::MemoryStatus Memory::getStatus()
 uint64_t Memory::getBaseAddress()
 {
 	return baseAddress;
+}
+
+uint64_t Memory::getImageSize()
+{
+	return imageSize;
 }
 
 bool Memory::isElfImage()

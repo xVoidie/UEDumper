@@ -96,6 +96,8 @@ public:
 
 	static Offset getOffsetForName(const std::string& name);
 
+	static uint64_t findGNames();
+
 	static std::vector<Offset> getOffsets();
 
 	static void replaceOffsets(const std::vector<Offset>& newOffsets);

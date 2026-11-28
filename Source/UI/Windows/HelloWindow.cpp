@@ -7,6 +7,7 @@
 #include "Settings/EngineSettings.hpp"
 #include "UI/Assets/IconsFontAwesome.hpp"
 #include "Memory/Memory.hpp"
+#include "Engine/Core/LayoutDetection.hpp"
 #include "Engine/Core/EngineCore.hpp"
 #include "Config/Offsets.hpp"
 #include "Common/Logger.hpp"
@@ -308,7 +309,10 @@ bool windows::HelloWindow::render()
 				ImGui::Text("Loaded!");
 
 			else if (ImGui::Button(merge(ICON_FA_MAGNIFYING_GLASS, " Find##FindProcess")))
-				Memory::load(PID);
+			{
+				if (Memory::load(PID) == Memory::success)
+					LayoutDetection::run();
+			}
 		}
 
 		else
@@ -338,7 +342,10 @@ bool windows::HelloWindow::render()
 				ImGui::Text("Loaded!");
 
 			else if (ImGui::Button(merge(ICON_FA_MAGNIFYING_GLASS, " Find##FindProcess")))
-				Memory::load(std::string(processName));
+			{
+				if (Memory::load(std::string(processName)) == Memory::success)
+					LayoutDetection::run();
+			}
 		}
 
 		Driver::RunningProcess chosenProcess;
@@ -347,7 +354,9 @@ bool windows::HelloWindow::render()
 		{
 			Platform::formatTo(processName, "%s", chosenProcess.name.c_str());
 			ProcessIDInsteadOfName = false;
-			Memory::load(chosenProcess.processId);
+
+			if (Memory::load(chosenProcess.processId) == Memory::success)
+				LayoutDetection::run();
 		}
 
 		ImGui::Spacing();

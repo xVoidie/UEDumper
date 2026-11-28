@@ -38,6 +38,66 @@ namespace
 		return path.parent_path();
 #endif
 	}
+
+	nlohmann::json namePoolLayoutToJson(const EngineSettings::NamePoolLayout& layout)
+	{
+		return {
+			{ "blocksOffset", layout.blocksOffset },
+			{ "entryHeaderOffset", layout.entryHeaderOffset },
+			{ "lengthShift", layout.lengthShift },
+			{ "entryStride", layout.entryStride },
+			{ "blockBits", layout.blockBits },
+			{ "legacyNameOffset", layout.legacyNameOffset },
+		};
+	}
+
+	EngineSettings::NamePoolLayout namePoolLayoutFromJson(const nlohmann::json& json)
+	{
+		auto layout = EngineSettings::defaultNamePoolLayout();
+
+		layout.blocksOffset = json.value("blocksOffset", layout.blocksOffset);
+		layout.entryHeaderOffset = json.value("entryHeaderOffset", layout.entryHeaderOffset);
+		layout.lengthShift = json.value("lengthShift", layout.lengthShift);
+		layout.entryStride = json.value("entryStride", layout.entryStride);
+		layout.blockBits = json.value("blockBits", layout.blockBits);
+		layout.legacyNameOffset = json.value("legacyNameOffset", layout.legacyNameOffset);
+
+		return layout;
+	}
+
+	nlohmann::json objectArrayLayoutToJson(const EngineSettings::ObjectArrayLayout& layout)
+	{
+		return {
+			{ "chunked", layout.chunked },
+			{ "objectsOffset", layout.objectsOffset },
+			{ "maxElementsOffset", layout.maxElementsOffset },
+			{ "numElementsOffset", layout.numElementsOffset },
+			{ "maxChunksOffset", layout.maxChunksOffset },
+			{ "numChunksOffset", layout.numChunksOffset },
+			{ "elementsPerChunk", layout.elementsPerChunk },
+			{ "itemStride", layout.itemStride },
+			{ "objectPointerOffset", layout.objectPointerOffset },
+			{ "packedItems", layout.packedItems },
+		};
+	}
+
+	EngineSettings::ObjectArrayLayout objectArrayLayoutFromJson(const nlohmann::json& json)
+	{
+		auto layout = EngineSettings::defaultObjectArrayLayout();
+
+		layout.chunked = json.value("chunked", layout.chunked);
+		layout.objectsOffset = json.value("objectsOffset", layout.objectsOffset);
+		layout.maxElementsOffset = json.value("maxElementsOffset", layout.maxElementsOffset);
+		layout.numElementsOffset = json.value("numElementsOffset", layout.numElementsOffset);
+		layout.maxChunksOffset = json.value("maxChunksOffset", layout.maxChunksOffset);
+		layout.numChunksOffset = json.value("numChunksOffset", layout.numChunksOffset);
+		layout.elementsPerChunk = json.value("elementsPerChunk", layout.elementsPerChunk);
+		layout.itemStride = json.value("itemStride", layout.itemStride);
+		layout.objectPointerOffset = json.value("objectPointerOffset", layout.objectPointerOffset);
+		layout.packedItems = json.value("packedItems", layout.packedItems);
+
+		return layout;
+	}
 }
 
 EngineSettings::EngineSettings()
@@ -144,6 +204,9 @@ nlohmann::json EngineSettings::toJson()
 		EngineSettings["STATS"] = _STATS;
 	}
 
+	EngineSettings["NAME_POOL_LAYOUT"] = namePoolLayoutToJson(_NAME_POOL_LAYOUT);
+	EngineSettings["OBJECT_ARRAY_LAYOUT"] = objectArrayLayoutToJson(_OBJECT_ARRAY_LAYOUT);
+
 	return EngineSettings;
 }
 
@@ -162,6 +225,10 @@ nlohmann::json EngineSettings::engineToJson()
 	engine["USTRUCT_FAST_ISCHILDOF_IMPL"] = _USTRUCT_FAST_ISCHILDOF_IMPL;
 	engine["WITH_EDITORONLY_DATA"] = _WITH_EDITORONLY_DATA;
 	engine["STATS"] = _STATS;
+	engine["AUTO_DETECT_NAME_LAYOUT"] = _AUTO_DETECT_NAME_LAYOUT;
+	engine["AUTO_DETECT_OBJECT_LAYOUT"] = _AUTO_DETECT_OBJECT_LAYOUT;
+	engine["NAME_POOL_LAYOUT"] = namePoolLayoutToJson(_NAME_POOL_LAYOUT);
+	engine["OBJECT_ARRAY_LAYOUT"] = objectArrayLayoutToJson(_OBJECT_ARRAY_LAYOUT);
 
 	return engine;
 }
@@ -180,6 +247,11 @@ void EngineSettings::engineFromJson(const nlohmann::json& json)
 	_USTRUCT_FAST_ISCHILDOF_IMPL = json.value("USTRUCT_FAST_ISCHILDOF_IMPL", _USTRUCT_FAST_ISCHILDOF_IMPL);
 	_WITH_EDITORONLY_DATA = json.value("WITH_EDITORONLY_DATA", _WITH_EDITORONLY_DATA);
 	_STATS = json.value("STATS", _STATS);
+	_AUTO_DETECT_NAME_LAYOUT = json.value("AUTO_DETECT_NAME_LAYOUT", _AUTO_DETECT_NAME_LAYOUT);
+	_AUTO_DETECT_OBJECT_LAYOUT = json.value("AUTO_DETECT_OBJECT_LAYOUT", _AUTO_DETECT_OBJECT_LAYOUT);
+
+	_NAME_POOL_LAYOUT = json.contains("NAME_POOL_LAYOUT") ? namePoolLayoutFromJson(json["NAME_POOL_LAYOUT"]) : defaultNamePoolLayout();
+	_OBJECT_ARRAY_LAYOUT = json.contains("OBJECT_ARRAY_LAYOUT") ? objectArrayLayoutFromJson(json["OBJECT_ARRAY_LAYOUT"]) : defaultObjectArrayLayout();
 }
 
 std::filesystem::path EngineSettings::getUserSettingsPath()
@@ -260,9 +332,36 @@ bool EngineSettings::saveUserSettings()
 	return true;
 }
 
-int EngineSettings::getUObjectItemSize()
+EngineSettings::NamePoolLayout EngineSettings::defaultNamePoolLayout()
 {
-	return _UE_VERSION >= UE_4_25 && _STATS ? 32 : 24;
+	NamePoolLayout layout;
+	layout.legacyNameOffset = _UE_VERSION == UE_4_22 ? 0xC : 0x10;
+
+	if (_WITH_CASE_PRESERVING_NAME)
+	{
+		layout.entryHeaderOffset = 4;
+		layout.lengthShift = 1;
+		layout.entryStride = 4;
+	}
+
+	return layout;
+}
+
+EngineSettings::ObjectArrayLayout EngineSettings::defaultObjectArrayLayout()
+{
+	ObjectArrayLayout layout;
+
+	if (_UE_VERSION < UE_4_20)
+	{
+		layout.chunked = false;
+		layout.maxElementsOffset = 0x8;
+		layout.numElementsOffset = 0xC;
+	}
+
+	layout.elementsPerChunk = _UE_VERSION == UE_4_20 ? 65 * 1024 : 64 * 1024;
+	layout.itemStride = _UE_VERSION >= UE_4_25 && _STATS ? 32 : 24;
+
+	return layout;
 }
 
 bool EngineSettings::loadJson(const nlohmann::json& json)
@@ -326,6 +425,9 @@ bool EngineSettings::loadJson(const nlohmann::json& json)
 	checkMacro(_UE_VERSION >= UE_4_25, "WITH_EDITORONLY_DATA", _WITH_EDITORONLY_DATA);
 
 	_STATS = json.value("STATS", 0);
+
+	_NAME_POOL_LAYOUT = json.contains("NAME_POOL_LAYOUT") ? namePoolLayoutFromJson(json["NAME_POOL_LAYOUT"]) : defaultNamePoolLayout();
+	_OBJECT_ARRAY_LAYOUT = json.contains("OBJECT_ARRAY_LAYOUT") ? objectArrayLayoutFromJson(json["OBJECT_ARRAY_LAYOUT"]) : defaultObjectArrayLayout();
 
 	projectName = json["projectName"];
 

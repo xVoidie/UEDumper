@@ -52,7 +52,7 @@ std::string EngineCore::FNameToString(FName fname)
 
 		const uint64_t elementType = Memory::read<uint64_t>(gNames + 8 * chunkIndex + EngineSettings::_GNAMES_POOL_OFFSET);
 		const auto nameEntryPointer = Memory::read<uint64_t>(elementType + withinChunkIndex * 8);
-		const uint64_t ansiName = nameEntryPointer + (EngineSettings::_UE_VERSION == UE_4_22 ? 0xC : 0x10);
+		const uint64_t ansiName = nameEntryPointer + EngineSettings::_NAME_POOL_LAYOUT.legacyNameOffset;
 
 		std::memset(name, 0, legacyNameSize + 1);
 		Memory::read(reinterpret_cast<void*>(ansiName), name, legacyNameSize);
@@ -61,58 +61,43 @@ std::string EngineCore::FNameToString(FName fname)
 	}
 	else
 	{
-		const unsigned int chunkOffset = fname.ComparisonIndex >> 16;
-		const unsigned short nameOffset = fname.ComparisonIndex;
+		const auto& layout = EngineSettings::_NAME_POOL_LAYOUT;
 
-		if (EngineSettings::_WITH_CASE_PRESERVING_NAME)
+		const auto comparisonIndex = static_cast<uint32_t>(fname.ComparisonIndex);
+		const uint32_t blockIndex = comparisonIndex >> layout.blockBits;
+		const uint32_t slotIndex = comparisonIndex & ((1u << layout.blockBits) - 1);
+
+		const auto block = Memory::read<uint64_t>(gNames + layout.blocksOffset + 8ull * blockIndex);
+		const uint64_t entry = block + static_cast<uint64_t>(slotIndex) * layout.entryStride + layout.entryHeaderOffset;
+
+		const auto header = Memory::read<uint16_t>(entry);
+		const bool isWide = (header & 1) != 0;
+
+		nameLength = header >> layout.lengthShift;
+
+		if (nameLength > NAME_SIZE)
 		{
-			const uint64_t namePoolChunk = Memory::read<uint64_t>(gNames + 8 * (chunkOffset + 2)) + 4 * nameOffset;
+			Logger::log(LogLevel::Error, "CORE", "Memory corruption avoided! FName nameLength > NAME_SIZE! Check the name pool layout in the Engine Settings.");
+			puts("Memory corruption avoided! FName nameLength > NAME_SIZE! Check the name pool layout in the Engine Settings.");
 
-			nameLength = Memory::read<uint16_t>(namePoolChunk + 4) >> 1;
+			return std::string();
+		}
 
-			if (nameLength > NAME_SIZE)
-			{
-				Logger::log(LogLevel::Error, "CORE", "Memory corruption avoided! FName nameLength > NAME_SIZE! Setting WITH_CASE_PRESERVING_NAME=TRUE might resolve this issue");
-				puts("Memory corruption avoided! FName nameLength > NAME_SIZE! Setting WITH_CASE_PRESERVING_NAME=TRUE might resolve this issue");
-				nameLength = NAME_SIZE;
-			}
+		if (isWide)
+		{
+			Memory::read(reinterpret_cast<void*>(entry + 2), wideName, nameLength * sizeof(char16_t));
 
-			Memory::read(reinterpret_cast<void*>(namePoolChunk + 6), name, nameLength);
-			name[nameLength] = '\0';
+			const std::string converted = utf16ToUtf8(wideName, nameLength);
+			std::memcpy(name, converted.c_str(), converted.size() + 1);
 		}
 		else
 		{
-			const int64_t namePoolChunk = Memory::read<uint64_t>(gNames + 8 * (chunkOffset + 2)) + 2 * nameOffset;
+			Memory::read(reinterpret_cast<void*>(entry + 2), name, nameLength);
 
-			const auto header = Memory::read<uint16_t>(namePoolChunk);
-			const bool isWide = (header & 1) != 0;
-
-			nameLength = (header >> 6) & 0x3FF;
-
-			if (nameLength > NAME_SIZE)
+			name[nameLength] = '\0';
+			if (*name == 's' && Platform::equalsIgnoreCase(name, "switch"))
 			{
-				Logger::log(LogLevel::Error, "CORE", "Memory corruption avoided! FName nameLength > NAME_SIZE! Setting WITH_CASE_PRESERVING_NAME=TRUE might resolve this issue");
-				puts("Memory corruption avoided! FName nameLength > NAME_SIZE! Setting WITH_CASE_PRESERVING_NAME=TRUE might resolve this issue");
-
-				return std::string();
-			}
-
-			if (isWide)
-			{
-				Memory::read(reinterpret_cast<void*>(namePoolChunk + 2), wideName, nameLength * sizeof(char16_t));
-
-				const std::string converted = utf16ToUtf8(wideName, nameLength);
-				std::memcpy(name, converted.c_str(), converted.size() + 1);
-			}
-			else
-			{
-				Memory::read(reinterpret_cast<void*>(namePoolChunk + 2), name, nameLength);
-
-				name[nameLength] = '\0';
-				if (*name == 's' && Platform::equalsIgnoreCase(name, "switch"))
-				{
-					*name = 'S';
-				}
+				*name = 'S';
 			}
 		}
 	}
@@ -703,29 +688,28 @@ EngineCore::EngineCore()
 
 		UnrealLayout::build();
 
-		gNames = getOffsetAddress(getOffsetForName("OFFSET_GNAMES"));
+		gNames = findGNames();
 		Logger::log(LogLevel::Info, "ENGINECORE", "GNames -> 0x%p", gNames);
 		if (!gNames)
 		{
-			Logger::log(LogLevel::Error, "ENGINECORE", "GNames offset not found!");
+			Logger::log(LogLevel::Error, "ENGINECORE", "GNames offset not found or GNames is zero!");
 			return;
-		}
-
-		if (EngineSettings::_UE_VERSION < UE_4_24)
-		{
-			gNames = Memory::read<uint64_t>(gNames);
-			Logger::log(LogLevel::Info, "ENGINECORE", "GNames -> 0x%p", gNames);
-			if (!gNames)
-			{
-				Logger::log(LogLevel::Error, "ENGINECORE", "GNames offset seems zero!");
-				return;
-			}
 		}
 
 		loaded = true;
 	}
 
 	bSuccess = true;
+}
+
+uint64_t EngineCore::findGNames()
+{
+	auto address = getOffsetAddress(getOffsetForName("OFFSET_GNAMES"));
+
+	if (address && EngineSettings::_UE_VERSION < UE_4_24)
+		address = Memory::read<uint64_t>(address);
+
+	return address;
 }
 
 bool EngineCore::initSuccess()

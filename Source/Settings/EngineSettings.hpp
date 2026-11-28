@@ -4,6 +4,30 @@
 
 #include "Config/UEDefinitions.hpp"
 
+struct NamePoolLayout
+{
+	int blocksOffset = 0x10;
+	int entryHeaderOffset = 0;
+	int lengthShift = 6;
+	int entryStride = 2;
+	int blockBits = 16;
+	int legacyNameOffset = 0x10;
+};
+
+struct ObjectArrayLayout
+{
+	bool chunked = true;
+	int objectsOffset = 0;
+	int maxElementsOffset = 0x10;
+	int numElementsOffset = 0x14;
+	int maxChunksOffset = 0x18;
+	int numChunksOffset = 0x1C;
+	int elementsPerChunk = 0x10000;
+	int itemStride = 24;
+	int objectPointerOffset = 0;
+	bool packedItems = false;
+};
+
 class EngineSettings
 {
 public:
@@ -58,6 +82,10 @@ public:
 		"Version 1.11 Release",
 	};
 
+	using NamePoolLayout = ::NamePoolLayout;
+
+	using ObjectArrayLayout = ::ObjectArrayLayout;
+
 private:
 	static inline bool bAllowLiveEditor = true;
 
@@ -104,7 +132,9 @@ public:
 
 	static bool saveUserSettings();
 
-	static int getUObjectItemSize();
+	static NamePoolLayout defaultNamePoolLayout();
+
+	static ObjectArrayLayout defaultObjectArrayLayout();
 
 	static inline int _UE_VERSION = 0;
 	static inline int _USE_FNAME_ENCRYPTION = 0;
@@ -118,6 +148,11 @@ public:
 	static inline int _USTRUCT_FAST_ISCHILDOF_IMPL = 0;
 	static inline int _WITH_EDITORONLY_DATA = 0;
 	static inline int _STATS = 0;
+
+	static inline NamePoolLayout _NAME_POOL_LAYOUT{};
+	static inline ObjectArrayLayout _OBJECT_ARRAY_LAYOUT{};
+	static inline bool _AUTO_DETECT_NAME_LAYOUT = true;
+	static inline bool _AUTO_DETECT_OBJECT_LAYOUT = true;
 
 	static inline int _FNAME_CHECK = 1;
 
@@ -136,5 +171,8 @@ public:
 		_USTRUCT_FAST_ISCHILDOF_IMPL = USTRUCT_FAST_ISCHILDOF_IMPL;
 		_WITH_EDITORONLY_DATA = WITH_EDITORONLY_DATA;
 		_STATS = STATS;
+
+		_NAME_POOL_LAYOUT = defaultNamePoolLayout();
+		_OBJECT_ARRAY_LAYOUT = defaultObjectArrayLayout();
 	}
 };

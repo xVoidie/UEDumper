@@ -22,6 +22,7 @@ public:
 
 protected:
 	inline static uint64_t baseAddress = 0;
+	inline static uint64_t imageSize = 0;
 	inline static int processID = 0;
 
 private:
@@ -43,6 +44,8 @@ public:
 	static MemoryStatus getStatus();
 
 	static uint64_t getBaseAddress();
+
+	static uint64_t getImageSize();
 
 	static bool isElfImage();
 
