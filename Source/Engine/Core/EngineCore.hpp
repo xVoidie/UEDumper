@@ -7,6 +7,7 @@
 #define ENGINE_CORE class
 
 class UEnum;
+class UClass;
 class UStruct;
 class UFunction;
 class FFieldClass;
@@ -61,6 +62,12 @@ private:
 	static bool RUNAddMemberToMemberArray(EngineStructs::Struct & eStruct, const EngineStructs::Member& member);
 
 	static void cookMemberArray(EngineStructs::Struct & eStruct);
+
+	static EngineStructs::Struct* findPackageStruct(const std::string& fullName);
+
+	static int findLevelActorsOffset(const EngineStructs::Struct& level, const UClass* actorClass);
+
+	static void addLevelActorsMember();
 
 public:
 	EngineCore();

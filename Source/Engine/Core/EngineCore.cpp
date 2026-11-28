@@ -923,6 +923,8 @@ void EngineCore::generatePackages(int64_t& finishedPackages, int64_t& totalPacka
 
 	std::ranges::sort(packages, EngineStructs::Package::packageCompare);
 
+	addLevelActorsMember();
+
 	finishPackages();
 
 	status = CS_success;
@@ -1000,6 +1002,152 @@ void EngineCore::overrideStructMembers(const EngineStructs::Struct& eStruct)
 		return;
 
 	overridingStructMembers.insert(std::pair(eStruct.fullName, eStruct));
+}
+
+EngineStructs::Struct* EngineCore::findPackageStruct(const std::string& fullName)
+{
+	for (auto& package : packages)
+	{
+		for (auto& struc : package.structs)
+		{
+			if (struc.fullName == fullName)
+				return &struc;
+		}
+
+		for (auto& clas : package.classes)
+		{
+			if (clas.fullName == fullName)
+				return &clas;
+		}
+	}
+
+	return nullptr;
+}
+
+int EngineCore::findLevelActorsOffset(const EngineStructs::Struct& level, const UClass* actorClass)
+{
+	const auto levelClass = ObjectsManager::findObject<UClass>("/Script/Engine.Level");
+	if (!levelClass)
+		return -1;
+
+	auto& cachedObjects = ObjectsManager::gUObjectManager.linkedUObjectPtrs;
+
+	uint64_t levelAddress = 0;
+
+	for (int32_t index = 0; index < ObjectsManager::gUObjectManager.UObjectArray.NumElements && !levelAddress; index++)
+	{
+		const auto objectAddress = ObjectsManager::getUObjectPtrByIndex(index);
+		if (!cachedObjects.contains(objectAddress))
+			continue;
+
+		const auto object = ObjectsManager::getUObject<UObject>(objectAddress);
+
+		if (object && object->getClass() == levelClass && !object->getName().starts_with("Default__"))
+			levelAddress = objectAddress;
+	}
+
+	if (!levelAddress)
+		return -1;
+
+	struct ArrayHeader
+	{
+		uint64_t data = 0;
+		int32_t count = 0;
+		int32_t capacity = 0;
+	};
+
+	const auto readArray = [&](const int offset)
+	{
+		ArrayHeader header;
+		Memory::read(reinterpret_cast<const void*>(levelAddress + offset), &header, sizeof(header));
+
+		return header;
+	};
+
+	const auto isPlausibleArray = [](const ArrayHeader& header)
+	{
+		return Memory::isPlausiblePointer(header.data) && header.count > 0 && header.count <= header.capacity && header.count <= 100000;
+	};
+
+	const auto isActorArray = [&](const int offset)
+	{
+		const auto header = readArray(offset);
+		if (!isPlausibleArray(header))
+			return false;
+
+		const auto firstElement = Memory::read<uint64_t>(header.data);
+		if (!cachedObjects.contains(firstElement))
+			return false;
+
+		const auto element = ObjectsManager::getUObject<UObject>(firstElement);
+
+		return element && element->IsA(actorClass);
+	};
+
+	const auto isAnyArray = [&](const int offset)
+	{
+		return isPlausibleArray(readArray(offset));
+	};
+
+	const auto urlStruct = findPackageStruct("/Script/Engine.URL");
+	const int searchStart = urlStruct ? UnrealLayout::get().Object.record.size + urlStruct->size : 0x20;
+
+	const auto owningWorld = std::ranges::find(level.definedMembers, std::string("OwningWorld"), &EngineStructs::Member::name);
+	const int searchEnd = owningWorld != level.definedMembers.end() ? owningWorld->offset : 0x400;
+
+	const std::array<std::pair<int, int>, 2> searchRanges{ {
+		{ searchStart, searchEnd - 0x10 },
+		{ 0x20, 0x3F8 },
+	} };
+
+	for (const auto& isMatch : { std::function<bool(int)>(isActorArray), std::function<bool(int)>(isAnyArray) })
+	{
+		for (const auto& [firstOffset, lastOffset] : searchRanges)
+		{
+			for (int offset = firstOffset; offset <= lastOffset; offset += 8)
+			{
+				if (isMatch(offset))
+					return offset;
+			}
+		}
+	}
+
+	return -1;
+}
+
+void EngineCore::addLevelActorsMember()
+{
+	const auto level = findPackageStruct("/Script/Engine.Level");
+	const auto actorClass = ObjectsManager::findObject<UClass>("/Script/Engine.Actor");
+
+	if (!level || !actorClass)
+	{
+		Logger::log(LogLevel::Warning, "CORE", "ULevel or AActor was not found; skipping ULevel::Actors");
+		return;
+	}
+
+	const bool hasActors = std::ranges::any_of(level->definedMembers, [](const EngineStructs::Member& member)
+	                                           { return member.name == "Actors"; });
+
+	if (hasActors)
+		return;
+
+	const int actorsOffset = findLevelActorsOffset(*level, actorClass);
+	if (actorsOffset < 0)
+	{
+		Logger::log(LogLevel::Warning, "CORE", "Could not find ULevel::Actors");
+		return;
+	}
+
+	EngineStructs::Member actors;
+	actors.type = fieldType(true, PropertyType::ArrayProperty, UArrayProperty::typeName(), { fieldType(true, PropertyType::ObjectProperty, actorClass->getCName()) });
+	actors.name = "Actors";
+	actors.offset = actorsOffset;
+	actors.size = 0x10;
+	actors.arrayDim = 1;
+
+	if (RUNAddMemberToMemberArray(*level, actors))
+		Logger::log(LogLevel::Info, "CORE", "Added ULevel::Actors at 0x%X", actorsOffset);
 }
 
 void EngineCore::finishPackages()

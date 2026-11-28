@@ -322,6 +322,16 @@ uint64_t Memory::getImageSize()
 	return imageSize;
 }
 
+bool Memory::isPlausiblePointer(const uint64_t address)
+{
+	return address >= 0x10000 && address < 0x800000000000 && (address & 0x7) == 0;
+}
+
+bool Memory::isInsideImage(const uint64_t address)
+{
+	return imageSize && address >= baseAddress && address < baseAddress + imageSize;
+}
+
 bool Memory::isElfImage()
 {
 	return baseAddress != 0 && read<uint32_t>(baseAddress) == 0x464C457F;

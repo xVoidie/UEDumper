@@ -28,27 +28,14 @@ namespace
 
 	std::string lastSummary = "Load the game to detect the layouts.";
 
-	bool isPlausiblePointer(const uint64_t address)
-	{
-		return address >= 0x10000 && address < 0x800000000000 && (address & 0x7) == 0;
-	}
-
-	bool isInsideImage(const uint64_t address)
-	{
-		const auto imageBase = Memory::getBaseAddress();
-		const auto imageSize = Memory::getImageSize();
-
-		return imageSize && address >= imageBase && address < imageBase + imageSize;
-	}
-
 	bool hasImageVtable(const uint64_t objectAddress)
 	{
-		if (!isPlausiblePointer(objectAddress))
+		if (!Memory::isPlausiblePointer(objectAddress))
 			return false;
 
 		const auto vtable = Memory::read<uint64_t>(objectAddress);
 
-		return Memory::getImageSize() ? isInsideImage(vtable) : isPlausiblePointer(vtable);
+		return Memory::getImageSize() ? Memory::isInsideImage(vtable) : Memory::isPlausiblePointer(vtable);
 	}
 
 	std::optional<std::string> readPoolEntry(const uint64_t entryAddress, const NamePoolLayout& layout, const int maxLength)
@@ -97,7 +84,7 @@ namespace
 			return std::nullopt;
 
 		const auto block = Memory::read<uint64_t>(gNames + layout.blocksOffset + 8ull * blockIndex);
-		if (!isPlausiblePointer(block))
+		if (!Memory::isPlausiblePointer(block))
 			return std::nullopt;
 
 		return readPoolEntry(block + static_cast<uint64_t>(slotIndex) * layout.entryStride, layout, 128);
@@ -149,7 +136,7 @@ namespace
 		for (const int blocksOffset : { 0x00, 0x40, 0x10, 0x08, 0x18, 0x20 })
 		{
 			const auto firstBlock = Memory::read<uint64_t>(gNames + blocksOffset);
-			if (!isPlausiblePointer(firstBlock))
+			if (!Memory::isPlausiblePointer(firstBlock))
 				continue;
 
 			for (const int entryHeaderOffset : { 0, 4 })
@@ -196,9 +183,9 @@ namespace
 	bool detectLegacyNames(const uint64_t gNames, NamePoolLayout& layout)
 	{
 		const auto firstChunk = Memory::read<uint64_t>(gNames + EngineSettings::_GNAMES_POOL_OFFSET);
-		const auto firstEntry = isPlausiblePointer(firstChunk) ? Memory::read<uint64_t>(firstChunk) : 0;
+		const auto firstEntry = Memory::isPlausiblePointer(firstChunk) ? Memory::read<uint64_t>(firstChunk) : 0;
 
-		if (!isPlausiblePointer(firstEntry))
+		if (!Memory::isPlausiblePointer(firstEntry))
 			return false;
 
 		for (const int nameOffset : { 0x10, 0x0C })
@@ -338,7 +325,7 @@ namespace
 		const auto maxElements = Memory::read<int32_t>(gObjects + 0x8);
 		const auto numElements = Memory::read<int32_t>(gObjects + 0xC);
 
-		if (!isPlausiblePointer(items) || numElements <= 0 || maxElements > maxObjectCount || numElements > maxElements)
+		if (!Memory::isPlausiblePointer(items) || numElements <= 0 || maxElements > maxObjectCount || numElements > maxElements)
 			return false;
 
 		layout.chunked = false;
@@ -386,7 +373,7 @@ namespace
 				for (int index = 0; index < itemSampleCount; index++)
 				{
 					const auto objectAddress = pointerAt(static_cast<size_t>(index) * stride + objectOffset);
-					const bool isObjectSlot = objectAddress == 0 || (isPlausiblePointer(objectAddress) && !isInsideImage(objectAddress));
+					const bool isObjectSlot = objectAddress == 0 || (Memory::isPlausiblePointer(objectAddress) && !Memory::isInsideImage(objectAddress));
 
 					if (!isObjectSlot)
 						break;
@@ -438,11 +425,11 @@ namespace
 		auto candidate = layout;
 
 		const auto objectsAddress = Memory::read<uint64_t>(gObjects);
-		const auto firstChunk = isPlausiblePointer(objectsAddress) ? Memory::read<uint64_t>(objectsAddress) : 0;
+		const auto firstChunk = Memory::isPlausiblePointer(objectsAddress) ? Memory::read<uint64_t>(objectsAddress) : 0;
 
 		uint64_t firstItems = 0;
 
-		if (isPlausiblePointer(firstChunk) && detectChunkedHeader(gObjects, candidate))
+		if (Memory::isPlausiblePointer(firstChunk) && detectChunkedHeader(gObjects, candidate))
 			firstItems = firstChunk;
 		else if (detectFlatHeader(gObjects, candidate))
 			firstItems = objectsAddress;
@@ -464,7 +451,7 @@ namespace
 		const auto numElements = Memory::read<int32_t>(gObjects + layout.numElementsOffset);
 		const auto objectsAddress = Memory::read<uint64_t>(gObjects + layout.objectsOffset);
 
-		if (numElements <= 0 || numElements > maxObjectCount || !isPlausiblePointer(objectsAddress) || layout.elementsPerChunk <= 0)
+		if (numElements <= 0 || numElements > maxObjectCount || !Memory::isPlausiblePointer(objectsAddress) || layout.elementsPerChunk <= 0)
 			return {};
 
 		std::vector<uint64_t> chunks;
@@ -492,7 +479,7 @@ namespace
 			if (layout.chunked)
 			{
 				const auto chunk = chunks[static_cast<size_t>(index / layout.elementsPerChunk)];
-				if (!isPlausiblePointer(chunk))
+				if (!Memory::isPlausiblePointer(chunk))
 					continue;
 
 				itemAddress = chunk + static_cast<uint64_t>(index % layout.elementsPerChunk) * layout.itemStride;
@@ -502,7 +489,7 @@ namespace
 
 			const auto objectAddress = ObjectsManager::itemObjectPointer(item.data(), layout);
 
-			if (isPlausiblePointer(objectAddress))
+			if (Memory::isPlausiblePointer(objectAddress))
 				objects.push_back(objectAddress);
 		}
 

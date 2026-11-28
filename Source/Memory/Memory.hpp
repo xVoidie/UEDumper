@@ -47,6 +47,10 @@ public:
 
 	static uint64_t getImageSize();
 
+	static bool isPlausiblePointer(uint64_t address);
+
+	static bool isInsideImage(uint64_t address);
+
 	static bool isElfImage();
 
 	static int getProcessID();
