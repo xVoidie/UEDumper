@@ -21,6 +21,33 @@
 #include "UI/Assets/IconsFontAwesome.hpp"
 #include "Engine/Core/ObjectsManager.hpp"
 
+namespace
+{
+	std::string readObjectName(const uint64_t objectAddress)
+	{
+		if (!Memory::isPlausiblePointer(objectAddress) || !Memory::isInsideImage(Memory::read<uint64_t>(objectAddress)))
+			return {};
+
+		const auto object = ObjectsManager::readUObject<UObject>(objectAddress);
+		auto name = object.getName();
+
+		if (object.NamePrivate.Number > 0)
+			name += "_" + std::to_string(object.NamePrivate.Number - 1);
+
+		return name;
+	}
+
+	void drawObjectName(const uint64_t objectAddress)
+	{
+		const auto name = readObjectName(objectAddress);
+		if (name.empty())
+			return;
+
+		ImGui::SameLine();
+		ImGui::TextUnformatted(name.c_str());
+	}
+}
+
 void windows::LiveEditor::renderAddAddress()
 {
 	auto isHex = [](const std::string& st)
@@ -935,6 +962,7 @@ void windows::LiveEditor::drawMemberObjectProperty(const EngineStructs::Member& 
 
 		ImGui::SameLine();
 		ImGui::TextColored(Theme::colToVec(255, 255, 255, 150), "0x%llX", memberPtr);
+		drawObjectName(memberPtr);
 
 		EngineStructs::Struct* newStruct;
 
@@ -961,9 +989,14 @@ void windows::LiveEditor::drawMemberObjectProperty(const EngineStructs::Member& 
 	ImGui::TextColored(Theme::Colors::varPink, member.name.c_str());
 	ImGui::SameLine();
 	if (!block->valid())
+	{
 		Widgets::spinner();
+	}
 	else
+	{
 		ImGui::TextColored(Theme::colToVec(255, 255, 255, 150), "0x%llX", memberPtr);
+		drawObjectName(memberPtr);
+	}
 }
 
 void windows::LiveEditor::drawEnumProperty(const EngineStructs::Member& member, const EngineStructs::Enum* subEnum, LiveMemory::MemoryBlock* block, const std::string& secret, int innerOffset)
