@@ -1,0 +1,63 @@
+	<div class="layer" data-if="dialog == 'settings'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-medium">
+			<div class="dialog-head">
+				<h2>About &amp; settings</h2>
+				<button class="icon-button push-right" data-event-click="close_dialog"><img class="icon icon-15" src="../Icons/close.png"/></button>
+			</div>
+			<div class="dialog-body">
+				<div class="about">
+					<div class="app-mark">
+						<div class="brand-mark"><span></span><span></span><span></span><span class="accent"></span></div>
+					</div>
+					<div>
+						<h3>UEDumper</h3>
+						<p class="muted small">By Spuckwaffel. Designed for personal use.</p>
+					</div>
+					<button class="button button-small push-right" data-event-click="menu_action('follow')">
+						<img class="icon icon-13" src="../Icons/external.png"/><span>Follow</span>
+					</button>
+				</div>
+
+				<div class="settings-section">
+					<h3><img class="icon icon-13" src="../Icons/gear.png"/><span>Engine settings</span></h3>
+					<div class="settings-row"><span class="settings-label">Dumper version</span><span class="mono">{{dumper_version}}</span></div>
+					<div class="settings-row"><span class="settings-label">UE version</span><span class="mono">{{engine_version}}</span></div>
+					<div class="settings-row"><span class="settings-label">Interface</span><span class="mono">RmlUi {{rmlui_version}}</span></div>
+					<div class="settings-row">
+						<span class="settings-label">Log level</span>
+						<div class="segmented">
+							<button data-class-pressed="log_show_all" data-event-click="set_log_level(true)"><span>Everything</span></button>
+							<button data-class-pressed="!log_show_all" data-event-click="set_log_level(false)"><span>Infos, warnings and errors</span></button>
+						</div>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">Theme</span>
+						<div class="segmented">
+							<button data-class-pressed="!light_theme" data-event-click="light_theme = false"><img class="icon icon-13" src="../Icons/moon.png"/><span>Dark</span></button>
+							<button data-class-pressed="light_theme" data-event-click="light_theme = true"><img class="icon icon-13" src="../Icons/sun.png"/><span>Light</span></button>
+						</div>
+					</div>
+				</div>
+
+				<div class="settings-section">
+					<h3><span>FName settings</span><span class="help-dot"><span>?</span></span><span class="faint small">Set at compile time in EngineSettings.h</span></h3>
+					<div class="settings-row">
+						<span class="settings-label mono">USE_FNAME_ENCRYPTION</span>
+						<label class="checkbox"><input type="checkbox" disabled=""/><span>Off</span></label>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label mono">WITH_CASE_PRESERVING_NAME</span>
+						<label class="checkbox"><input type="checkbox" disabled=""/><span>Off</span></label>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label mono">BREAK_IF_INVALID_NAME</span>
+						<label class="checkbox"><input type="checkbox" checked="" disabled=""/><span>On</span></label>
+					</div>
+				</div>
+			</div>
+			<div class="dialog-foot">
+				<button class="button" data-event-click="close_dialog"><span>Close</span></button>
+			</div>
+		</div>
+	</div>

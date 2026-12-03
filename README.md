@@ -1,0 +1,74 @@
+# UEDumper Remake
+
+The new UEDumper interface, built with [RmlUi](https://github.com/mikke89/RmlUi) instead of ImGui. The look follows the HTML design in `Dumpspace-Designs/uedumper-tool`: the same colours, Inter and JetBrains Mono, and a dark and a light theme.
+
+The app runs the same flow as the final program, but against a fake process and sample data. The dumper itself (engine, memory, SDK generation) still lives in the CMake remake and gets ported over screen by screen; until then nothing is read from a game.
+
+## Testing with the fake process
+1. **Project name:** any name with at least 5 characters creates the project.
+2. **Running game:** *Name* accepts any process name; *PID* accepts any number in hex or decimal. The other half is filled in with the sample `ShooterGame-Win64-Shipping.exe` (PID `0x04A2C`), and the base address is always `0x7FF6A1B20000`. The list button next to *Find* shows the processes that are really running (name, PID, threads and, on Linux, the main thread name); it can be filtered and sorted, and picking one uses its real name and PID.
+3. **Dump game:** runs through the four dump stages with sample log lines, then opens the SDK editor.
+4. **Live editor:** starts from the title bar. Add an inspector for `OFFSET_GWORLD` or for any address.
+
+*Load project…* loads the sample project in offline mode, without the live editor.
+
+In the editor, packages and type names open objects, *Define* and *Name* edit unknown bytes, **Ctrl K** searches every object, right-clicking a package opens its menu, **Alt ←/→** moves through a tab's history, and the *Project* menu runs the generators. Escape or a click outside closes menus and dialogs.
+
+The "isn't set up for this game yet" card and the *Dump failed* screen are there for the real dumper; the fake process never triggers them.
+
+The sample data is `Resources/UI/SampleData.json`, exported from the design's `data.js`, and is read by `Source/UI/SampleData`.
+
+**F8** toggles the RmlUi debugger, which shows the element tree and the computed styles.
+
+## Building
+Requirements and commands are the same as the remake: CMake 3.28+, Ninja and a C++23 compiler.
+
+```sh
+./build.sh debug                # Linux
+./build.sh debug --windows      # Windows, cross-compiled with MinGW-w64
+build.bat debug                 # Windows with MSVC
+```
+
+`build.sh --fetch-deps` builds the pinned SDL3 and FreeType instead of the installed ones.
+
+The output goes to `Output/<Platform>/<Configuration>/`, with the interface files copied to `UI/` next to the executable on every build.
+
+## Dependencies
+| Package | Where | Used for |
+|---|---|---|
+| RmlUi 6.3 | `ThirdParty/RmlUi` (core, debugger, SDL platform and OpenGL 3 renderer) | Interface |
+| SDL3 | System on Linux, downloaded on Windows | Window, input, clipboard |
+| FreeType | System on Linux, downloaded on Windows | Font rendering for RmlUi |
+| stb_image | `ThirdParty/stb` | Loading PNG images |
+| nlohmann/json | `ThirdParty/nlohmann` | Reading the sample data |
+| AES | `ThirdParty/AES` | Carried over for the dumper port |
+| Inter 4.1, JetBrains Mono 2.304 | `Resources/UI/Fonts` (SIL OFL) | Text and code |
+
+On Linux the window opens on native Wayland when available and falls back to X11.
+
+The vendored RmlUi has one change: `DataViewFor` sorts before the other views on the same element depth (`Source/Core/DataViewDefault.cpp`). Without it, shrinking a nested list updates bindings of rows that are about to be removed and logs "Data array index out of bounds".
+
+## Layout
+| Folder | Contents |
+|---|---|
+| `Source/Common` | Logger, platform helpers and the running process list (`ProcessesLinux.cpp` reads `/proc`, `ProcessesWindows.cpp` uses Toolhelp) |
+| `Source/UI/Platform` | SDL3 window, OpenGL 3 context and the RmlUi system and render interfaces |
+| `Source/UI/Interface.*` | RmlUi context, fonts, the `app` data model, the main document and global keys and clicks |
+| `Source/UI/State.*` | State shared by the screens: current screen, open dialog, project, toast and the progress dialog |
+| `Source/UI/Windows` | One file per part of the screen: `MenuBar`, `HelloWindow`, `DumpWindow`, `EditorWindow`, `LiveWindow`, `Palette`, `ProcessPicker`, `LogWindow` |
+| `Source/UI/SampleData.*` | Sample packages, offsets and log lines that stand in for a dumped game |
+| `Resources/UI/Documents` | RML markup: `Main.rml` with `Parts`, `Screens` and `Dialogs` |
+| `Resources/UI/Styles` | RCSS: `Theme` (colour variables per theme), `Base`, `Controls`, `Shell`, `Screens`, `Editor`, `Live`, `Dialogs` |
+| `Resources/UI/Icons` | Icons from the design, rendered to white 48 px PNGs and tinted with `image-color` |
+
+Each window binds its own data model variables and event callbacks in `bind()`. The markup refers to them with `{{variable}}`, `data-if`, `data-for`, `data-class-*` and `data-event-*`.
+
+`Main.rml` pulls in the other markup files with `<include src="…"/>`, which `Interface` replaces with the file's contents before loading the document. Paths inside the included files, such as `../Icons/…`, are relative to `Main.rml`.
+
+## Notes on RmlUi
+- Sizes use `dp`, which scales with the display scale.
+- Text directly inside a `display: flex` element isn't laid out; wrap it in a `<span>`, or keep text-only cells `display: block`.
+- A `flex: 1` input inside a column flex box collapses to zero height; fields set `flex: none` on their inputs.
+- `<button>` is a plain element. Disabled buttons use the `disabled` attribute, which the styles match with `[disabled]` and which turns off pointer events.
+- Colours with alpha are written as 8-digit hex, because `rgba()` in RCSS takes its alpha as 0–255.
+- Rows inside `data-for` are reused when the list changes, and their hidden controls can send `change` events for the new row. `LiveWindow` only accepts a value change when the row currently shows that kind of control.

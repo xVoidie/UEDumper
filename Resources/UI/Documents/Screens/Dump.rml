@@ -1,0 +1,61 @@
+		<div class="center-stage" data-if="screen == 'dumping' || screen == 'failed'">
+			<div class="card" data-if="screen == 'dumping'">
+				<div class="card-head">
+					<div class="app-mark"><div class="spinner"></div></div>
+					<div>
+						<h1>Dumping {{project_name}}</h1>
+						<div class="sub mono">{{process_name}} · PID {{process_id_text}}</div>
+					</div>
+					<span class="mono faint push-right">{{dump_elapsed}}</span>
+				</div>
+				<div class="card-body">
+					<div class="stages">
+						<div class="stage" data-for="stage : dump_stages" data-class-done="stage.state == 'done'" data-class-active="stage.state == 'active'" data-class-failed="stage.state == 'failed'" data-class-pending="stage.state == 'pending'">
+							<div class="stage-row">
+								<span class="stage-icon"><img class="icon icon-10" data-if="stage.state == 'done'" src="../Icons/check.png"/></span>
+								<span class="stage-label">{{stage.label}}</span>
+								<span class="counter">{{stage.counter}}</span>
+							</div>
+							<div class="progress" data-if="stage.state == 'active'"><div class="progress-fill" data-style-width="stage.width"></div></div>
+						</div>
+					</div>
+					<div class="last-log">{{last_message_text}}</div>
+				</div>
+			</div>
+
+			<div class="card" data-if="screen == 'failed'">
+				<div class="card-head">
+					<div class="app-mark"><img class="icon icon-18 error-icon" src="../Icons/alert.png"/></div>
+					<div>
+						<h1>Dump failed</h1>
+						<div class="sub">{{project_name}} · stopped at “{{dump_failed_stage}}”</div>
+					</div>
+				</div>
+				<div class="card-body">
+					<p class="muted">UEDumper ran into an error it can't recover from and has to close.</p>
+					<div class="error-box">{{dump_error}}</div>
+					<div class="stages">
+						<div class="stage" data-for="stage : dump_stages" data-class-done="stage.state == 'done'" data-class-failed="stage.state == 'failed'" data-class-pending="stage.state == 'pending'">
+							<div class="stage-row">
+								<span class="stage-icon">
+									<img class="icon icon-10" data-if="stage.state == 'done'" src="../Icons/check.png"/>
+									<img class="icon icon-16 error-icon" data-if="stage.state == 'failed'" src="../Icons/x-circle.png"/>
+								</span>
+								<span class="stage-label">{{stage.label}}</span>
+								<span class="counter">{{stage.counter}}</span>
+							</div>
+						</div>
+					</div>
+				</div>
+				<div class="card-foot">
+					<button class="button" data-event-click="menu_action('export_log')">
+						<img class="icon" src="../Icons/file.png"/><span>Export log</span>
+					</button>
+					<button class="button" data-event-click="copy_text(dump_error, 'Copied error')">
+						<img class="icon" src="../Icons/copy.png"/><span>Copy error</span>
+					</button>
+					<span class="spacer"></span>
+					<button class="button button-danger" data-event-click="exit_application"><span>Exit</span></button>
+				</div>
+			</div>
+		</div>

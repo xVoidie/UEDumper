@@ -1,0 +1,81 @@
+cmake_minimum_required(VERSION 3.28)
+
+project(UEDumper VERSION 2.0.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+option(UEDUMPER_FETCH_DEPENDENCIES "Download and build SDL3 and FreeType even if installed copies are found (Linux)" OFF)
+set(UEDUMPER_SDL3_VERSION "3.4.20" CACHE STRING "SDL3 release used when SDL3 is downloaded")
+set(UEDUMPER_FREETYPE_VERSION "2-15-0" CACHE STRING "FreeType tag (VER-<version>) used when FreeType is downloaded")
+
+if (NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "UEDumper builds for Windows and Linux only")
+endif ()
+
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_program(UEDUMPER_MOLD mold)
+
+    if (UEDUMPER_MOLD)
+        add_link_options(-fuse-ld=mold)
+    endif ()
+endif ()
+
+find_package(Threads REQUIRED)
+
+add_subdirectory(ThirdParty)
+
+file(GLOB_RECURSE UEDUMPER_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Source/*.cpp"
+    "${CMAKE_SOURCE_DIR}/Source/*.hpp"
+)
+
+add_executable(UEDumper ${UEDUMPER_SOURCES})
+
+source_group(TREE "${CMAKE_SOURCE_DIR}/Source" PREFIX "Source" FILES ${UEDUMPER_SOURCES})
+
+target_include_directories(UEDumper PRIVATE "${CMAKE_SOURCE_DIR}/Source")
+
+target_compile_definitions(UEDumper PRIVATE UEDUMPER_VERSION="${PROJECT_VERSION}")
+
+target_link_libraries(UEDumper PRIVATE
+    uedumper_rmlui
+    uedumper_json
+    uedumper_stb
+    uedumper_aes
+    Threads::Threads
+)
+
+if (WIN32)
+    target_compile_definitions(UEDumper PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+    target_sources(UEDumper PRIVATE "${CMAKE_SOURCE_DIR}/Resources/Windows/UEDumper.rc")
+    set_target_properties(UEDumper PROPERTIES WIN32_EXECUTABLE $<NOT:$<CONFIG:Debug>>)
+endif ()
+
+if (MSVC)
+    target_compile_options(UEDumper PRIVATE /utf-8 /permissive- /Zc:__cplusplus /MP)
+endif ()
+
+if (MINGW)
+    target_link_options(UEDumper PRIVATE -static)
+endif ()
+
+set(UEDUMPER_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Output/${CMAKE_SYSTEM_NAME}/$<CONFIG>")
+
+set_target_properties(UEDumper PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${UEDUMPER_OUTPUT_DIRECTORY}"
+    VS_DEBUGGER_WORKING_DIRECTORY "${UEDUMPER_OUTPUT_DIRECTORY}"
+)
+
+add_custom_target(UEDumperResources ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_SOURCE_DIR}/Resources/UI" "${UEDUMPER_OUTPUT_DIRECTORY}/UI"
+    COMMENT "Copying UI resources"
+    VERBATIM
+)
+
+add_dependencies(UEDumper UEDumperResources)
+
+set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" PROPERTY VS_STARTUP_PROJECT UEDumper)

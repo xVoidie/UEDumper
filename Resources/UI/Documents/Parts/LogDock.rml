@@ -1,0 +1,28 @@
+	<div class="dock" data-style-height="dock_collapsed ? '32dp' : dock_height">
+		<div id="dock-resize" class="dock-resize" data-if="!dock_collapsed"></div>
+		<div class="dock-head">
+			<button class="icon-button icon-button-small" data-event-click="dock_collapsed = !dock_collapsed">
+				<img class="icon icon-13" data-attr-src="dock_collapsed ? '../Icons/chevron-right.png' : '../Icons/chevron-down.png'"/>
+			</button>
+			<span class="title">Log <span class="count">{{log_count}}</span></span>
+			<span class="last" data-if="dock_collapsed" data-class-warning="last_level == 'warning'" data-class-error="last_level == 'error'">{{last_message}}</span>
+			<div class="dock-tools" data-if="!dock_collapsed">
+				<div class="segmented">
+					<button data-class-pressed="log_show_all" data-event-click="set_log_level(true)"><span>All</span></button>
+					<button data-class-pressed="!log_show_all" data-event-click="set_log_level(false)"><span>Info+</span></button>
+				</div>
+				<label class="checkbox"><input type="checkbox" data-checked="auto_scroll"/><span>Auto-scroll</span></label>
+				<button class="icon-button icon-button-small" data-event-click="export_log">
+					<img class="icon icon-13" src="../Icons/download.png"/>
+				</button>
+			</div>
+		</div>
+		<div id="log" class="log" data-if="!dock_collapsed">
+			<div class="log-line" data-for="entry : log_entries" data-class-warning="entry.level == 'warning'" data-class-error="entry.level == 'error'" data-class-debug="entry.level == 'debug'">
+				<span class="index">{{entry.index}}</span>
+				<span class="time">{{entry.time}}</span>
+				<span class="origin">{{entry.origin}}</span>
+				<span class="message">{{entry.message}}</span>
+			</div>
+		</div>
+	</div>

@@ -1,0 +1,158 @@
+#include "UI/Windows/HelloWindow.hpp"
+
+#include "Common/Logger.hpp"
+#include "UI/SampleData.hpp"
+#include "UI/State.hpp"
+#include "UI/Windows/DumpWindow.hpp"
+
+#include <RmlUi/Core/Event.h>
+#include <RmlUi/Core/StringUtilities.h>
+
+#include <algorithm>
+#include <cctype>
+#include <charconv>
+
+namespace
+{
+	constexpr size_t minimumProjectNameLength = 5;
+
+	Rml::String projectInput;
+	Rml::String projectError;
+	Rml::String processMode = "name";
+	bool processIdInHex = true;
+	Rml::String processValue;
+	Rml::String processError;
+
+	bool canCreateProject()
+	{
+		return Rml::StringUtilities::StripWhitespace(projectInput).size() >= minimumProjectNameLength;
+	}
+
+	bool isDigitString(const Rml::String& text, const bool allowHex)
+	{
+		return std::ranges::all_of(
+		    text, [allowHex](const char character)
+		    { return allowHex ? std::isxdigit(static_cast<unsigned char>(character)) : std::isdigit(static_cast<unsigned char>(character)); });
+	}
+
+	void createProject(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList&)
+	{
+		if (!canCreateProject())
+			return;
+
+		const auto name = Rml::StringUtilities::StripWhitespace(projectInput);
+
+		if (name.find_first_of("<>:\"/\\|?*") != Rml::String::npos)
+		{
+			projectError = "Couldn't create the folder. The project may already exist, or the name isn't a valid folder name.";
+			model.DirtyVariable("project_error");
+			return;
+		}
+
+		projectError.clear();
+
+		State::projectName = name;
+		State::projectCreated = true;
+
+		model.DirtyAllVariables();
+
+		Logger::log(LogLevel::Info, "ENGINESETTINGS", "Created project folder %s", State::projectFolder().c_str());
+	}
+
+	void findProcess(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList&)
+	{
+		const auto value = Rml::StringUtilities::StripWhitespace(processValue);
+		const bool useProcessId = processMode == "pid";
+
+		model.DirtyVariable("process_error");
+
+		if (value.empty())
+		{
+			processError = useProcessId ? "Enter a process ID." : "Enter the name of the game executable.";
+			return;
+		}
+
+		if (useProcessId && !isDigitString(value, processIdInHex))
+		{
+			processError = processIdInHex ? "Use hexadecimal digits only." : "Use decimal digits only.";
+			return;
+		}
+
+		uint32_t processId = SampleData::project().processId;
+
+		if (useProcessId)
+		{
+			const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), processId, processIdInHex ? 16 : 10);
+
+			if (error != std::errc())
+			{
+				processError = "That process ID is too large.";
+				return;
+			}
+		}
+
+		HelloWindow::useProcess(useProcessId ? SampleData::project().processName : value, processId);
+	}
+
+	void startDump(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+	{
+		if (!State::projectCreated || !State::processFound)
+			return;
+
+		Logger::log(LogLevel::Info, "MAIN", "Target application: %s", State::processName.c_str());
+
+		DumpWindow::start();
+	}
+}
+
+void HelloWindow::bind(Rml::DataModelConstructor& constructor)
+{
+	constructor.Bind("project_input", &projectInput);
+	constructor.Bind("project_error", &projectError);
+	constructor.Bind("process_mode", &processMode);
+	constructor.Bind("process_hex", &processIdInHex);
+	constructor.Bind("process_value", &processValue);
+	constructor.Bind("process_error", &processError);
+
+	constructor.BindFunc("can_create", [](Rml::Variant& value)
+	                     { value = canCreateProject(); });
+	constructor.BindFunc("can_dump", [](Rml::Variant& value)
+	                     { value = State::projectCreated && State::processFound; });
+
+	constructor.BindFunc(
+	    "process_placeholder",
+	    [](Rml::Variant& value)
+	    {
+		    if (processMode == "name")
+			    value = Rml::String("UEGame-Win64-Shipping.exe");
+		    else
+			    value = Rml::String(processIdInHex ? "4A2C" : "18988");
+	    });
+
+	constructor.BindEventCallback("create_project", &createProject);
+	constructor.BindEventCallback("find_process", &findProcess);
+	constructor.BindEventCallback("start_dump", &startDump);
+}
+
+void HelloWindow::update(Rml::DataModelHandle model)
+{
+	if (model.IsVariableDirty("project_input"))
+		model.DirtyVariable("can_create");
+
+	if (model.IsVariableDirty("process_mode") || model.IsVariableDirty("process_hex"))
+		model.DirtyVariable("process_placeholder");
+}
+
+void HelloWindow::useProcess(const std::string& processName, const uint32_t processId)
+{
+	processError.clear();
+
+	State::processFound = true;
+	State::processName = processName;
+	State::processId = processId;
+
+	State::model().DirtyAllVariables();
+
+	Logger::log(LogLevel::Info, "MEMORY", "Found process %s (PID %s)", processName.c_str(), SampleData::hex(processId, 5).c_str());
+	Logger::log(LogLevel::Info, "MEMORY", "Base address -> %s", SampleData::project().baseAddress.c_str());
+}
