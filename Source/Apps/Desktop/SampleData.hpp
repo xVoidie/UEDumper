@@ -110,8 +110,6 @@ namespace SampleData
 		std::string dumperVersion;
 		std::string engineVersion;
 		std::string projectName;
-		std::string processName;
-		uint32_t processId = 0;
 		std::string baseAddress;
 		std::string workingDirectory;
 	};

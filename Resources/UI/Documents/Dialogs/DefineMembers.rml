@@ -81,7 +81,7 @@
 				</div>
 			</div>
 			<div class="dialog-foot">
-				<span class="status-line error push-left" data-if="edit_error != ''">{{edit_error}}</span>
+				<span class="status-line error push-left" data-if="edit_error != ''"><span>{{edit_error}}</span></span>
 				<button class="button" data-event-click="close_dialog"><span>Cancel</span></button>
 				<button class="button button-primary" data-event-click="editor('apply_override')"><span>Apply changes</span></button>
 			</div>

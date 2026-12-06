@@ -226,8 +226,6 @@ bool SampleData::load(const std::filesystem::path& path)
 		.dumperVersion = projectSource["dumperVersion"],
 		.engineVersion = projectSource["engineVersion"],
 		.projectName = projectSource["projectName"],
-		.processName = projectSource["processName"],
-		.processId = projectSource["processId"],
 		.baseAddress = projectSource["baseAddress"],
 		.workingDirectory = projectSource["workingDirectory"],
 	};

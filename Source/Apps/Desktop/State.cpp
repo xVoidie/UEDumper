@@ -89,7 +89,8 @@ void State::bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("dialog", &dialog);
 	constructor.Bind("project_name", &projectName);
 	constructor.Bind("project_created", &projectCreated);
-	constructor.Bind("process_found", &processFound);
+	constructor.BindFunc("process_found", [](Rml::Variant& value)
+	                     { value = process.has_value(); });
 
 	constructor.Bind("dumper_version", &dumperVersion);
 	constructor.Bind("rmlui_version", &rmluiVersion);
@@ -106,13 +107,14 @@ void State::bind(Rml::DataModelConstructor& constructor)
 	constructor.BindFunc("engine_short", [](Rml::Variant& value)
 	                     { value = engineShortName(); });
 	constructor.BindFunc("process_name", [](Rml::Variant& value)
-	                     { value = processName; });
-	constructor.BindFunc("base_address", [](Rml::Variant& value)
-	                     { value = SampleData::project().baseAddress; });
+	                     { value = process ? process->name() : Rml::String(); });
+	constructor.BindFunc(
+	    "base_address", [](Rml::Variant& value)
+	    { value = process ? SampleData::hex(process->mainModule().baseAddress, 12) : Rml::String(); });
 
 	constructor.BindFunc(
 	    "process_id_text", [](Rml::Variant& value)
-	    { value = SampleData::hex(processId, 5); });
+	    { value = process ? SampleData::hex(process->id(), 5) : Rml::String(); });
 
 	constructor.BindFunc(
 	    "status_text",
@@ -124,7 +126,7 @@ void State::bind(Rml::DataModelConstructor& constructor)
 			    value = Rml::String("Live");
 		    else if (offline)
 			    value = Rml::String("Offline");
-		    else if (processFound || hasPackages())
+		    else if (process || hasPackages())
 			    value = Rml::String("Attached");
 		    else
 			    value = Rml::String("No process");
@@ -138,7 +140,7 @@ void State::bind(Rml::DataModelConstructor& constructor)
 			    value = Rml::String("busy");
 		    else if (screen == "live")
 			    value = Rml::String("live");
-		    else if (!offline && (processFound || hasPackages()))
+		    else if (!offline && (process || hasPackages()))
 			    value = Rml::String("attached");
 		    else
 			    value = Rml::String("idle");

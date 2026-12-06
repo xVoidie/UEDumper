@@ -2,11 +2,11 @@
 
 The new UEDumper interface, built with [RmlUi](https://github.com/mikke89/RmlUi) instead of ImGui. The look follows the HTML design in `Dumpspace-Designs/uedumper-tool`: the same colours, Inter and JetBrains Mono, and a dark and a light theme.
 
-The app runs the same flow as the final program, but against a fake process and sample data. The dumper itself (engine, memory, SDK generation) still lives in the CMake remake and gets ported over screen by screen; until then nothing is read from a game.
+The app runs the same flow as the final program. It attaches to a real process, but the dump, the editor and the live editor still use sample data. The rest of the dumper (engine, SDK generation) still lives in the CMake remake and gets ported over step by step.
 
-## Testing with the fake process
+## Testing
 1. **Project name:** any name with at least 5 characters creates the project.
-2. **Running game:** *Name* accepts any process name; *PID* accepts any number in hex or decimal. The other half is filled in with the sample `ShooterGame-Win64-Shipping.exe` (PID `0x04A2C`), and the base address is always `0x7FF6A1B20000`. The list button next to *Find* shows the processes that are really running (name, PID, threads and, on Linux, the main thread name); it can be filtered and sorted, and picking one uses its real name and PID.
+2. **Running game:** *Find* attaches to a running process by executable name, or by PID in hex or decimal. The list button next to it shows the running processes (name, PID, threads and, on Linux, the main thread name); it can be filtered and sorted, and picking one attaches to it. The step then shows the process and the base address of its main module. On Linux, attaching to another user's process needs root or `CAP_SYS_PTRACE`, and with `kernel.yama.ptrace_scope` above 0 also to processes UEDumper didn't start; on Windows, protected processes need administrator rights.
 3. **Dump game:** runs through the four dump stages with sample log lines, then opens the SDK editor.
 4. **Live editor:** starts from the title bar. Add an inspector for `OFFSET_GWORLD` or for any address.
 
@@ -14,9 +14,9 @@ The app runs the same flow as the final program, but against a fake process and 
 
 In the editor, packages and type names open objects, *Define* and *Name* edit unknown bytes, **Ctrl K** searches every object, right-clicking a package opens its menu, **Alt ←/→** moves through a tab's history, and the *Project* menu runs the generators. Escape or a click outside closes menus and dialogs.
 
-The "isn't set up for this game yet" card and the *Dump failed* screen are there for the real dumper; the fake process never triggers them.
+The "isn't set up for this game yet" card and the *Dump failed* screen are there for the real dumper; the sample dump never triggers them.
 
-The sample data is `Resources/UI/SampleData.json`, exported from the design's `data.js`, and is read by `Source/UI/SampleData`.
+The sample data is `Resources/UI/SampleData.json`, exported from the design's `data.js`, and is read by `Source/Apps/Desktop/SampleData`.
 
 **F8** toggles the RmlUi debugger, which shows the element tree and the computed styles.
 
@@ -55,18 +55,18 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | Folder | Contents |
 |---|---|
 | `Source/Core/Base` | Logger and platform helpers |
-| `Source/Core/System` | Running process list (`ProcessesLinux.cpp` reads `/proc`, `ProcessesWindows.cpp` uses Toolhelp) |
+| `Source/Core/System` | `Process`: lists and finds running processes, attaches to one, lists its modules and reads and writes its memory. `ProcessLinux.cpp` uses `/proc` and `process_vm_readv`/`writev`, `ProcessWindows.cpp` uses Toolhelp and `Read`/`WriteProcessMemory` |
 | `Source/Apps/Desktop` | The RmlUi app, built as `UEDumper`: `Main.cpp`, `Interface.*`, `State.*`, `SampleData.*` |
 | `Source/Apps/Desktop/Platform` | SDL3 window, OpenGL 3 context and the RmlUi system and render interfaces |
 | `Source/Apps/Desktop/Windows` | One file per part of the screen: `MenuBar`, `HelloWindow`, `DumpWindow`, `EditorWindow`, `LiveWindow`, `Palette`, `ProcessPicker`, `LogWindow` |
 
-In the desktop app, `Interface.*` holds the RmlUi context, fonts, the `app` data model, the main document and global keys and clicks. `State.*` is shared by the screens: current screen, open dialog, project, toast and the progress dialog. `SampleData.*` holds the packages, offsets and log lines that stand in for a dumped game.
+In the desktop app, `Interface.*` holds the RmlUi context, fonts, the `app` data model, the main document and global keys and clicks. `State.*` is shared by the screens: current screen, open dialog, project, the attached process, toast and the progress dialog. `SampleData.*` holds the packages, offsets and log lines that stand in for a dumped game.
 
 Planned folders, each created when its first code lands:
 
 | Folder | Contents |
 |---|---|
-| `Source/Core/System` | Memory access, modules and encryption hooks, next to the process list |
+| `Source/Core/System` | Encryption hooks around memory reads |
 | `Source/Core/Layout` | Engine layout loaded from `.ini` files: member offsets such as `ClassPrivate` and `OuterPrivate`, FName stride, flags |
 | `Source/Core/Detect` | Engine version and layout auto-detection |
 | `Source/Core/Objects` | Walking GObjects and the FName pool through the layout |

@@ -78,7 +78,7 @@ namespace
 			return;
 		}
 
-		uint32_t processId = SampleData::project().processId;
+		uint32_t processId = 0;
 
 		if (useProcessId)
 		{
@@ -90,16 +90,26 @@ namespace
 				return;
 			}
 		}
+		else
+		{
+			processId = Process::find(value);
 
-		HelloWindow::useProcess(useProcessId ? SampleData::project().processName : value, processId);
+			if (!processId)
+			{
+				processError = "No running process is called " + value + ".";
+				return;
+			}
+		}
+
+		HelloWindow::attachProcess(processId);
 	}
 
 	void startDump(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
 	{
-		if (!State::projectCreated || !State::processFound)
+		if (!State::projectCreated || !State::process)
 			return;
 
-		Logger::log(LogLevel::Info, "MAIN", "Target application: %s", State::processName.c_str());
+		Logger::log(LogLevel::Info, "MAIN", "Target application: %s", State::process->name().c_str());
 
 		DumpWindow::start();
 	}
@@ -117,7 +127,7 @@ void HelloWindow::bind(Rml::DataModelConstructor& constructor)
 	constructor.BindFunc("can_create", [](Rml::Variant& value)
 	                     { value = canCreateProject(); });
 	constructor.BindFunc("can_dump", [](Rml::Variant& value)
-	                     { value = State::projectCreated && State::processFound; });
+	                     { value = State::projectCreated && State::process.has_value(); });
 
 	constructor.BindFunc(
 	    "process_placeholder",
@@ -143,16 +153,31 @@ void HelloWindow::update(Rml::DataModelHandle model)
 		model.DirtyVariable("process_placeholder");
 }
 
-void HelloWindow::useProcess(const std::string& processName, const uint32_t processId)
+void HelloWindow::attachProcess(const uint32_t processId)
 {
-	processError.clear();
+	auto attached = Process::attach(processId);
 
-	State::processFound = true;
-	State::processName = processName;
-	State::processId = processId;
+	if (!attached)
+	{
+		processError = Process::describe(attached.error());
+		State::model().DirtyVariable("process_error");
+
+		Logger::log(LogLevel::Error, "MEMORY", "Couldn't attach to PID %u: %s", processId, processError.c_str());
+		return;
+	}
+
+	processError.clear();
+	State::process = std::move(*attached);
 
 	State::model().DirtyAllVariables();
 
-	Logger::log(LogLevel::Info, "MEMORY", "Found process %s (PID %s)", processName.c_str(), SampleData::hex(processId, 5).c_str());
-	Logger::log(LogLevel::Info, "MEMORY", "Base address -> %s", SampleData::project().baseAddress.c_str());
+	const auto& mainModule = State::process->mainModule();
+
+	Logger::log(
+	    LogLevel::Info, "MEMORY", "Attached to %s (PID %s)", State::process->name().c_str(),
+	    SampleData::hex(processId, 5).c_str());
+
+	Logger::log(
+	    LogLevel::Info, "MEMORY", "Main module %s at %s, size %s", mainModule.name.c_str(),
+	    SampleData::hex(mainModule.baseAddress, 12).c_str(), SampleData::hex(mainModule.size).c_str());
 }

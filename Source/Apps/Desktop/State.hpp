@@ -1,9 +1,12 @@
 #pragma once
 
+#include "Core/System/Process.hpp"
+
 #include <RmlUi/Core/DataModelHandle.h>
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,9 +18,7 @@ namespace State
 	inline Rml::String dialog;
 	inline Rml::String projectName;
 	inline bool projectCreated = false;
-	inline bool processFound = false;
-	inline Rml::String processName;
-	inline uint32_t processId = 0;
+	inline std::optional<Process> process;
 
 	void bind(Rml::DataModelConstructor& constructor);
 

@@ -3,7 +3,6 @@
 #include <RmlUi/Core/DataModelHandle.h>
 
 #include <cstdint>
-#include <string>
 
 namespace HelloWindow
 {
@@ -11,5 +10,5 @@ namespace HelloWindow
 
 	void update(Rml::DataModelHandle model);
 
-	void useProcess(const std::string& processName, uint32_t processId);
+	void attachProcess(uint32_t processId);
 }

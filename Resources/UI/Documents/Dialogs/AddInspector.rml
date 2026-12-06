@@ -50,7 +50,7 @@
 					</div>
 				</div>
 
-				<div class="status-line error" data-if="add_error != ''">{{add_error}}</div>
+				<div class="status-line error" data-if="add_error != ''"><span>{{add_error}}</span></div>
 			</div>
 			<div class="dialog-foot">
 				<button class="button" data-event-click="close_dialog"><span>Cancel</span></button>

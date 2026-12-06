@@ -1,7 +1,7 @@
 #include "Apps/Desktop/Windows/ProcessPicker.hpp"
 
 #include "Core/Base/Platform.hpp"
-#include "Core/System/Processes.hpp"
+#include "Core/System/Process.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/HelloWindow.hpp"
 
@@ -22,7 +22,7 @@ namespace
 		Rml::String mainThreadName;
 	};
 
-	std::vector<Processes::RunningProcess> runningProcesses;
+	std::vector<RunningProcess> runningProcesses;
 	std::vector<ProcessRow> processRows;
 	Rml::String processFilter;
 	Rml::String sortColumn = "name";
@@ -46,7 +46,7 @@ namespace
 		return !match.empty();
 	}
 
-	bool matchesFilter(const Processes::RunningProcess& process, const std::string_view filter)
+	bool matchesFilter(const RunningProcess& process, const std::string_view filter)
 	{
 		if (filter.empty())
 			return true;
@@ -55,7 +55,7 @@ namespace
 		       std::to_string(process.processId).starts_with(filter);
 	}
 
-	std::weak_ordering compareProcesses(const Processes::RunningProcess& left, const Processes::RunningProcess& right)
+	std::weak_ordering compareProcesses(const RunningProcess& left, const RunningProcess& right)
 	{
 		if (sortColumn == "pid")
 			return left.processId <=> right.processId;
@@ -75,7 +75,7 @@ namespace
 
 		std::ranges::stable_sort(
 		    runningProcesses,
-		    [](const Processes::RunningProcess& left, const Processes::RunningProcess& right)
+		    [](const RunningProcess& left, const RunningProcess& right)
 		    {
 			    const auto ordering = compareProcesses(left, right);
 
@@ -96,7 +96,7 @@ namespace
 
 	void refreshProcesses()
 	{
-		runningProcesses = Processes::list();
+		runningProcesses = Process::list();
 
 		refreshRows();
 	}
@@ -139,7 +139,7 @@ namespace
 			const auto chosenProcess = processRows[static_cast<size_t>(index)];
 
 			State::closeDialog();
-			HelloWindow::useProcess(chosenProcess.name, static_cast<uint32_t>(chosenProcess.processId));
+			HelloWindow::attachProcess(static_cast<uint32_t>(chosenProcess.processId));
 		}
 	}
 }
