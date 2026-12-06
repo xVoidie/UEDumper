@@ -645,11 +645,16 @@ select selectbox option:checked {
 
 .select-small {
 	height: 22dp;
-	padding: 0 22dp 0 7dp;
+	padding: 0 0 0 7dp;
 	border-radius: 4dp;
 	font-family: "JetBrains Mono";
 	font-size: 11.5dp;
 	line-height: 20dp;
+}
+
+.select-small selectarrow {
+	width: 22dp;
+	height: 20dp;
 }
 
 .select-small selectbox option {

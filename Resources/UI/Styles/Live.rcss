@@ -90,9 +90,11 @@
 	display: flex;
 	align-items: center;
 	gap: 6dp;
+	overflow: hidden;
 }
 
 .tree-cell span {
+	flex-shrink: 0;
 	white-space: pre;
 }
 

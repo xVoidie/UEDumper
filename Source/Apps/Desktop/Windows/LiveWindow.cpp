@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <deque>
 #include <format>
@@ -80,6 +81,7 @@ namespace
 		Rml::String detail;
 		Rml::String numberType;
 		std::vector<OptionView> options;
+		Rml::String selectWidth;
 		std::vector<VectorField> fields;
 		Rml::String color = "transparent";
 	};
@@ -801,6 +803,18 @@ namespace
 		if (std::ranges::find(row.options, current, &OptionView::value) == row.options.end())
 			row.options.push_back({ enumValue.ToString(), current });
 
+		constexpr float monoCharacterWidth = 11.5f * 0.6f;
+		constexpr float selectChrome = 38.0f;
+		constexpr float minimumSelectWidth = 120.0f;
+		constexpr float maximumSelectWidth = 420.0f;
+
+		const auto longestName = std::ranges::max(row.options, {}, [](const OptionView& option)
+		                                          { return option.name.size(); })
+		                             .name.size();
+		const auto selectWidth = std::clamp(static_cast<float>(longestName) * monoCharacterWidth + selectChrome, minimumSelectWidth, maximumSelectWidth);
+
+		row.selectWidth = std::format("{:.0f}dp", std::ceil(selectWidth));
+
 		AddEditTarget(row.key, member, block, offset, PropertyKind::EnumProperty, size, current);
 	}
 
@@ -1086,7 +1100,7 @@ namespace
 
 			return left.key == right.key && left.type == right.type && left.expanded == right.expanded && left.value == right.value &&
 			       left.valueKind == right.valueKind && left.detail == right.detail && left.realClass == right.realClass && left.label == right.label &&
-			       left.options.size() == right.options.size() && std::ranges::equal(left.fields, right.fields, sameField);
+			       left.options.size() == right.options.size() && left.selectWidth == right.selectWidth && std::ranges::equal(left.fields, right.fields, sameField);
 		};
 
 		return std::ranges::equal(first, second, sameRow);
@@ -1820,6 +1834,7 @@ namespace
 			handle.RegisterMember("detail", &LiveRow::detail);
 			handle.RegisterMember("number_type", &LiveRow::numberType);
 			handle.RegisterMember("options", &LiveRow::options);
+			handle.RegisterMember("select_width", &LiveRow::selectWidth);
 			handle.RegisterMember("fields", &LiveRow::fields);
 			handle.RegisterMember("color", &LiveRow::color);
 		}

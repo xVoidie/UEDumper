@@ -124,7 +124,7 @@
 									<input type="checkbox" data-attrif-checked="row.value == 'true'" data-event-change="live('set_bool', row.key, ev.value)"/>
 									<span class="mono faint">{{row.value}}</span>
 								</label>
-								<select class="select-small" data-if="row.value_kind == 'enum'" data-event-change="live('set_enum', row.key, ev.value)">
+								<select class="select-small" data-if="row.value_kind == 'enum'" data-style-width="row.select_width" data-event-change="live('set_enum', row.key, ev.value)">
 									<option data-for="option : row.options" data-attr-value="option.value" data-attrif-selected="option.value == row.value">{{option.name}}</option>
 								</select>
 								<div class="vector" data-if="row.value_kind == 'vector'">
