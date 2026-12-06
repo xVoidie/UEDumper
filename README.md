@@ -144,6 +144,7 @@ InstructionSize = 7
 
 [NamePool]
 AutoDetect = true
+Kind = "pool"             # FNamePool (4.23+), or "legacy-flat", "legacy-chunked", "legacy-chunk-table" for older name arrays
 
 [ObjectArray]
 AutoDetect = true
@@ -153,6 +154,11 @@ PointerXorKey = 0x0
 "UObject.ClassPrivate" = 0x10
 "FProperty.Offset_Internal" = 0x4C
 ```
+
+With `AutoDetect` on, both layouts are read from the game itself instead of being picked by engine version. The detection covers the layouts used from UE 4.0 to 5.9:
+
+- **Name pool:** the FNamePool (blocks offset, entry header, length shift, stride, block bits). Without one, it falls back to the older name arrays: a flat array (4.0 to 4.10), chunks stored inline, or a pointer to a chunk table, with the name at any offset from +0x0C.
+- **Object array:** chunked, or flat with the counts after the array pointer, in `TArray` order (4.0 to 4.10) or in front of it. Also detected: the `FUObjectItem` stride (8 for bare `UObject*` arrays), where the `UObject*` sits, and packed items.
 
 Planned folders, each created when its first code lands:
 

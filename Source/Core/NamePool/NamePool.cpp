@@ -66,10 +66,7 @@ namespace
 	}
 }
 
-NamePool::NamePool(
-    const Process& process, const uint64_t address, const NamePoolLayout& layout, const EngineVersion version,
-    const bool casePreservingName) : process(process), address(address), layout(layout), usesLegacyArray(version < EngineVersion::UE4_23),
-                                     casePreservingName(casePreservingName)
+NamePool::NamePool(const Process& process, const uint64_t address, const NamePoolLayout& layout, const bool casePreservingName) : process(process), address(address), layout(layout), casePreservingName(casePreservingName)
 {
 }
 
@@ -78,7 +75,7 @@ const std::string& NamePool::Resolve(const uint32_t index)
 	if (const auto cached = cache.find(index); cached != cache.end())
 		return cached->second;
 
-	auto name = usesLegacyArray ? ReadLegacyEntry(index) : ReadPoolEntry(index);
+	auto name = layout.IsLegacy() ? ReadLegacyEntry(index) : ReadPoolEntry(index);
 
 	if (decryptor && !name.empty())
 		decryptor(name);
@@ -88,7 +85,7 @@ const std::string& NamePool::Resolve(const uint32_t index)
 
 std::string NamePool::ToString(const FName& name)
 {
-	const uint32_t index = usesLegacyArray && casePreservingName ? name.displayIndex : name.comparisonIndex;
+	const uint32_t index = layout.IsLegacy() && casePreservingName ? name.displayIndex : name.comparisonIndex;
 
 	auto text = Resolve(index);
 
@@ -149,14 +146,31 @@ std::string NamePool::ReadPoolEntry(const uint32_t index) const
 
 std::string NamePool::ReadLegacyEntry(const uint32_t index) const
 {
-	const uint32_t chunkIndex = index / legacyElementsPerChunk;
-	const uint32_t withinChunkIndex = index % legacyElementsPerChunk;
+	const uint64_t arrayAddress = address + layout.legacyChunksOffset;
 
-	const auto chunk = process.Read<uint64_t>(address + layout.legacyChunksOffset + 8ull * chunkIndex);
-	if (!chunk)
+	uint64_t entries = 0;
+	uint32_t entryIndex = index;
+
+	if (layout.kind == NamePoolKind::LegacyFlat)
+	{
+		entries = process.Read<uint64_t>(arrayAddress);
+	}
+	else
+	{
+		const uint32_t chunkIndex = index / legacyElementsPerChunk;
+		entryIndex = index % legacyElementsPerChunk;
+
+		const uint64_t chunkTable = layout.kind == NamePoolKind::LegacyChunkTable ? process.Read<uint64_t>(arrayAddress) : arrayAddress;
+		if (!chunkTable)
+			return {};
+
+		entries = process.Read<uint64_t>(chunkTable + 8ull * chunkIndex);
+	}
+
+	if (!entries)
 		return {};
 
-	const auto entry = process.Read<uint64_t>(chunk + 8ull * withinChunkIndex);
+	const auto entry = process.Read<uint64_t>(entries + 8ull * entryIndex);
 	if (!entry)
 		return {};
 

@@ -16,6 +16,7 @@ namespace
 	constexpr int itemSampleCount = 128;
 	constexpr int objectSampleCount = 2048;
 	constexpr int maxObjectCount = 5000000;
+	constexpr int flatSampleCount = 24;
 }
 
 bool ObjectArrayDetection::HasImageVtable(const Process& process, const uint64_t objectAddress)
@@ -91,17 +92,57 @@ bool ObjectArrayDetection::DetectChunkedHeader(const Process& process, const uin
 
 bool ObjectArrayDetection::DetectFlatHeader(const Process& process, const uint64_t gObjects, ObjectArrayLayout& layout)
 {
-	const auto items = process.Read<uint64_t>(gObjects) ^ layout.pointerXorKey;
-	const auto maxElements = process.Read<int32_t>(gObjects + 0x8);
-	const auto numElements = process.Read<int32_t>(gObjects + 0xC);
+	struct FlatHeader
+	{
+		int numElementsOffset = 0;
+		int maxElementsOffset = 0;
+		int objectsOffset = 0;
+	};
 
-	if (!PointerValidation::IsPlausiblePointer(items) || numElements <= 0 || maxElements > maxObjectCount || numElements > maxElements)
+	constexpr std::array<FlatHeader, 4> flatHeaders{ {
+		{ 0x0C, 0x08, 0x00 },
+		{ 0x08, 0x0C, 0x00 },
+		{ 0x04, 0x00, 0x1C },
+		{ -0x04, -0x08, 0x00 },
+	} };
+
+	std::optional<std::pair<int, FlatHeader>> best;
+
+	for (const auto& header : flatHeaders)
+	{
+		const auto numElements = process.Read<int32_t>(gObjects + header.numElementsOffset);
+		const auto maxElements = process.Read<int32_t>(gObjects + header.maxElementsOffset);
+
+		if (numElements <= 0 || numElements > maxObjectCount || maxElements <= 0 || maxElements > maxObjectCount || numElements > maxElements)
+			continue;
+
+		const auto items = process.Read<uint64_t>(gObjects + header.objectsOffset) ^ layout.pointerXorKey;
+		if (!PointerValidation::IsPlausiblePointer(items))
+			continue;
+
+		std::array<uint64_t, flatSampleCount * 3> samples{};
+		process.Read(items, samples.data(), samples.size() * sizeof(uint64_t));
+
+		const int sampledItems = std::min(numElements, flatSampleCount);
+		int validPointers = 0;
+
+		for (int index = 0; index < sampledItems; index++)
+		{
+			if (PointerValidation::IsPlausiblePointer(samples[static_cast<size_t>(index) * 3]))
+				validPointers++;
+		}
+
+		if (!best || validPointers > best->first)
+			best = std::pair(validPointers, header);
+	}
+
+	if (!best)
 		return false;
 
 	layout.chunked = false;
-	layout.objectsOffset = 0;
-	layout.maxElementsOffset = 0x8;
-	layout.numElementsOffset = 0xC;
+	layout.objectsOffset = best->second.objectsOffset;
+	layout.maxElementsOffset = best->second.maxElementsOffset;
+	layout.numElementsOffset = best->second.numElementsOffset;
 
 	return true;
 }
@@ -131,7 +172,7 @@ bool ObjectArrayDetection::DetectItemLayout(const Process& process, const uint64
 
 	std::optional<Candidate> best;
 
-	for (const int stride : { 16, 24, 32 })
+	for (const int stride : { 8, 16, 24, 32 })
 	{
 		for (const int objectOffset : { 0, 8, 16 })
 		{
@@ -202,7 +243,7 @@ bool ObjectArrayDetection::DetectObjectArray(const Process& process, const uint6
 	if (PointerValidation::IsPlausiblePointer(firstChunk) && DetectChunkedHeader(process, gObjects, candidate))
 		firstItems = firstChunk + candidate.chunkPadding;
 	else if (DetectFlatHeader(process, gObjects, candidate))
-		firstItems = objectsAddress;
+		firstItems = process.Read<uint64_t>(gObjects + candidate.objectsOffset) ^ candidate.pointerXorKey;
 	else
 		return false;
 

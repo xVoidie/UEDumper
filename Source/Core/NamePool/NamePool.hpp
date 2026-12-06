@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Core/Engine/EngineVersion.hpp"
 #include "Core/NamePool/FName.hpp"
 #include "Core/NamePool/NamePoolLayout.hpp"
 #include "Core/System/Process.hpp"
@@ -15,7 +14,7 @@ class NamePool
 public:
 	using Decryptor = std::function<void(std::string& name)>;
 
-	NamePool(const Process& process, uint64_t address, const NamePoolLayout& layout, EngineVersion version, bool casePreservingName);
+	NamePool(const Process& process, uint64_t address, const NamePoolLayout& layout, bool casePreservingName);
 
 	[[nodiscard]] uint64_t Address() const { return address; }
 
@@ -39,7 +38,6 @@ private:
 	const Process& process;
 	uint64_t address = 0;
 	NamePoolLayout layout;
-	bool usesLegacyArray = false;
 	bool casePreservingName = false;
 	Decryptor decryptor;
 	std::unordered_map<uint32_t, std::string> cache;

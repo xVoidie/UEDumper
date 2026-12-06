@@ -5,12 +5,61 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
+#include <cstring>
 #include <string_view>
 #include <tuple>
 
 namespace
 {
 	constexpr size_t comparisonIndexSampleCount = 80;
+	constexpr uint32_t legacyElementsPerChunk = 0x4000;
+	constexpr size_t legacyIdentifierLength = 32;
+
+	bool HasNoneAt(const Process& process, const uint64_t entry, const int nameOffset)
+	{
+		std::array<char, 4> text{};
+		process.Read(entry + nameOffset, text.data(), text.size());
+
+		return std::string_view(text.data(), text.size()) == "None";
+	}
+
+	bool IsIdentifierAt(const Process& process, const uint64_t entry, const int nameOffset)
+	{
+		std::array<char, legacyIdentifierLength> text{};
+		process.Read(entry + nameOffset, text.data(), text.size());
+
+		const std::string_view name(text.data(), strnlen(text.data(), text.size()));
+
+		if (name.empty() || !std::isalpha(static_cast<unsigned char>(name.front())))
+			return false;
+
+		return std::ranges::all_of(name, [](const unsigned char character)
+		                           { return std::isalnum(character) || character == '_'; });
+	}
+
+	bool RecordsIndex(const Process& process, const uint64_t entry, const uint32_t index)
+	{
+		if (!PointerValidation::IsPlausiblePointer(entry))
+			return false;
+
+		const auto recordedIndex = process.Read<uint32_t>(entry);
+
+		return recordedIndex == index || recordedIndex == index << 1;
+	}
+
+	bool IsFlatLegacyArray(const Process& process, const uint64_t arrayAddress, const uint64_t entries)
+	{
+		if (RecordsIndex(process, process.Read<uint64_t>(entries + 8ull * legacyElementsPerChunk), legacyElementsPerChunk))
+			return true;
+
+		const auto secondChunk = process.Read<uint64_t>(arrayAddress + 8);
+
+		if (PointerValidation::IsPlausiblePointer(secondChunk) && RecordsIndex(process, process.Read<uint64_t>(secondChunk), legacyElementsPerChunk))
+			return false;
+
+		return true;
+	}
 }
 
 std::optional<std::string> NamePoolDetection::ReadPoolEntry(const Process& process, const uint64_t entryAddress, const NamePoolLayout& layout, const int maxLength)
@@ -144,6 +193,8 @@ bool NamePoolDetection::DetectNamePool(const Process& process, const uint64_t gN
 					}
 				}
 
+				candidate.kind = NamePoolKind::Pool;
+
 				layout = candidate;
 				validatedStrides = strides;
 
@@ -157,22 +208,43 @@ bool NamePoolDetection::DetectNamePool(const Process& process, const uint64_t gN
 
 bool NamePoolDetection::DetectLegacyNames(const Process& process, const uint64_t gNames, NamePoolLayout& layout)
 {
-	const auto firstChunk = process.Read<uint64_t>(gNames + layout.legacyChunksOffset);
-	const auto firstEntry = PointerValidation::IsPlausiblePointer(firstChunk) ? process.Read<uint64_t>(firstChunk) : 0;
+	const uint64_t arrayAddress = gNames + layout.legacyChunksOffset;
+
+	const auto entries = process.Read<uint64_t>(arrayAddress);
+	const auto firstEntry = PointerValidation::IsPlausiblePointer(entries) ? process.Read<uint64_t>(entries) : 0;
 
 	if (!PointerValidation::IsPlausiblePointer(firstEntry))
 		return false;
 
 	for (const int nameOffset : { 0x10, 0x0C })
 	{
-		std::array<char, 4> text{};
-		process.Read(firstEntry + nameOffset, text.data(), text.size());
+		if (!HasNoneAt(process, firstEntry, nameOffset))
+			continue;
 
-		if (std::string_view(text.data(), text.size()) == "None")
-		{
-			layout.legacyNameOffset = nameOffset;
-			return true;
-		}
+		layout.kind = IsFlatLegacyArray(process, arrayAddress, entries) ? NamePoolKind::LegacyFlat : NamePoolKind::LegacyChunked;
+		layout.legacyNameOffset = nameOffset;
+
+		return true;
+	}
+
+	const auto chunkFirstEntry = process.Read<uint64_t>(firstEntry);
+	const auto chunkSecondEntry = process.Read<uint64_t>(firstEntry + 8);
+
+	if (!PointerValidation::IsPlausiblePointer(chunkFirstEntry))
+		return false;
+
+	for (int nameOffset = 0x0C; nameOffset < 0x22; nameOffset += 2)
+	{
+		if (!HasNoneAt(process, chunkFirstEntry, nameOffset))
+			continue;
+
+		if (PointerValidation::IsPlausiblePointer(chunkSecondEntry) && !IsIdentifierAt(process, chunkSecondEntry, nameOffset))
+			continue;
+
+		layout.kind = NamePoolKind::LegacyChunkTable;
+		layout.legacyNameOffset = nameOffset;
+
+		return true;
 	}
 
 	return false;

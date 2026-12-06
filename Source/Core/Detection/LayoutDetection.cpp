@@ -26,8 +26,8 @@ namespace
 
 		std::string namesText;
 
-		if (config.version < EngineVersion::UE4_23)
-			namesText = std::format("Names: legacy entries with the name at +0x{:X}", names.legacyNameOffset);
+		if (names.IsLegacy())
+			namesText = std::format("Names: {} array with the name at +0x{:X}", NamePoolKindName(names.kind), names.legacyNameOffset);
 		else
 			namesText = std::format("Names: Blocks at +0x{:X}, header +0x{:X}, length >> {}, stride {}, {} block bits", names.blocksOffset, names.entryHeaderOffset,
 			                        names.lengthShift, names.entryStride, names.blockBits);
@@ -79,16 +79,11 @@ std::string LayoutDetection::Run(const Process& process, const uint64_t gNames, 
 		{
 			failures += " name pool";
 		}
-		else if (config.version < EngineVersion::UE4_23)
-		{
-			if (!NamePoolDetection::DetectLegacyNames(process, gNames, nameLayout))
-				failures += " name pool";
-		}
 		else if (NamePoolDetection::DetectNamePool(process, gNames, nameLayout, validatedStrides))
 		{
 			NamePoolDetection::RefineNamePool(process, gNames, nameLayout, validatedStrides, NamePoolDetection::ReadComparisonIndices(process, objects, nameOffset));
 		}
-		else
+		else if (!NamePoolDetection::DetectLegacyNames(process, gNames, nameLayout))
 		{
 			failures += " name pool";
 		}

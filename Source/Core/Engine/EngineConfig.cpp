@@ -116,6 +116,16 @@ namespace
 
 		const auto namePool = table["NamePool"];
 		ReadValue(namePool["AutoDetect"], config.detectNamePool);
+
+		if (const auto kindText = namePool["Kind"].value<std::string>())
+		{
+			const auto kind = ParseNamePoolKind(*kindText);
+			if (!kind)
+				return std::unexpected(std::format("NamePool.Kind has to be \"pool\", \"legacy-flat\", \"legacy-chunked\" or \"legacy-chunk-table\", not \"{}\"", *kindText));
+
+			config.namePool.kind = *kind;
+		}
+
 		ReadValue(namePool["BlocksOffset"], config.namePool.blocksOffset);
 		ReadValue(namePool["EntryHeaderOffset"], config.namePool.entryHeaderOffset);
 		ReadValue(namePool["LengthShift"], config.namePool.lengthShift);
@@ -213,6 +223,7 @@ std::string EngineConfig::ToToml() const
 
 	toml::table namePoolTable{
 		{ "AutoDetect", detectNamePool },
+		{ "Kind", std::string(NamePoolKindName(namePool.kind)) },
 		{ "BlocksOffset", HexValue(namePool.blocksOffset) },
 		{ "EntryHeaderOffset", HexValue(namePool.entryHeaderOffset) },
 		{ "LengthShift", namePool.lengthShift },
