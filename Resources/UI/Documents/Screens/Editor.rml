@@ -232,7 +232,8 @@
 					</div>
 				</div>
 
-				<div class="list" data-if="has_tab">
+				<div id="contents-list" class="list" data-if="has_tab">
+					<div class="virtual-spacer" data-style-height="contents_top"></div>
 					<div data-for="row : contents_rows">
 						<div class="row show-all" data-if="row.type == 'show-all'" data-class-selected="row.selected" data-event-click="editor('show_all', contents_kind)">
 							<span class="icon icon-13">&#xf03a;</span><span class="label">{{row.label}}</span><span class="count">{{contents_all_count}}</span>
@@ -242,6 +243,7 @@
 							<span class="label">{{row.label}}</span>
 						</div>
 					</div>
+					<div class="virtual-spacer" data-style-height="contents_bottom"></div>
 				</div>
 			</div>
 		</div>

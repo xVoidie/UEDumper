@@ -3,6 +3,7 @@
 namespace Rml
 {
 	class Context;
+	class ElementDocument;
 }
 
 namespace Interface
@@ -16,4 +17,6 @@ namespace Interface
 	void Shutdown();
 
 	Rml::Context* GetContext();
+
+	Rml::ElementDocument* GetDocument();
 }

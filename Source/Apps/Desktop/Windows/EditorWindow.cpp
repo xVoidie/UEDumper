@@ -5,6 +5,7 @@
 #include "Apps/Desktop/Workspace.hpp"
 #include "Core/Export/SdkGenerator.hpp"
 #include "Apps/Desktop/State.hpp"
+#include "Apps/Desktop/VirtualList.hpp"
 
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/StringUtilities.h>
@@ -193,6 +194,10 @@ namespace
 	std::vector<KindTabView> kindTabs;
 	Rml::String contentsFilter;
 	std::vector<ContentsRow> contentsRows;
+	std::vector<ContentsRow> visibleContentsRows;
+	VirtualList contentsList("contents-list", 26.0f);
+	int contentsRevision = 0;
+	int shownContentsRevision = -1;
 
 	bool packageMenuVisible = false;
 	Rml::String packageMenuName;
@@ -592,6 +597,7 @@ namespace
 	{
 		kindTabs.clear();
 		contentsRows.clear();
+		contentsRevision++;
 
 		const auto* tab = ActiveTab();
 		if (!tab)
@@ -1303,7 +1309,9 @@ void EditorWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("contents_title", &contentsTitle);
 	constructor.Bind("kind_tabs", &kindTabs);
 	constructor.Bind("contents_filter", &contentsFilter);
-	constructor.Bind("contents_rows", &contentsRows);
+	constructor.Bind("contents_rows", &visibleContentsRows);
+
+	contentsList.Bind(constructor, "contents_top", "contents_bottom");
 	constructor.BindFunc("contents_placeholder", [](Rml::Variant& value)
 	                     { value = "Filter " + Lowercase(KindLabel(contentsKind)); });
 	constructor.BindFunc("contents_kind", [](Rml::Variant& value)
@@ -1350,8 +1358,14 @@ void EditorWindow::Update(Rml::DataModelHandle model)
 	}
 
 	if (model.IsVariableDirty("contents_filter"))
-	{
 		RefreshContents();
+
+	const bool contentsChanged = contentsRevision != shownContentsRevision;
+
+	if (contentsList.Update(contentsRows.size()) || contentsChanged)
+	{
+		visibleContentsRows.assign(contentsRows.begin() + static_cast<std::ptrdiff_t>(contentsList.First()), contentsRows.begin() + static_cast<std::ptrdiff_t>(contentsList.Last()));
+		shownContentsRevision = contentsRevision;
 
 		model.DirtyVariable("contents_rows");
 	}

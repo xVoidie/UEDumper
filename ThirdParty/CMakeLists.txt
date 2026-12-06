@@ -95,3 +95,11 @@ target_link_libraries(uedumper_rmlui PUBLIC SDL3::SDL3 PRIVATE Freetype::Freetyp
 if (MSVC)
     target_compile_options(uedumper_rmlui PRIVATE /utf-8 /MP)
 endif ()
+
+if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(uedumper_rmlui PRIVATE $<$<CONFIG:Debug>:-O2>)
+endif ()
+
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(uedumper_rmlui PRIVATE -Wno-stringop-overflow)
+endif ()

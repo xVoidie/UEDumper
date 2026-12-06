@@ -105,3 +105,8 @@ scrollbarhorizontal sliderarrowinc {
 scrollbarcorner {
 	background-color: transparent;
 }
+
+.virtual-spacer {
+	display: block;
+	flex-shrink: 0;
+}

@@ -5,6 +5,7 @@
 #include "Apps/Desktop/Platform/Window.hpp"
 #include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
+#include "Apps/Desktop/VirtualList.hpp"
 
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/ElementDocument.h>
@@ -24,7 +25,7 @@ namespace
 		Rml::String level;
 	};
 
-	constexpr int maximumShownLines = 1000;
+	constexpr float logLineHeight = 20.0f;
 	constexpr float minimumDockHeight = 96.0f;
 	constexpr float maximumDockShare = 0.7f;
 
@@ -41,7 +42,7 @@ namespace
 	bool autoScroll = true;
 
 	int shownRevision = -1;
-	bool scrollPending = true;
+	VirtualList logList("log", logLineHeight);
 
 	Rml::String LevelName(const LogLevel level)
 	{
@@ -54,19 +55,21 @@ namespace
 		}
 	}
 
-	void RefreshLines()
+	void RefreshVisibleLines()
 	{
-		const int entryCount = Logger::GetEntryCount();
-		const int firstShown = std::max(0, entryCount - maximumShownLines);
+		const auto first = static_cast<int>(logList.First());
+		const auto count = static_cast<int>(logList.Last() - logList.First());
 
 		logLines.clear();
 
-		for (auto& entry : Logger::GetEntries(firstShown, entryCount - firstShown))
+		for (auto& entry : Logger::GetEntries(first, count))
 			logLines.push_back({ entry.index, std::move(entry.time), std::move(entry.origin), std::move(entry.message), LevelName(entry.level) });
+	}
 
-		logCount = entryCount;
+	void RefreshSummary()
+	{
+		logCount = Logger::GetEntryCount();
 		shownRevision = Logger::GetRevision();
-		scrollPending = true;
 
 		const auto lastEntry = Logger::GetLastEntry();
 		lastMessage = lastEntry.origin + " · " + lastEntry.message;
@@ -112,6 +115,8 @@ void LogWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("log_show_all", &Settings::showAllLogLevels);
 	constructor.Bind("auto_scroll", &autoScroll);
 
+	logList.Bind(constructor, "log_top", "log_bottom");
+
 	constructor.BindEventCallback("set_log_level", &SetLogLevel);
 	constructor.BindEventCallback("export_log", &ExportLogCallback);
 }
@@ -132,32 +137,30 @@ void LogWindow::ExportLog()
 
 void LogWindow::Update(Rml::DataModelHandle model)
 {
-	if (model.IsVariableDirty("dock_collapsed") || model.IsVariableDirty("auto_scroll"))
-		scrollPending = true;
+	if ((model.IsVariableDirty("dock_collapsed") || model.IsVariableDirty("auto_scroll")) && autoScroll)
+		logList.ScrollToEnd();
 
-	if (Logger::GetRevision() == shownRevision)
+	const bool logChanged = Logger::GetRevision() != shownRevision;
+
+	if (logChanged)
+	{
+		RefreshSummary();
+
+		if (autoScroll)
+			logList.ScrollToEnd();
+
+		model.DirtyVariable("log_count");
+		model.DirtyVariable("last_message");
+		model.DirtyVariable("last_message_text");
+		model.DirtyVariable("last_level");
+	}
+
+	if (!logList.Update(static_cast<size_t>(logCount)) && !logChanged)
 		return;
 
-	RefreshLines();
+	RefreshVisibleLines();
 
 	model.DirtyVariable("log_entries");
-	model.DirtyVariable("log_count");
-	model.DirtyVariable("last_message");
-	model.DirtyVariable("last_message_text");
-	model.DirtyVariable("last_level");
-}
-
-void LogWindow::ScrollToEnd(Rml::ElementDocument* document)
-{
-	if (!scrollPending || !autoScroll || dockCollapsed)
-		return;
-
-	auto* logElement = document->GetElementById("log");
-	if (!logElement)
-		return;
-
-	logElement->SetScrollTop(logElement->GetScrollHeight());
-	scrollPending = false;
 }
 
 void LogWindow::ResizeDock(Rml::DataModelHandle model, const float mouseY)

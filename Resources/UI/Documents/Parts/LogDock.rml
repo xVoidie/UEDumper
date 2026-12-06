@@ -19,11 +19,13 @@
 			</div>
 		</div>
 		<div id="log" class="log" data-if="!dock_collapsed">
+			<div class="virtual-spacer" data-style-height="log_top"></div>
 			<div class="log-line" data-for="entry : log_entries" data-class-warning="entry.level == 'warning'" data-class-error="entry.level == 'error'" data-class-debug="entry.level == 'debug'">
 				<span class="index">{{entry.index}}</span>
 				<span class="time">{{entry.time}}</span>
 				<span class="origin">{{entry.origin}}</span>
 				<span class="message">{{entry.message}}</span>
 			</div>
+			<div class="virtual-spacer" data-style-height="log_bottom"></div>
 		</div>
 	</div>

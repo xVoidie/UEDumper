@@ -318,8 +318,6 @@ void Interface::Update()
 	context->Update();
 
 	FocusDialogInput();
-
-	LogWindow::ScrollToEnd(document);
 }
 
 void Interface::Render()
@@ -350,4 +348,9 @@ void Interface::Shutdown()
 Rml::Context* Interface::GetContext()
 {
 	return context;
+}
+
+Rml::ElementDocument* Interface::GetDocument()
+{
+	return document;
 }
