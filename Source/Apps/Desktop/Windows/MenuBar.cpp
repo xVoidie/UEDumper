@@ -65,12 +65,35 @@ namespace
 		    "SDK written to " + (Session::ProjectDirectory() / "SDK").string());
 	}
 
+	MdkGenerator::TestTarget MdkTestTarget()
+	{
+		MdkGenerator::TestTarget testTarget;
+
+		const auto* gWorldOffset = Session::Config().FindOffset("GWorld");
+		const auto* engine = Session::GetEngine();
+
+		if (engine)
+			testTarget.processName = engine->GetProcess().Name();
+
+		if (gWorldOffset && engine)
+		{
+			const auto& process = engine->GetProcess();
+
+			if (const auto gWorld = Engine::ResolveOffset(process, *gWorldOffset))
+				testTarget.gWorldRva = *gWorld - process.MainModule().baseAddress;
+		}
+		else if (gWorldOffset)
+			testTarget.gWorldRva = gWorldOffset->rva;
+
+		return testTarget;
+	}
+
 	void GenerateMdk()
 	{
 		RunExport(
 		    "Generating MDK", [](DumpProgress& progress, std::string& error)
 		    {
-			    if (MdkGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), progress))
+			    if (MdkGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), MdkTestTarget(), progress))
 				    return true;
 
 			    error = "Writing the MDK failed. The log has the details.";

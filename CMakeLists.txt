@@ -33,7 +33,24 @@ file(GLOB_RECURSE UEDUMPER_CORE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/Source/Core/*.hpp"
 )
 
-add_library(uedumper_core STATIC ${UEDUMPER_CORE_SOURCES})
+file(GLOB_RECURSE UEDUMPER_MDK_TEMPLATE_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Resources/MDK/*")
+
+set(UEDUMPER_MDK_TEMPLATE_SOURCE "${CMAKE_BINARY_DIR}/Generated/MdkTemplateFiles.cpp")
+
+add_custom_command(
+    OUTPUT "${UEDUMPER_MDK_TEMPLATE_SOURCE}"
+    COMMAND ${CMAKE_COMMAND}
+        -DEMBED_ROOT=${CMAKE_SOURCE_DIR}/Resources/MDK
+        -DEMBED_OUTPUT=${UEDUMPER_MDK_TEMPLATE_SOURCE}
+        -DEMBED_HEADER=Core/Export/MdkTemplate.hpp
+        -DEMBED_NAMESPACE=MdkTemplate
+        -P "${CMAKE_SOURCE_DIR}/CMake/EmbedFiles.cmake"
+    DEPENDS ${UEDUMPER_MDK_TEMPLATE_FILES} "${CMAKE_SOURCE_DIR}/CMake/EmbedFiles.cmake"
+    COMMENT "Embedding the MDK project template"
+    VERBATIM
+)
+
+add_library(uedumper_core STATIC ${UEDUMPER_CORE_SOURCES} "${UEDUMPER_MDK_TEMPLATE_SOURCE}")
 
 source_group(TREE "${CMAKE_SOURCE_DIR}/Source" PREFIX "Source" FILES ${UEDUMPER_CORE_SOURCES})
 

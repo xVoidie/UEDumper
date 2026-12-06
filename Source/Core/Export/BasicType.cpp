@@ -47,7 +47,7 @@ public:
         return Max - Count;
     }
 
-    __forceinline bool RemoveSingle(const int Index)
+    inline bool RemoveSingle(const int Index)
     {
         if (Index < Count)
         {
@@ -61,7 +61,7 @@ public:
         return false;
     }
 
-    __forceinline void RemoveAt(int Index, int Length = 1)
+    inline void RemoveAt(int Index, int Length = 1)
     {
         for (; Length != 0; --Length)
         {
@@ -422,7 +422,7 @@ class FTextData {
 public:
     char pad_0x0000[0x28];  //0x0000
     wchar_t* Name;          //0x0028
-    __int32 Length;         //0x0030
+    int32_t Length;         //0x0030
 
 };
 )";

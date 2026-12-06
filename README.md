@@ -10,6 +10,7 @@ The app attaches to a running Unreal Engine game, dumps its packages, and writes
 3. **Engine config:** after attaching, UEDumper loads `Configs/<executable>.toml`. Without one, *Set up* opens the engine config dialog: pick the engine version and enter GObjects and GNames as RVAs (`0x4B08490`) or byte signatures (`48 8B 05 ? ? ? ?`). Saving writes the file, so the next run of the same game starts ready. See [Engine config](#engine-config) for everything the file can hold.
 4. **Dump game:** sets up the engine (resolves the offsets and auto-detects the object array, name pool and FName layout), checks the names, groups the objects into packages and generates them, then opens the editor. If a step fails, the error is shown and *Back* returns to the start screen.
 5. **Project menu:** *Save project* writes `<name>.uedproj`; *Generate SDK*, *Generate internal SDK*, *Generate MDK*, *Generate Dumpspace files* and *Generate FName dump* write into the project folder. Right-clicking a package saves just that package as a header.
+   The MDK folder is a complete CMake project: the MDK library (`Library`, from [MDK-Lib](https://github.com/xVoidie/MDK-Lib)), the generated `Packages` and `MDKImports.h`, and an `MDKTest` command-line program in `Test`. `Test/GameInfo.hpp` holds the process name and the GWorld offset from the engine config, so `./build.sh` (or `build.bat`) followed by `Output/<platform>/Release/MDKTest` attaches to the game and prints the world, level actors, player controller, pawn and its location. `--help` lists the options.
 
 6. **Live editor:** starts from the title bar while the game is attached. Add an inspector for a UObject address or for an engine config offset that points to a UObject (such as `GWorld`). Values refresh every 0.5 s; numbers, bools, bitfields and enums can be edited (numbers on Enter) and are written to the game right away. *Find path* searches the dumped structs for member chains from the inspected class to a member name.
 
@@ -168,6 +169,7 @@ Desktop-only assets stay in `Resources`:
 | `Resources/UI/Documents` | RML markup: `Main.rml` with `Parts`, `Screens` and `Dialogs` |
 | `Resources/UI/Styles` | RCSS: `Theme` (colour variables per theme), `Base`, `Controls`, `Shell`, `Screens`, `Editor`, `Live`, `Dialogs` |
 | `Resources/UI/Fonts` | Inter and JetBrains Mono for text, Font Awesome Solid for icons |
+| `Resources/MDK` | The MDK project template (library, test program, CMake files and build scripts), copied from MDK-Lib and built into the executable |
 
 Icons are Font Awesome glyphs written as character references, for example `<span class="icon icon-13">&#xf002;</span>` for the magnifying glass. `.icon` sets the font and the box size, and the glyph takes the element's `color`. Elements that draw a glyph with `decorator: text(…)`, such as checked checkboxes and the select arrow, set the Font Awesome font themselves.
 

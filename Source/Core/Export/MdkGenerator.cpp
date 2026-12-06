@@ -3,6 +3,7 @@
 #include "Core/Base/Logger.hpp"
 #include "Core/Export/BasicType.hpp"
 #include "Core/Export/Identifier.hpp"
+#include "Core/Export/MdkTemplate.hpp"
 #include "Core/Export/PackageSorter.hpp"
 
 #include <algorithm>
@@ -27,15 +28,17 @@ namespace MdkGenerator
 *                                                       *
 ********************************************************/
 
-/// Include this file into your project.
-/// If there are still structs missing, read the Engine/Generation/BasicType file.
-/// All manual defined structs are in BasicType.h
+/// Include this file into your project and link the mdk library from Library/.
+/// Structs that couldn't be defined automatically are in Packages/BasicType.h.
 
-#include <string>
+#pragma once
 
-// base class, you can get this file from https://github.com/Spuckwaffel/MDKTest and for setup help
+#include "MDK/MDK.hpp"
+#include "MDK/Containers.hpp"
 
 )";
+
+		constexpr std::string_view LibraryTypes[] = { "TArray", "FString", "TPair", "TSet", "TSetElement", "TMap" };
 
 		void WriteCredits(std::ostream& stream)
 		{
@@ -107,11 +110,11 @@ namespace MdkGenerator
 				const int isBit = member.isBit ? 1 : 0;
 
 				if (IsStructType(member.type))
-					stream << std::format("\t{:<110} OFFSET(getStruct<T>, {{0x{:X}, {}, {}, {}}})", declaration, member.offset, member.size, isBit, member.bitOffset);
+					stream << std::format("\t{:<110} OFFSET(GetStruct<T>, {{0x{:X}, {}, {}, {}}})", declaration, member.offset, member.size, isBit, member.bitOffset);
 				else if (!member.type.clickable)
-					stream << std::format("\t{:<110} OFFSET(get<{}>, {{0x{:X}, {}, {}, {}}})", declaration, typeName, member.offset, member.size, isBit, member.bitOffset);
+					stream << std::format("\t{:<110} OFFSET(Get<{}>, {{0x{:X}, {}, {}, {}}})", declaration, typeName, member.offset, member.size, isBit, member.bitOffset);
 				else
-					stream << std::format("\t{:<110} OFFSET(get<T>, {{0x{:X}, {}, {}, {}}})", declaration, member.offset, member.size, isBit, member.bitOffset);
+					stream << std::format("\t{:<110} OFFSET(Get<T>, {{0x{:X}, {}, {}, {}}})", declaration, member.offset, member.size, isBit, member.bitOffset);
 
 				stream << std::endl;
 			}
@@ -172,9 +175,8 @@ namespace MdkGenerator
 				stream << "\n{ " << std::endl;
 
 				stream << "\tfriend MDKHandler;\n";
-				if (!structure->isClass)
-					stream << "\tfriend MDKBase;\n";
-				stream << "\tstatic inline constexpr uint64_t __MDKClassSize = " << structure->size << ";\n\n";
+				stream << "\tfriend MDKBase;\n";
+				stream << "\tstatic inline constexpr uint64_t MDKClassSize = " << structure->size << ";\n\n";
 
 				stream << "public:" << std::endl;
 
@@ -226,6 +228,52 @@ namespace MdkGenerator
 			WriteEnums(stream, package.enums);
 		}
 
+		bool WriteTemplate(const std::filesystem::path& mdkRoot)
+		{
+			for (const auto& file : MdkTemplate::Files())
+			{
+				const auto path = mdkRoot / std::filesystem::path(file.path);
+
+				std::error_code errorCode;
+				std::filesystem::create_directories(path.parent_path(), errorCode);
+
+				std::ofstream stream(path, std::ios::binary);
+				if (!stream)
+				{
+					Logger::Log(LogLevel::Error, "MDK GEN", "Failed to open %s", path.string().c_str());
+					return false;
+				}
+
+				stream.write(file.contents.data(), static_cast<std::streamsize>(file.contents.size()));
+				stream.close();
+
+				if (path.extension() == ".sh")
+					std::filesystem::permissions(path, std::filesystem::perms::owner_exec | std::filesystem::perms::group_exec | std::filesystem::perms::others_exec, std::filesystem::perm_options::add, errorCode);
+			}
+
+			return true;
+		}
+
+		bool WriteGameInfo(const std::filesystem::path& path, const EngineConfig& config, const TestTarget& testTarget)
+		{
+			std::ofstream stream(path);
+			if (!stream)
+			{
+				Logger::Log(LogLevel::Error, "MDK GEN", "Failed to open %s", path.string().c_str());
+				return false;
+			}
+
+			stream << "#pragma once\n\n";
+			stream << "#include <cstdint>\n\n";
+			stream << "namespace GameInfo\n{\n";
+			stream << std::format("\tconstexpr const char* processName = \"{}\";\n", testTarget.processName);
+			stream << std::format("\tconstexpr uint64_t gWorldRva = 0x{:X};\n", testTarget.gWorldRva);
+			stream << std::format("\tconstexpr const char* engineVersion = \"{}\";\n", EngineVersionName(config.version));
+			stream << "}\n";
+
+			return true;
+		}
+
 		bool WriteBasicType(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& path)
 		{
 			std::ofstream stream(path);
@@ -235,8 +283,13 @@ namespace MdkGenerator
 				return false;
 			}
 
-			const auto definitions = BasicType::Definitions(config);
+			auto definitions = BasicType::Definitions(config);
+			std::erase_if(definitions, [](const BasicType::DefinedStruct& definition)
+			              { return std::ranges::contains(LibraryTypes, definition.name); });
+
 			std::vector<std::string> missingDefinitions = database.UnknownTypes();
+			std::erase_if(missingDefinitions, [](const std::string& name)
+			              { return std::ranges::contains(LibraryTypes, name); });
 
 			for (const auto& definition : definitions)
 			{
@@ -245,6 +298,7 @@ namespace MdkGenerator
 			}
 
 			WriteCredits(stream);
+			stream << "#pragma once\n\n";
 			stream << "/// This file contains all definitions of structs that werent defined automatically.\n\n";
 			stream << "\n\n";
 
@@ -264,14 +318,17 @@ namespace MdkGenerator
 		}
 	}
 
-	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, DumpProgress& progress)
+	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const TestTarget& testTarget, DumpProgress& progress)
 	{
 		Logger::Log(LogLevel::Info, "MDK GEN", "Baking MDK...");
 
 		const auto mdkRoot = outputDirectory / "MDK";
-		const auto packageDirectory = mdkRoot / "MDK";
+		const auto packageDirectory = mdkRoot / "Packages";
 
 		if (!PrepareDirectory(mdkRoot) || !PrepareDirectory(packageDirectory))
+			return false;
+
+		if (!WriteTemplate(mdkRoot) || !WriteGameInfo(mdkRoot / "Test" / "GameInfo.hpp", config, testTarget))
 			return false;
 
 		std::ofstream masterHeader(mdkRoot / "MDKImports.h");
@@ -314,7 +371,7 @@ namespace MdkGenerator
 
 			Logger::Log(LogLevel::Info, "MDK GEN", "Baking package %s", packageName.c_str());
 
-			masterHeader << "#include \"MDK/" + packageName + ".h\"" << std::endl;
+			masterHeader << "#include \"Packages/" + packageName + ".h\"" << std::endl;
 
 			if (merged->package.packageName == "BasicType")
 			{
@@ -325,6 +382,7 @@ namespace MdkGenerator
 			{
 				std::ofstream packageStream(packageDirectory / (packageName + ".h"));
 				WriteCredits(packageStream);
+				packageStream << "#pragma once\n";
 				WritePackage(packageStream, merged->package, allNames);
 			}
 
