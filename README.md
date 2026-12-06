@@ -110,6 +110,11 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | `Source/Core/Objects` | Views over remote objects: `UObject`, `UField`, `UStruct`, `UClass`, `UScriptStruct`, `UFunction`, `UEnum` |
 | `Source/Core/Properties` | `FField`, `FFieldClass`, `Property` (UObject-based before 4.25, FField-based after) and one view per property type, such as `ArrayProperty` and `StructProperty` |
 | `Source/Core/Detection` | Auto-detection of the object array, name pool and FName flags |
+| `Source/Core/Reflection` | The dumped model: `Package`, `Struct`, `Member`, `Enum`, `Function`, `FieldType`, and `Database`, which links types across packages, fills gaps with padding members and tracks user overrides |
+| `Source/Core/Dump` | `PackageGenerator` (walks GObjects into the database), `TypeResolver` (property to C++ type), predefined structs, the FName and struct definition dumps, and `DumpProgress` for progress and cancelling |
+| `Source/Core/Export` | SDK, MDK and Dumpspace generators with the package sorter and the shared `BasicType` definitions |
+| `Source/Core/Live` | Live editor backend: `LiveMemory` (refreshed memory blocks), `ValueReader` and value views, container readers, layouts and the `StructGraph` path finder |
+| `Source/Core/Project` | `ProjectFile`: saves and loads `.uedproj` projects with the engine config, names and packages |
 | `Source/Script` | `ScriptEngine`: Lua state, the `Process` bindings and the time limit |
 | `Source/Mcp` | `McpServer` (JSON-RPC over HTTP, tool registry, main-thread queue) and `McpTools` (the tools above) |
 | `Source/Apps/Desktop` | The RmlUi app, built as `UEDumper`: `Main.cpp`, `Interface.*`, `State.*`, `Settings.*`, `Automation.*` (script engine and MCP server), `SampleData.*` |
@@ -153,11 +158,6 @@ Planned folders, each created when its first code lands:
 
 | Folder | Contents |
 |---|---|
-| `Source/Core/Reflection` | Packages, classes, structs, enums and functions |
-| `Source/Core/Dump` | Dump pipeline and read cache |
-| `Source/Core/Export` | SDK, MDK, Dumpspace and FName dump writers |
-| `Source/Core/Live` | Live values, inspectors and the path finder |
-| `Source/Core/Project` | Saving and loading projects |
 | `Source/Apps/Cli` | Command-line front end |
 | `Data/Layouts` | Shipped layout `.toml` files per engine version |
 | `Data/Scripts` | Example Lua scripts, such as decryption callbacks |

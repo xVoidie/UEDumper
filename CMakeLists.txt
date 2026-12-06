@@ -47,6 +47,7 @@ target_link_libraries(uedumper_core
         Threads::Threads
     PRIVATE
         uedumper_toml
+        uedumper_json
 )
 
 if (WIN32)

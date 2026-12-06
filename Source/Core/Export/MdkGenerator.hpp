@@ -1,0 +1,12 @@
+#pragma once
+
+#include "Core/Dump/DumpProgress.hpp"
+#include "Core/Engine/EngineConfig.hpp"
+#include "Core/Reflection/Database.hpp"
+
+#include <filesystem>
+
+namespace MdkGenerator
+{
+	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, DumpProgress& progress);
+}

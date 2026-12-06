@@ -1,0 +1,72 @@
+#pragma once
+
+#include "Core/Reflection/Package.hpp"
+#include "Core/Reflection/TypeInfo.hpp"
+
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace Reflection
+{
+	class Database
+	{
+	public:
+		[[nodiscard]] std::vector<Package>& Packages() { return packages; }
+
+		[[nodiscard]] const std::vector<Package>& Packages() const { return packages; }
+
+		[[nodiscard]] const TypeInfo* FindType(const std::string& cppName) const;
+
+		[[nodiscard]] Struct* FindStruct(const std::string& fullName);
+
+		[[nodiscard]] const std::vector<std::string>& UnknownTypes() const { return unknownTypes; }
+
+		void SetUnknownTypes(std::vector<std::string> types) { unknownTypes = std::move(types); }
+
+		[[nodiscard]] const std::unordered_map<std::string, Struct>& OverridingStructs() const { return overridingStructs; }
+
+		[[nodiscard]] const std::vector<Struct>& CustomStructs() const { return customStructs; }
+
+		[[nodiscard]] const std::vector<Enum>& CustomEnums() const { return customEnums; }
+
+		[[nodiscard]] const std::unordered_map<std::string, Struct>& OverridingStructMembers() const { return overridingStructMembers; }
+
+		[[nodiscard]] std::unordered_map<std::string, Struct>& OverridingStructs() { return overridingStructs; }
+
+		[[nodiscard]] std::vector<Struct>& CustomStructs() { return customStructs; }
+
+		[[nodiscard]] std::vector<Enum>& CustomEnums() { return customEnums; }
+
+		[[nodiscard]] std::unordered_map<std::string, Struct>& OverridingStructMembers() { return overridingStructMembers; }
+
+		void OverrideStruct(const Struct& structure);
+
+		void CreateStruct(const Struct& structure);
+
+		void CreateEnum(const Enum& enumeration);
+
+		void OverrideStructMembers(const Struct& structure);
+
+		bool AddMember(Struct& structure, const Member& member);
+
+		void AddMembersAndCook(Struct& structure, const std::vector<Member>& members);
+
+		void Cook(Struct& structure);
+
+		void Finish();
+
+		void Clear();
+
+	private:
+		std::vector<Package> packages;
+		std::unordered_map<std::string, TypeInfo> typeInfos;
+		std::vector<std::string> unknownTypes;
+		std::unordered_map<std::string, Struct> overridingStructs;
+		std::vector<Struct> customStructs;
+		std::vector<Enum> customEnums;
+		std::unordered_map<std::string, Struct> overridingStructMembers;
+	};
+}

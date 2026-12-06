@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct EngineFeatures
@@ -62,6 +63,10 @@ struct EngineConfig
 	static std::expected<EngineConfig, std::string> Load(const std::filesystem::path& path);
 
 	[[nodiscard]] bool Save(const std::filesystem::path& path) const;
+
+	static std::expected<EngineConfig, std::string> FromToml(std::string_view text);
+
+	[[nodiscard]] std::string ToToml() const;
 
 	[[nodiscard]] const OffsetLocation* FindOffset(const std::string& name) const;
 };

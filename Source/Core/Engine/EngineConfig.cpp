@@ -4,6 +4,7 @@
 
 #include <format>
 #include <fstream>
+#include <sstream>
 
 namespace
 {
@@ -55,110 +56,128 @@ EngineConfig EngineConfig::Default(const EngineVersion version)
 	return config;
 }
 
+namespace
+{
+	std::string DescribeParseError(const toml::parse_error& error)
+	{
+		const auto& position = error.source().begin;
+
+		return std::format("line {}, column {}: {}", position.line, position.column, error.description());
+	}
+
+	std::expected<EngineConfig, std::string> ConfigFromTable(const toml::table& table)
+	{
+		const auto engine = table["Engine"];
+
+		const auto versionText = engine["Version"].value_or(std::string("4.27"));
+		const auto version = ParseEngineVersion(versionText);
+
+		if (!version)
+			return std::unexpected(std::format("Engine.Version \"{}\" isn't a supported version (4.19 to 5.7)", versionText));
+
+		EngineConfig config;
+		config.version = *version;
+
+		const auto abi = engine["Abi"].value_or(std::string("msvc"));
+
+		if (abi == "msvc")
+			config.abi = CompilerAbi::Msvc;
+		else if (abi == "itanium")
+			config.abi = CompilerAbi::Itanium;
+		else
+			return std::unexpected(std::format("Engine.Abi has to be \"msvc\" or \"itanium\", not \"{}\"", abi));
+
+		auto& features = config.features;
+		ReadValue(engine["CasePreservingName"], features.casePreservingName);
+		ReadValue(engine["OutlineNumber"], features.outlineNumber);
+		ReadValue(engine["FastIsChildOf"], features.fastIsChildOf);
+		ReadValue(engine["EditorOnlyData"], features.editorOnlyData);
+		ReadValue(engine["EventGraphFastCalls"], features.eventGraphFastCalls);
+		ReadValue(engine["LiveCoding"], features.liveCoding);
+		ReadValue(engine["Stats"], features.stats);
+
+		if (const auto* offsets = table["Offsets"].as_table())
+		{
+			for (const auto& [key, node] : *offsets)
+			{
+				const auto* offsetTable = node.as_table();
+				if (!offsetTable)
+					return std::unexpected(std::format("Offsets.{} has to be a table", key.str()));
+
+				auto offset = ReadOffset(std::string(key.str()), *offsetTable);
+				if (!offset)
+					return std::unexpected(offset.error());
+
+				config.offsets.push_back(std::move(*offset));
+			}
+		}
+
+		config.namePool = NamePoolLayout::Default(config.version, features.casePreservingName);
+
+		const auto namePool = table["NamePool"];
+		ReadValue(namePool["AutoDetect"], config.detectNamePool);
+		ReadValue(namePool["BlocksOffset"], config.namePool.blocksOffset);
+		ReadValue(namePool["EntryHeaderOffset"], config.namePool.entryHeaderOffset);
+		ReadValue(namePool["LengthShift"], config.namePool.lengthShift);
+		ReadValue(namePool["EntryStride"], config.namePool.entryStride);
+		ReadValue(namePool["BlockBits"], config.namePool.blockBits);
+		ReadValue(namePool["LegacyChunksOffset"], config.namePool.legacyChunksOffset);
+		ReadValue(namePool["LegacyNameOffset"], config.namePool.legacyNameOffset);
+
+		config.objectArray = ObjectArrayLayout::Default(config.version, features.stats);
+
+		const auto objectArray = table["ObjectArray"];
+		ReadValue(objectArray["AutoDetect"], config.detectObjectArray);
+		ReadValue(objectArray["Chunked"], config.objectArray.chunked);
+		ReadValue(objectArray["ObjectsOffset"], config.objectArray.objectsOffset);
+		ReadValue(objectArray["MaxElementsOffset"], config.objectArray.maxElementsOffset);
+		ReadValue(objectArray["NumElementsOffset"], config.objectArray.numElementsOffset);
+		ReadValue(objectArray["MaxChunksOffset"], config.objectArray.maxChunksOffset);
+		ReadValue(objectArray["NumChunksOffset"], config.objectArray.numChunksOffset);
+		ReadValue(objectArray["ElementsPerChunk"], config.objectArray.elementsPerChunk);
+		ReadValue(objectArray["ItemStride"], config.objectArray.itemStride);
+		ReadValue(objectArray["ObjectPointerOffset"], config.objectArray.objectPointerOffset);
+		ReadValue(objectArray["PackedItems"], config.objectArray.packedItems);
+		ReadValue(objectArray["ChunkPadding"], config.objectArray.chunkPadding);
+		ReadValue(objectArray["PointerXorKey"], config.objectArray.pointerXorKey);
+
+		if (const auto* overrides = table["MemberOffsets"].as_table())
+		{
+			for (const auto& [key, node] : *overrides)
+			{
+				const auto value = node.value<int>();
+				if (!value)
+					return std::unexpected(std::format("MemberOffsets.\"{}\" has to be a number", key.str()));
+
+				config.memberOffsetOverrides[std::string(key.str())] = *value;
+			}
+		}
+
+		return config;
+	}
+}
+
 std::expected<EngineConfig, std::string> EngineConfig::Load(const std::filesystem::path& path)
 {
 	const auto parsed = toml::parse_file(path.string());
 
 	if (!parsed)
-	{
-		const auto& error = parsed.error();
-		const auto& position = error.source().begin;
+		return std::unexpected(std::format("{} {}", path.string(), DescribeParseError(parsed.error())));
 
-		return std::unexpected(std::format(
-		    "{} line {}, column {}: {}", path.string(), position.line, position.column, error.description()));
-	}
-
-	const auto& table = parsed.table();
-	const auto engine = table["Engine"];
-
-	const auto versionText = engine["Version"].value_or(std::string("4.27"));
-	const auto version = ParseEngineVersion(versionText);
-
-	if (!version)
-		return std::unexpected(std::format("Engine.Version \"{}\" isn't a supported version (4.19 to 5.7)", versionText));
-
-	EngineConfig config;
-	config.version = *version;
-
-	const auto abi = engine["Abi"].value_or(std::string("msvc"));
-
-	if (abi == "msvc")
-		config.abi = CompilerAbi::Msvc;
-	else if (abi == "itanium")
-		config.abi = CompilerAbi::Itanium;
-	else
-		return std::unexpected(std::format("Engine.Abi has to be \"msvc\" or \"itanium\", not \"{}\"", abi));
-
-	auto& features = config.features;
-	ReadValue(engine["CasePreservingName"], features.casePreservingName);
-	ReadValue(engine["OutlineNumber"], features.outlineNumber);
-	ReadValue(engine["FastIsChildOf"], features.fastIsChildOf);
-	ReadValue(engine["EditorOnlyData"], features.editorOnlyData);
-	ReadValue(engine["EventGraphFastCalls"], features.eventGraphFastCalls);
-	ReadValue(engine["LiveCoding"], features.liveCoding);
-	ReadValue(engine["Stats"], features.stats);
-
-	if (const auto* offsets = table["Offsets"].as_table())
-	{
-		for (const auto& [key, node] : *offsets)
-		{
-			const auto* offsetTable = node.as_table();
-			if (!offsetTable)
-				return std::unexpected(std::format("Offsets.{} has to be a table", key.str()));
-
-			auto offset = ReadOffset(std::string(key.str()), *offsetTable);
-			if (!offset)
-				return std::unexpected(offset.error());
-
-			config.offsets.push_back(std::move(*offset));
-		}
-	}
-
-	config.namePool = NamePoolLayout::Default(config.version, features.casePreservingName);
-
-	const auto namePool = table["NamePool"];
-	ReadValue(namePool["AutoDetect"], config.detectNamePool);
-	ReadValue(namePool["BlocksOffset"], config.namePool.blocksOffset);
-	ReadValue(namePool["EntryHeaderOffset"], config.namePool.entryHeaderOffset);
-	ReadValue(namePool["LengthShift"], config.namePool.lengthShift);
-	ReadValue(namePool["EntryStride"], config.namePool.entryStride);
-	ReadValue(namePool["BlockBits"], config.namePool.blockBits);
-	ReadValue(namePool["LegacyChunksOffset"], config.namePool.legacyChunksOffset);
-	ReadValue(namePool["LegacyNameOffset"], config.namePool.legacyNameOffset);
-
-	config.objectArray = ObjectArrayLayout::Default(config.version, features.stats);
-
-	const auto objectArray = table["ObjectArray"];
-	ReadValue(objectArray["AutoDetect"], config.detectObjectArray);
-	ReadValue(objectArray["Chunked"], config.objectArray.chunked);
-	ReadValue(objectArray["ObjectsOffset"], config.objectArray.objectsOffset);
-	ReadValue(objectArray["MaxElementsOffset"], config.objectArray.maxElementsOffset);
-	ReadValue(objectArray["NumElementsOffset"], config.objectArray.numElementsOffset);
-	ReadValue(objectArray["MaxChunksOffset"], config.objectArray.maxChunksOffset);
-	ReadValue(objectArray["NumChunksOffset"], config.objectArray.numChunksOffset);
-	ReadValue(objectArray["ElementsPerChunk"], config.objectArray.elementsPerChunk);
-	ReadValue(objectArray["ItemStride"], config.objectArray.itemStride);
-	ReadValue(objectArray["ObjectPointerOffset"], config.objectArray.objectPointerOffset);
-	ReadValue(objectArray["PackedItems"], config.objectArray.packedItems);
-	ReadValue(objectArray["ChunkPadding"], config.objectArray.chunkPadding);
-	ReadValue(objectArray["PointerXorKey"], config.objectArray.pointerXorKey);
-
-	if (const auto* overrides = table["MemberOffsets"].as_table())
-	{
-		for (const auto& [key, node] : *overrides)
-		{
-			const auto value = node.value<int>();
-			if (!value)
-				return std::unexpected(std::format("MemberOffsets.\"{}\" has to be a number", key.str()));
-
-			config.memberOffsetOverrides[std::string(key.str())] = *value;
-		}
-	}
-
-	return config;
+	return ConfigFromTable(parsed.table());
 }
 
-bool EngineConfig::Save(const std::filesystem::path& path) const
+std::expected<EngineConfig, std::string> EngineConfig::FromToml(const std::string_view text)
+{
+	const auto parsed = toml::parse(text);
+
+	if (!parsed)
+		return std::unexpected(DescribeParseError(parsed.error()));
+
+	return ConfigFromTable(parsed.table());
+}
+
+std::string EngineConfig::ToToml() const
 {
 	toml::table engine{
 		{ "Version", std::string(EngineVersionName(version)) },
@@ -232,11 +251,19 @@ bool EngineConfig::Save(const std::filesystem::path& path) const
 		{ "MemberOffsets", std::move(overrideTable) },
 	};
 
+	std::ostringstream stream;
+	stream << document << '\n';
+
+	return stream.str();
+}
+
+bool EngineConfig::Save(const std::filesystem::path& path) const
+{
 	std::ofstream file(path);
 	if (!file)
 		return false;
 
-	file << document << '\n';
+	file << ToToml();
 
 	return static_cast<bool>(file);
 }

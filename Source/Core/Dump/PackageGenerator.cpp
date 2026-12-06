@@ -1,0 +1,549 @@
+#include "Core/Dump/PackageGenerator.hpp"
+
+#include "Core/Base/Logger.hpp"
+#include "Core/Detection/PointerValidation.hpp"
+#include "Core/Dump/PredefinedStructs.hpp"
+#include "Core/Dump/TypeResolver.hpp"
+#include "Core/Objects/UClass.hpp"
+#include "Core/Objects/UEnum.hpp"
+#include "Core/Objects/UFunction.hpp"
+#include "Core/Properties/BoolProperty.hpp"
+#include "Core/Reflection/BasicTypes.hpp"
+
+#include <algorithm>
+#include <array>
+#include <functional>
+#include <limits>
+#include <unordered_map>
+#include <unordered_set>
+
+using Reflection::FieldType;
+
+namespace
+{
+	constexpr uint64_t parmFlag = 0x0000000000000080;
+	constexpr uint64_t returnParmFlag = 0x0000000000000400;
+
+	constexpr std::string_view firstObjectName = "/Script/CoreUObject";
+	constexpr std::string_view basicTypePackageName = "BasicType";
+	constexpr std::string_view levelFullName = "/Script/Engine.Level";
+	constexpr std::string_view actorFullName = "/Script/Engine.Actor";
+	constexpr std::string_view urlFullName = "/Script/Engine.URL";
+
+	constexpr int actorsArraySize = 0x10;
+	constexpr int32_t maximumActorCount = 100000;
+
+	struct ArrayHeader
+	{
+		uint64_t data = 0;
+		int32_t count = 0;
+		int32_t capacity = 0;
+	};
+
+	std::string EnumTypeForValue(const uint64_t value)
+	{
+		using namespace Reflection::BasicTypes;
+
+		if (value > std::numeric_limits<uint32_t>::max())
+			return std::string(UInt64);
+
+		if (value > std::numeric_limits<uint16_t>::max())
+			return std::string(UInt32);
+
+		if (value > std::numeric_limits<uint8_t>::max())
+			return std::string(UInt16);
+
+		return std::string(UInt8);
+	}
+
+	int EnumSizeForType(const std::string_view type)
+	{
+		using namespace Reflection::BasicTypes;
+
+		if (type == UInt64 || type == UInt32 || type == UInt16 || type == UInt8)
+			return Size(type);
+
+		return 0;
+	}
+
+	bool CacheNames(Engine& engine, const std::vector<uint64_t>& objectAddresses, DumpProgress& progress)
+	{
+		Logger::Log(LogLevel::Debug, "ENGINECORE", "Caching FNames...");
+
+		progress.Begin(static_cast<int64_t>(objectAddresses.size()));
+
+		bool isFirstValidObject = true;
+
+		for (const auto objectAddress : objectAddresses)
+		{
+			if (progress.IsCancelled())
+				return false;
+
+			progress.Advance();
+
+			if (!objectAddress)
+				continue;
+
+			const auto name = UObject(&engine, objectAddress).NameString();
+
+			if (isFirstValidObject && name != firstObjectName)
+			{
+				Logger::Log(LogLevel::Error, "ENGINECORE", "ERROR: The first object name should be always /Script/CoreUObject! Instead got \"%s\".This is most likely the result of a invalid FName offset or no decryption!", name.c_str());
+				return false;
+			}
+
+			isFirstValidObject = false;
+		}
+
+		Logger::Log(LogLevel::Debug, "ENGINECORE", "Cached all FNames!");
+
+		return true;
+	}
+
+	bool GenerateFunctions(Engine& engine, const UStruct& structure, std::vector<Reflection::Function>& functions, const DumpProgress& progress)
+	{
+		if (!structure.Children())
+			return false;
+
+		const uint64_t moduleBase = engine.GetProcess().MainModule().baseAddress;
+
+		for (const auto& field : structure.ChildFields())
+		{
+			if (progress.IsCancelled())
+				return false;
+
+			if (!field.IsA("Function"))
+				continue;
+
+			const auto nativeFunction = field.As<UFunction>();
+
+			Reflection::Function function;
+			function.fullName = nativeFunction.PathName();
+			function.cppName = nativeFunction.NameString();
+			function.memoryAddress = nativeFunction.Address();
+			function.functionFlags = TypeResolver::FunctionFlagsString(nativeFunction.FunctionFlags());
+			function.binaryOffset = nativeFunction.NativeFunction() - moduleBase;
+
+			for (const auto& property : nativeFunction.Properties())
+			{
+				const auto propertyFlags = property.PropertyFlags();
+
+				if (propertyFlags & returnParmFlag && !function.returnType)
+					function.returnType = TypeResolver::ResolveType(property);
+				else if (propertyFlags & parmFlag)
+					function.parameters.push_back({ TypeResolver::ResolveType(property), property.Name(), propertyFlags, property.ArrayDim() });
+			}
+
+			if (!function.returnType)
+				function.returnType = FieldType(false, PropertyKind::StructProperty, "void");
+
+			functions.push_back(std::move(function));
+		}
+
+		return true;
+	}
+
+	bool GenerateStructOrClass(Engine& engine, const UStruct& object, std::vector<Reflection::Struct>& structures, const DumpProgress& progress)
+	{
+		if (object.PropertiesSize() == 0)
+			return false;
+
+		Reflection::Struct structure;
+		structure.memoryAddress = object.Address();
+		structure.size = object.PropertiesSize();
+		structure.minAlignment = object.MinAlignment();
+		structure.maxSize = structure.size;
+		structure.fullName = object.PathName();
+		structure.cppName = TypeResolver::CppName(object);
+
+		if (object.Super())
+		{
+			for (auto super = object.Super(); super; super = super.Super())
+				structure.superNames.push_back(TypeResolver::CppName(super));
+
+			structure.inherited = true;
+		}
+
+		for (const auto& property : object.Properties())
+		{
+			if (progress.IsCancelled())
+				return false;
+
+			Reflection::Member member;
+			member.arrayDim = property.ArrayDim();
+			member.size = property.ElementSize() * member.arrayDim;
+			member.name = Reflection::MakeValidIdentifier(property.Name());
+
+			if (member.size == 0)
+			{
+				Logger::Log(LogLevel::Debug, "CORE", "member %s size is 0! ", member.name.c_str());
+				continue;
+			}
+
+			member.type = TypeResolver::ResolveType(property);
+			member.offset = property.Offset();
+
+			if (member.type.kind == PropertyKind::Unknown)
+			{
+				Logger::Log(LogLevel::Debug, "CORE", "Struct %s: %s at offset 0x%X is unknown prop! Missing support?", structure.cppName.c_str(), member.name.c_str(), member.offset);
+				continue;
+			}
+
+			if (member.type.kind == PropertyKind::BoolProperty)
+			{
+				const auto boolProperty = property.As<BoolProperty>();
+
+				if (TypeResolver::IsBitField(boolProperty))
+				{
+					member.isBit = true;
+					member.bitOffset = TypeResolver::BitPosition(boolProperty.ByteMask());
+				}
+			}
+
+			structure.definedMembers.push_back(std::move(member));
+		}
+
+		GenerateFunctions(engine, object, structure.functions, progress);
+		structures.push_back(std::move(structure));
+
+		return true;
+	}
+
+	bool GenerateEnum(const UEnum& object, std::vector<Reflection::Enum>& enums)
+	{
+		Reflection::Enum enumeration;
+		enumeration.fullName = object.PathName();
+		enumeration.memoryAddress = object.Address();
+
+		const auto entries = object.Entries();
+
+		if (entries.empty())
+			return false;
+
+		int64_t maximumValue = 0;
+
+		for (size_t index = 0; index < entries.size(); index++)
+		{
+			auto [name, value] = entries[index];
+
+			if (value > maximumValue && index != entries.size() - 1)
+				maximumValue = value;
+
+			std::ranges::replace(name, ':', '_');
+
+			if (!name.ends_with("_MAX"))
+				enumeration.members.emplace_back(std::move(name), value);
+		}
+
+		enumeration.type = EnumTypeForValue(static_cast<uint64_t>(maximumValue));
+		enumeration.size = EnumSizeForType(enumeration.type);
+		enumeration.cppName = object.NameString();
+
+		enums.push_back(std::move(enumeration));
+
+		return true;
+	}
+
+	int FindLevelActorsOffset(Engine& engine, Reflection::Database& database, const Reflection::Struct& level, const UClass& actorClass, const std::vector<uint64_t>& objectAddresses)
+	{
+		const std::unordered_set<uint64_t> knownObjects(objectAddresses.begin(), objectAddresses.end());
+
+		uint64_t levelAddress = 0;
+
+		for (const auto objectAddress : objectAddresses)
+		{
+			if (!objectAddress)
+				continue;
+
+			const UObject object(&engine, objectAddress);
+
+			if (object.Class().Address() == level.memoryAddress && !object.NameString().starts_with("Default__"))
+			{
+				levelAddress = objectAddress;
+				break;
+			}
+		}
+
+		if (!levelAddress)
+			return -1;
+
+		const auto& process = engine.GetProcess();
+
+		const auto readArray = [&process, levelAddress](const int offset)
+		{
+			ArrayHeader header;
+			process.Read(levelAddress + offset, &header, sizeof(header));
+
+			return header;
+		};
+
+		const auto isPlausibleArray = [](const ArrayHeader& header)
+		{
+			return PointerValidation::IsPlausiblePointer(header.data) && header.count > 0 && header.count <= header.capacity && header.count <= maximumActorCount;
+		};
+
+		const auto isActorArray = [&](const int offset)
+		{
+			const auto header = readArray(offset);
+			if (!isPlausibleArray(header))
+				return false;
+
+			const auto firstElement = process.Read<uint64_t>(header.data);
+			if (!knownObjects.contains(firstElement))
+				return false;
+
+			return UObject(&engine, firstElement).IsA(actorClass);
+		};
+
+		const auto isAnyArray = [&](const int offset)
+		{
+			return isPlausibleArray(readArray(offset));
+		};
+
+		const auto* urlStruct = database.FindStruct(std::string(urlFullName));
+		const int searchStart = urlStruct ? engine.Offsets().object.record.size + urlStruct->size : 0x20;
+
+		const auto owningWorld = std::ranges::find(level.definedMembers, std::string("OwningWorld"), &Reflection::Member::name);
+		const int searchEnd = owningWorld != level.definedMembers.end() ? owningWorld->offset : 0x400;
+
+		const std::array<std::pair<int, int>, 2> searchRanges{ {
+			{ searchStart, searchEnd - 0x10 },
+			{ 0x20, 0x3F8 },
+		} };
+
+		const std::array<std::function<bool(int)>, 2> matchers{ isActorArray, isAnyArray };
+
+		for (const auto& isMatch : matchers)
+		{
+			for (const auto& [firstOffset, lastOffset] : searchRanges)
+			{
+				for (int offset = firstOffset; offset <= lastOffset; offset += 8)
+				{
+					if (isMatch(offset))
+						return offset;
+				}
+			}
+		}
+
+		return -1;
+	}
+
+	void AddLevelActorsMember(Engine& engine, Reflection::Database& database, const std::vector<uint64_t>& objectAddresses)
+	{
+		auto* level = database.FindStruct(std::string(levelFullName));
+		const auto* actor = database.FindStruct(std::string(actorFullName));
+
+		if (!level || !actor)
+		{
+			Logger::Log(LogLevel::Warning, "CORE", "ULevel or AActor was not found; skipping ULevel::Actors");
+			return;
+		}
+
+		const bool hasActors = std::ranges::any_of(level->definedMembers, [](const Reflection::Member& member)
+		                                           { return member.name == "Actors"; });
+
+		if (hasActors)
+			return;
+
+		const UClass actorClass(&engine, actor->memoryAddress);
+
+		const int actorsOffset = FindLevelActorsOffset(engine, database, *level, actorClass, objectAddresses);
+		if (actorsOffset < 0)
+		{
+			Logger::Log(LogLevel::Warning, "CORE", "Could not find ULevel::Actors");
+			return;
+		}
+
+		Reflection::Member actors;
+		actors.type = FieldType(true, PropertyKind::ArrayProperty, "TArray", { FieldType(true, PropertyKind::ObjectProperty, actor->cppName) });
+		actors.name = "Actors";
+		actors.offset = actorsOffset;
+		actors.size = actorsArraySize;
+		actors.arrayDim = 1;
+
+		if (database.AddMember(*level, actors))
+			Logger::Log(LogLevel::Info, "CORE", "Added ULevel::Actors at 0x%X", actorsOffset);
+	}
+
+	void WarnAboutDuplicateEnums(const Reflection::Package& package, std::unordered_map<std::string, std::string>& usedNames)
+	{
+		for (const auto& enumeration : package.enums)
+		{
+			if (const auto found = usedNames.find(enumeration.cppName); found != usedNames.end())
+				Logger::Log(LogLevel::Warning, "CORE", "Enum redefinitio in package %s! %s has already been defined in package %s", package.packageName.c_str(), enumeration.cppName.c_str(), found->second.c_str());
+
+			usedNames.try_emplace(enumeration.cppName, package.packageName);
+		}
+	}
+}
+
+namespace PackageGenerator
+{
+	bool Generate(Engine& engine, Reflection::Database& database, DumpProgress& progress)
+	{
+		Logger::Log(LogLevel::Info, "ENGINECORE", "Caching all Packages...");
+
+		auto& packages = database.Packages();
+
+		if (!packages.empty())
+		{
+			progress.Begin(static_cast<int64_t>(packages.size()));
+			progress.Finish();
+			Logger::Log(LogLevel::Debug, "ENGINECORE", "Packages already got cached!");
+			return true;
+		}
+
+		const auto objectAddresses = engine.Objects().ReadAllObjectAddresses();
+
+		if (!CacheNames(engine, objectAddresses, progress))
+			return false;
+
+		const bool usesLowercaseStruct = engine.Config().version == EngineVersion::UE4_25 && engine.FindClass("struct").has_value();
+		const std::string_view structClassName = usesLowercaseStruct ? "struct" : "Struct";
+
+		Logger::Log(LogLevel::Debug, "ENGINECORE", "reading overriding structs....");
+		Logger::Log(LogLevel::Debug, "ENGINECORE", "adding custom structs....");
+		Logger::Log(LogLevel::Debug, "ENGINECORE", "adding overriding unknown members....");
+		RegisterPredefinedStructs(database, engine.Offsets(), usesLowercaseStruct);
+
+		progress.Begin(static_cast<int64_t>(objectAddresses.size()));
+
+		std::unordered_map<std::string, std::vector<UObject>> objectsByPackage;
+		int structCount = 0;
+		int enumCount = 0;
+
+		for (const auto objectAddress : objectAddresses)
+		{
+			if (progress.IsCancelled())
+				return false;
+
+			progress.Advance();
+
+			if (!objectAddress)
+				continue;
+
+			const UObject object(&engine, objectAddress);
+
+			const bool isStruct = object.IsA(structClassName);
+			const bool isEnum = object.IsA("Enum");
+
+			structCount += isStruct;
+			enumCount += isEnum;
+
+			if (!isStruct && !isEnum)
+				continue;
+
+			objectsByPackage[TypeResolver::PackageName(object)].push_back(object);
+		}
+
+		if (structCount == 0)
+			Logger::Log(LogLevel::Warning, "ENGINECORE", "WARN: No UStruct objects found");
+
+		if (enumCount == 0)
+			Logger::Log(LogLevel::Warning, "ENGINECORE", "WARN: No Enum objects found");
+
+		progress.Begin(static_cast<int64_t>(objectsByPackage.size()));
+		Logger::Log(LogLevel::Info, "ENGINECORE", "Total packages: %zu", objectsByPackage.size());
+
+		Reflection::Package basicType;
+		basicType.index = 0;
+		basicType.packageName = basicTypePackageName;
+
+		for (const auto& structure : database.CustomStructs())
+			(structure.isClass ? basicType.classes : basicType.structs).push_back(structure);
+
+		for (const auto& enumeration : database.CustomEnums())
+			basicType.enums.push_back(enumeration);
+
+		packages.push_back(std::move(basicType));
+
+		std::unordered_map<std::string, std::string> usedNames;
+		auto& overridingStructs = database.OverridingStructs();
+
+		for (const auto& [packageName, objects] : objectsByPackage)
+		{
+			Reflection::Package package;
+			package.packageName = packageName;
+
+			for (const auto& object : objects)
+			{
+				if (progress.IsCancelled())
+				{
+					database.Clear();
+					return false;
+				}
+
+				const bool isClass = object.IsA("Class");
+
+				if (isClass || object.IsA("ScriptStruct"))
+				{
+					auto& structures = isClass ? package.classes : package.structs;
+					const char* naming = isClass ? "Class" : "Struct";
+					const auto cppName = TypeResolver::CppName(object);
+
+					if (const auto overriding = overridingStructs.find(object.PathName()); overriding != overridingStructs.end())
+					{
+						Logger::Log(LogLevel::Debug, "CORE", "%s %s is predefined!", naming, cppName.c_str());
+
+						if (overriding->second.cppName == cppName)
+						{
+							overriding->second.memoryAddress = object.Address();
+							structures.push_back(overriding->second);
+
+							auto& generated = structures.back();
+							generated.isClass = isClass;
+
+							GenerateFunctions(engine, object.As<UStruct>(), generated.functions, progress);
+
+							Logger::Log(LogLevel::Info, "CORE", "Total member count: %zu | Function count: %zu", generated.cookedMembers.size(), generated.functions.size());
+							continue;
+						}
+					}
+
+					if (progress.IsCancelled())
+					{
+						database.Clear();
+						return false;
+					}
+
+					Logger::Log(LogLevel::Info, "CORE", "Generating %s %s::%s", naming, package.packageName.c_str(), cppName.c_str());
+
+					if (!GenerateStructOrClass(engine, object.As<UStruct>(), structures, progress))
+						continue;
+
+					auto& generated = structures.back();
+					generated.isClass = isClass;
+
+					Logger::Log(LogLevel::Info, "CORE", "Total member count: %zu | Function count: %zu", generated.definedMembers.size(), generated.functions.size());
+				}
+				else if (object.IsA("Enum"))
+				{
+					Logger::Log(LogLevel::Info, "CORE", "Generating Enum %s", TypeResolver::CppName(object).c_str());
+					GenerateEnum(object.As<UEnum>(), package.enums);
+				}
+			}
+
+			WarnAboutDuplicateEnums(package, usedNames);
+
+			packages.push_back(std::move(package));
+			progress.Advance();
+		}
+
+		if (progress.IsCancelled())
+		{
+			database.Clear();
+			return false;
+		}
+
+		std::ranges::sort(packages, Reflection::Package::Compare);
+
+		AddLevelActorsMember(engine, database, objectAddresses);
+
+		database.Finish();
+
+		progress.Finish();
+		Logger::Log(LogLevel::Info, "ENGINECORE", "Done generating packages!");
+
+		return true;
+	}
+}

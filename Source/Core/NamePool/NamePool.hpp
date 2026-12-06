@@ -29,6 +29,8 @@ public:
 
 	void ClearCache();
 
+	[[nodiscard]] const std::unordered_map<uint32_t, std::string>& CachedNames() const { return cache; }
+
 private:
 	[[nodiscard]] std::string ReadPoolEntry(uint32_t index) const;
 
