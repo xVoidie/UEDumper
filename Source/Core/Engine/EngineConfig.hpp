@@ -22,6 +22,7 @@ struct EngineFeatures
 	bool eventGraphFastCalls = true;
 	bool liveCoding = false;
 	bool stats = false;
+	bool shortPropertySizes = false;
 };
 
 enum class OffsetResolve

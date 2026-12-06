@@ -6,6 +6,7 @@ struct PropertyOffsets
 {
 	int arrayDim = -1;
 	int elementSize = -1;
+	int sizeFieldBytes = 4;
 	int propertyFlags = -1;
 	int repIndex = -1;
 	int blueprintReplicationCondition = -1;

@@ -5,22 +5,53 @@ namespace
 	constexpr int pointerSize = RecordBuilder::pointerSize;
 	constexpr int arraySize = RecordBuilder::arraySize;
 
-	PropertyOffsets ComputePropertyOffsets(const RecordSize& base, const CompilerAbi abi, const int nameSize)
+	PropertyOffsets ComputePropertyOffsets(
+	    const RecordSize& base, const CompilerAbi abi, const int nameSize, const EngineVersion version,
+	    const bool fieldBased, const EngineFeatures& features)
 	{
 		PropertyOffsets offsets;
+		offsets.sizeFieldBytes = features.shortPropertySizes ? 2 : 4;
+
 		RecordBuilder property(base, abi);
 
 		offsets.arrayDim = property.Add(4, 4);
 		offsets.elementSize = property.Add(4, 4);
 		offsets.propertyFlags = property.Add(8, 8);
 		offsets.repIndex = property.Add(2, 2);
-		offsets.blueprintReplicationCondition = property.Add(1, 1);
-		offsets.offset = property.Add(4, 4);
-		offsets.repNotifyFunc = property.Add(nameSize, 4);
+
+		const bool repNotifyAfterLinks = fieldBased && version >= EngineVersion::UE5_03;
+
+		if (fieldBased || version >= EngineVersion::UE4_18)
+		{
+			offsets.blueprintReplicationCondition = property.Add(1, 1);
+
+			if (fieldBased && version >= EngineVersion::UE5_05 && features.editorOnlyData)
+				property.Add(4, 4);
+
+			offsets.offset = property.Add(4, 4);
+
+			if (!repNotifyAfterLinks)
+				offsets.repNotifyFunc = property.Add(nameSize, 4);
+		}
+		else
+		{
+			const int nameAlignment = version >= EngineVersion::UE4_11 ? 8 : 4;
+
+			offsets.repNotifyFunc = property.Add(nameSize, nameAlignment);
+			offsets.offset = property.Add(4, 4);
+
+			if (version >= EngineVersion::UE4_14)
+				offsets.blueprintReplicationCondition = property.Add(1, 1);
+		}
+
 		offsets.propertyLinkNext = property.AddPointer();
 		offsets.nextRef = property.AddPointer();
 		offsets.destructorLinkNext = property.AddPointer();
 		offsets.postConstructLinkNext = property.AddPointer();
+
+		if (repNotifyAfterLinks)
+			offsets.repNotifyFunc = property.Add(nameSize, 4);
+
 		offsets.record = property.Finish();
 
 		return offsets;
@@ -45,10 +76,10 @@ namespace
 
 	PropertyFamilyOffsets ComputePropertyFamily(
 	    const RecordSize& base, const CompilerAbi abi, const int nameSize, const EngineVersion version,
-	    const bool fieldBased)
+	    const bool fieldBased, const EngineFeatures& features)
 	{
 		PropertyFamilyOffsets family;
-		family.property = ComputePropertyOffsets(base, abi, nameSize);
+		family.property = ComputePropertyOffsets(base, abi, nameSize, version, fieldBased, features);
 
 		const auto& property = family.property.record;
 
@@ -205,13 +236,46 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 	offsets.field.next = field.AddPointer();
 	offsets.field.record = field.Finish();
 
-	offsets.enumeration.namesSize = version >= EngineVersion::UE5_06 ? 24 : arraySize;
+	const bool hasSeparateEnumValues = version >= EngineVersion::UE5_07;
+
+	offsets.enumeration.namesSize = hasSeparateEnumValues ? 24 : arraySize;
 
 	RecordBuilder enumeration(offsets.field.record, abi);
 	offsets.enumeration.cppType = enumeration.Add(arraySize, pointerSize);
 	offsets.enumeration.names = enumeration.Add(offsets.enumeration.namesSize, pointerSize);
 	offsets.enumeration.cppForm = enumeration.Add(4, 4);
 	offsets.enumeration.record = enumeration.Finish();
+
+	if (hasSeparateEnumValues)
+	{
+		RecordBuilder namesData(abi);
+		namesData.AddPointer();
+		offsets.enumeration.valuesPointerOffset = namesData.AddPointer();
+		offsets.enumeration.namesCountOffset = namesData.Add(4, 4);
+
+		offsets.enumeration.entryStride = nameSize;
+		offsets.enumeration.entryValueSize = 8;
+	}
+	else
+	{
+		offsets.enumeration.namesCountOffset = pointerSize;
+
+		RecordBuilder enumEntry(abi);
+		enumEntry.Add(nameSize, 4);
+
+		if (version >= EngineVersion::UE4_11)
+		{
+			offsets.enumeration.entryValueSize = 8;
+			offsets.enumeration.entryValueOffset = enumEntry.Add(8, 8);
+		}
+		else if (version >= EngineVersion::UE4_09)
+		{
+			offsets.enumeration.entryValueSize = 1;
+			offsets.enumeration.entryValueOffset = enumEntry.Add(1, 1);
+		}
+
+		offsets.enumeration.entryStride = enumEntry.Finish().size;
+	}
 
 	RecordBuilder structure(offsets.field.record, abi);
 
@@ -225,8 +289,18 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 		offsets.structure.childProperties = structure.AddPointer();
 
 	offsets.structure.propertiesSize = structure.Add(4, 4);
-	offsets.structure.minAlignment = structure.Add(4, 4);
-	offsets.structure.script = structure.Add(arraySize, pointerSize);
+
+	if (version >= EngineVersion::UE4_08)
+	{
+		offsets.structure.minAlignment = structure.Add(4, 4);
+		offsets.structure.script = structure.Add(arraySize, pointerSize);
+	}
+	else
+	{
+		offsets.structure.script = structure.Add(arraySize, pointerSize);
+		offsets.structure.minAlignment = structure.Add(4, 4);
+	}
+
 	offsets.structure.propertyLink = structure.AddPointer();
 	offsets.structure.refLink = structure.AddPointer();
 	offsets.structure.destructorLink = structure.AddPointer();
@@ -269,6 +343,10 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 
 	RecordBuilder function(offsets.structure.record, abi);
 	offsets.function.functionFlags = function.Add(4, 4);
+
+	if (version < EngineVersion::UE4_18)
+		offsets.function.repOffset = function.Add(2, 2);
+
 	offsets.function.numParms = function.Add(1, 1);
 	offsets.function.parmsSize = function.Add(2, 2);
 	offsets.function.returnValueOffset = function.Add(2, 2);
@@ -276,7 +354,7 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 	offsets.function.rpcResponseId = function.Add(2, 2);
 	offsets.function.firstPropertyToInit = function.AddPointer();
 
-	if (features.eventGraphFastCalls)
+	if (version >= EngineVersion::UE4_08 && features.eventGraphFastCalls)
 	{
 		offsets.function.eventGraphFunction = function.AddPointer();
 		offsets.function.eventGraphCallOffset = function.Add(4, 4);
@@ -288,9 +366,13 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 	offsets.function.func = function.AddPointer();
 	offsets.function.record = function.Finish();
 
-	offsets.uProperties = ComputePropertyFamily(offsets.field.record, abi, nameSize, version, false);
+	offsets.uProperties = ComputePropertyFamily(offsets.field.record, abi, nameSize, version, false, features);
 
 	RecordBuilder fieldClass(abi);
+
+	if (version >= EngineVersion::UE5_08)
+		fieldClass.AddPointer();
+
 	offsets.fieldClass.name = fieldClass.Add(nameSize, 4);
 
 	if (version >= EngineVersion::UE5_07)
@@ -323,7 +405,7 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 	offsets.ffield.flagsPrivate = ffield.Add(4, 4);
 	offsets.ffield.record = ffield.Finish();
 
-	offsets.fProperties = ComputePropertyFamily(offsets.ffield.record, abi, nameSize, version, true);
+	offsets.fProperties = ComputePropertyFamily(offsets.ffield.record, abi, nameSize, version, true, features);
 
 	return offsets;
 }
@@ -358,6 +440,7 @@ void MemberOffsets::ForEach(const std::function<void(std::string_view, std::stri
 	visit("UStruct", "PostConstructLink", structure.postConstructLink);
 
 	visit("UFunction", "FunctionFlags", function.functionFlags);
+	visit("UFunction", "RepOffset", function.repOffset);
 	visit("UFunction", "NumParms", function.numParms);
 	visit("UFunction", "ParmsSize", function.parmsSize);
 	visit("UFunction", "ReturnValueOffset", function.returnValueOffset);

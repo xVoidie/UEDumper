@@ -161,7 +161,7 @@ namespace
 
 void EngineConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 {
-	for (int index = static_cast<int>(EngineVersion::UE4_19); index <= static_cast<int>(EngineVersion::UE5_07); index++)
+	for (int index = static_cast<int>(EngineVersion::UE4_00); index <= static_cast<int>(EngineVersion::UE5_09); index++)
 		versionNames.emplace_back(EngineVersionName(static_cast<EngineVersion>(index)));
 
 	constructor.Bind("config_versions", &versionNames);

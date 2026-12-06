@@ -5,7 +5,7 @@
 
 namespace
 {
-	constexpr std::array<std::pair<std::string_view, PropertyKind>, 33> classNameKinds{ {
+	constexpr std::array<std::pair<std::string_view, PropertyKind>, 35> classNameKinds{ {
 		{ "StructProperty", PropertyKind::StructProperty },
 		{ "ObjectProperty", PropertyKind::ObjectProperty },
 		{ "ObjectPtrProperty", PropertyKind::ObjectProperty },
@@ -39,6 +39,8 @@ namespace
 		{ "InterfaceProperty", PropertyKind::InterfaceProperty },
 		{ "FieldPathProperty", PropertyKind::FieldPathProperty },
 		{ "SoftClassProperty", PropertyKind::SoftClassProperty },
+		{ "AssetObjectProperty", PropertyKind::SoftObjectProperty },
+		{ "AssetClassProperty", PropertyKind::SoftClassProperty },
 	} };
 }
 

@@ -12,6 +12,8 @@ namespace ObjectArrayDetection
 
 	bool DetectChunkedHeader(const Process& process, uint64_t gObjects, ObjectArrayLayout& layout);
 
+	bool DetectInlineChunks(const Process& process, uint64_t gObjects, ObjectArrayLayout& layout);
+
 	bool DetectFlatHeader(const Process& process, uint64_t gObjects, ObjectArrayLayout& layout);
 
 	bool DetectItemLayout(const Process& process, uint64_t firstItems, ObjectArrayLayout& layout);

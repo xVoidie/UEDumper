@@ -73,7 +73,7 @@ namespace
 		const auto version = ParseEngineVersion(versionText);
 
 		if (!version)
-			return std::unexpected(std::format("Engine.Version \"{}\" isn't a supported version (4.19 to 5.7)", versionText));
+			return std::unexpected(std::format("Engine.Version \"{}\" isn't a supported version (4.0 to 5.9)", versionText));
 
 		EngineConfig config;
 		config.version = *version;
@@ -95,6 +95,7 @@ namespace
 		ReadValue(engine["EventGraphFastCalls"], features.eventGraphFastCalls);
 		ReadValue(engine["LiveCoding"], features.liveCoding);
 		ReadValue(engine["Stats"], features.stats);
+		ReadValue(engine["ShortPropertySizes"], features.shortPropertySizes);
 
 		if (const auto* offsets = table["Offsets"].as_table())
 		{
@@ -139,6 +140,7 @@ namespace
 		const auto objectArray = table["ObjectArray"];
 		ReadValue(objectArray["AutoDetect"], config.detectObjectArray);
 		ReadValue(objectArray["Chunked"], config.objectArray.chunked);
+		ReadValue(objectArray["InlineChunks"], config.objectArray.inlineChunks);
 		ReadValue(objectArray["ObjectsOffset"], config.objectArray.objectsOffset);
 		ReadValue(objectArray["MaxElementsOffset"], config.objectArray.maxElementsOffset);
 		ReadValue(objectArray["NumElementsOffset"], config.objectArray.numElementsOffset);
@@ -199,6 +201,7 @@ std::string EngineConfig::ToToml() const
 		{ "EventGraphFastCalls", features.eventGraphFastCalls },
 		{ "LiveCoding", features.liveCoding },
 		{ "Stats", features.stats },
+		{ "ShortPropertySizes", features.shortPropertySizes },
 	};
 
 	toml::table offsetTables;
@@ -236,6 +239,7 @@ std::string EngineConfig::ToToml() const
 	toml::table objectArrayTable{
 		{ "AutoDetect", detectObjectArray },
 		{ "Chunked", objectArray.chunked },
+		{ "InlineChunks", objectArray.inlineChunks },
 		{ "ObjectsOffset", HexValue(objectArray.objectsOffset) },
 		{ "MaxElementsOffset", HexValue(objectArray.maxElementsOffset) },
 		{ "NumElementsOffset", HexValue(objectArray.numElementsOffset) },

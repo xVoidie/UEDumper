@@ -26,6 +26,8 @@ public:
 
 	[[nodiscard]] std::vector<uint64_t> ReadAllObjectAddresses() const;
 
+	[[nodiscard]] static uint64_t ListAddress(const Process& process, uint64_t address, const ObjectArrayLayout& layout);
+
 	[[nodiscard]] static uint64_t DecodeItem(const uint8_t* item, const ObjectArrayLayout& layout);
 
 private:

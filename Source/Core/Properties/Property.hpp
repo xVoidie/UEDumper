@@ -35,9 +35,9 @@ public:
 
 	[[nodiscard]] PropertyKind Kind() const;
 
-	[[nodiscard]] int32_t ArrayDim() const { return ReadMember<int32_t>(Offsets().property.arrayDim); }
+	[[nodiscard]] int32_t ArrayDim() const { return ReadSizeField(Offsets().property.arrayDim); }
 
-	[[nodiscard]] int32_t ElementSize() const { return ReadMember<int32_t>(Offsets().property.elementSize); }
+	[[nodiscard]] int32_t ElementSize() const { return ReadSizeField(Offsets().property.elementSize); }
 
 	[[nodiscard]] uint64_t PropertyFlags() const { return ReadMember<uint64_t>(Offsets().property.propertyFlags); }
 
@@ -65,6 +65,14 @@ protected:
 	}
 
 	[[nodiscard]] uint64_t ReadPointer(const int offset) const { return ReadMember<uint64_t>(offset); }
+
+	[[nodiscard]] int32_t ReadSizeField(const int offset) const
+	{
+		if (Offsets().property.sizeFieldBytes == 2)
+			return ReadMember<int16_t>(offset);
+
+		return ReadMember<int32_t>(offset);
+	}
 
 	Engine* engine = nullptr;
 	uint64_t address = 0;

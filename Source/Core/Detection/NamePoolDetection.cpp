@@ -43,9 +43,14 @@ namespace
 		if (!PointerValidation::IsPlausiblePointer(entry))
 			return false;
 
-		const auto recordedIndex = process.Read<uint32_t>(entry);
+		const auto recordsAt = [&](const int indexOffset)
+		{
+			const auto recordedIndex = process.Read<uint32_t>(entry + indexOffset);
 
-		return recordedIndex == index || recordedIndex == index << 1;
+			return recordedIndex == index || recordedIndex == index << 1;
+		};
+
+		return recordsAt(0) || recordsAt(8);
 	}
 
 	bool IsFlatLegacyArray(const Process& process, const uint64_t arrayAddress, const uint64_t entries)

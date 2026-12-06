@@ -8,6 +8,7 @@
 #include <array>
 #include <cstring>
 #include <optional>
+#include <span>
 #include <tuple>
 #include <utility>
 
@@ -75,6 +76,7 @@ bool ObjectArrayDetection::DetectChunkedHeader(const Process& process, const uin
 					continue;
 
 				layout.chunked = true;
+				layout.inlineChunks = false;
 				layout.objectsOffset = 0;
 				layout.numElementsOffset = numElementsOffset;
 				layout.maxElementsOffset = maxElementsOffset;
@@ -88,6 +90,45 @@ bool ObjectArrayDetection::DetectChunkedHeader(const Process& process, const uin
 	}
 
 	return false;
+}
+
+bool ObjectArrayDetection::DetectInlineChunks(const Process& process, const uint64_t gObjects, ObjectArrayLayout& layout)
+{
+	constexpr int inlineChunkCount = 512;
+	constexpr int inlineElementsPerChunk = 0x4000;
+	constexpr int numElementsOffset = inlineChunkCount * 8;
+	constexpr int numChunksOffset = numElementsOffset + 4;
+
+	const auto numElements = process.Read<int32_t>(gObjects + numElementsOffset);
+	const auto numChunks = process.Read<int32_t>(gObjects + numChunksOffset);
+
+	if (numElements <= 0 || numElements > inlineChunkCount * inlineElementsPerChunk)
+		return false;
+
+	if (numChunks != (numElements + inlineElementsPerChunk - 1) / inlineElementsPerChunk)
+		return false;
+
+	std::array<uint64_t, inlineChunkCount> chunks{};
+	process.Read(gObjects, chunks.data(), chunks.size() * sizeof(uint64_t));
+
+	const auto usedChunks = std::span(chunks).first(static_cast<size_t>(numChunks));
+
+	if (!std::ranges::all_of(usedChunks, PointerValidation::IsPlausiblePointer))
+		return false;
+
+	if (numChunks < inlineChunkCount && chunks[static_cast<size_t>(numChunks)] != 0)
+		return false;
+
+	layout.chunked = true;
+	layout.inlineChunks = true;
+	layout.objectsOffset = 0;
+	layout.numElementsOffset = numElementsOffset;
+	layout.maxElementsOffset = numElementsOffset;
+	layout.numChunksOffset = numChunksOffset;
+	layout.maxChunksOffset = numChunksOffset;
+	layout.elementsPerChunk = inlineElementsPerChunk;
+
+	return true;
 }
 
 bool ObjectArrayDetection::DetectFlatHeader(const Process& process, const uint64_t gObjects, ObjectArrayLayout& layout)
@@ -140,6 +181,7 @@ bool ObjectArrayDetection::DetectFlatHeader(const Process& process, const uint64
 		return false;
 
 	layout.chunked = false;
+	layout.inlineChunks = false;
 	layout.objectsOffset = best->second.objectsOffset;
 	layout.maxElementsOffset = best->second.maxElementsOffset;
 	layout.numElementsOffset = best->second.numElementsOffset;
@@ -240,7 +282,9 @@ bool ObjectArrayDetection::DetectObjectArray(const Process& process, const uint6
 
 	uint64_t firstItems = 0;
 
-	if (PointerValidation::IsPlausiblePointer(firstChunk) && DetectChunkedHeader(process, gObjects, candidate))
+	if (DetectInlineChunks(process, gObjects, candidate))
+		firstItems = objectsAddress;
+	else if (PointerValidation::IsPlausiblePointer(firstChunk) && DetectChunkedHeader(process, gObjects, candidate))
 		firstItems = firstChunk + candidate.chunkPadding;
 	else if (DetectFlatHeader(process, gObjects, candidate))
 		firstItems = process.Read<uint64_t>(gObjects + candidate.objectsOffset) ^ candidate.pointerXorKey;
@@ -260,7 +304,7 @@ bool ObjectArrayDetection::DetectObjectArray(const Process& process, const uint6
 std::vector<uint64_t> ObjectArrayDetection::SampleObjects(const Process& process, const uint64_t gObjects, const ObjectArrayLayout& layout)
 {
 	const auto numElements = process.Read<int32_t>(gObjects + layout.numElementsOffset);
-	const auto objectsAddress = process.Read<uint64_t>(gObjects + layout.objectsOffset) ^ layout.pointerXorKey;
+	const auto objectsAddress = ObjectArray::ListAddress(process, gObjects, layout);
 
 	if (numElements <= 0 || numElements > maxObjectCount || !PointerValidation::IsPlausiblePointer(objectsAddress) || layout.elementsPerChunk <= 0)
 		return {};

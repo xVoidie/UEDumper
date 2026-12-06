@@ -22,7 +22,7 @@ std::expected<ObjectArray, std::string> ObjectArray::Read(
 
 	ObjectArray array(process, address, layout);
 
-	array.objects = process.Read<uint64_t>(address + layout.objectsOffset) ^ layout.pointerXorKey;
+	array.objects = ListAddress(process, address, layout);
 	array.maxElements = process.Read<int32_t>(address + layout.maxElementsOffset);
 	array.numElements = process.Read<int32_t>(address + layout.numElementsOffset);
 
@@ -40,6 +40,14 @@ std::expected<ObjectArray, std::string> ObjectArray::Read(
 	}
 
 	return array;
+}
+
+uint64_t ObjectArray::ListAddress(const Process& process, const uint64_t address, const ObjectArrayLayout& layout)
+{
+	if (layout.inlineChunks)
+		return address + layout.objectsOffset;
+
+	return process.Read<uint64_t>(address + layout.objectsOffset) ^ layout.pointerXorKey;
 }
 
 uint64_t ObjectArray::DecodeItem(const uint8_t* item, const ObjectArrayLayout& layout)

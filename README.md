@@ -128,10 +128,11 @@ Each game gets one `.toml` file describing its engine. Everything except `Offset
 
 ```toml
 [Engine]
-Version = "5.3"
+Version = "5.3"           # 4.0 to 5.9
 Abi = "msvc"              # or "itanium"
 CasePreservingName = false
 OutlineNumber = false
+ShortPropertySizes = false  # 16-bit ArrayDim and ElementSize (Sea of Thieves)
 
 [Offsets.GNames]
 Rva = 0x8A0B840
@@ -148,6 +149,7 @@ Kind = "pool"             # FNamePool (4.23+), or "legacy-flat", "legacy-chunked
 
 [ObjectArray]
 AutoDetect = true
+InlineChunks = false      # chunk pointers stored in GObjects itself, with the count at +0x1000 (4.8 to 4.10)
 PointerXorKey = 0x0
 
 [MemberOffsets]
@@ -155,10 +157,12 @@ PointerXorKey = 0x0
 "FProperty.Offset_Internal" = 0x4C
 ```
 
-With `AutoDetect` on, both layouts are read from the game itself instead of being picked by engine version. The detection covers the layouts used from UE 4.0 to 5.9:
+Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the configured version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. `[MemberOffsets]` overrides single members for games that changed them.
 
-- **Name pool:** the FNamePool (blocks offset, entry header, length shift, stride, block bits). Without one, it falls back to the older name arrays: a flat array (4.0 to 4.10), chunks stored inline, or a pointer to a chunk table, with the name at any offset from +0x0C.
-- **Object array:** chunked, or flat with the counts after the array pointer, in `TArray` order (4.0 to 4.10) or in front of it. Also detected: the `FUObjectItem` stride (8 for bare `UObject*` arrays), where the `UObject*` sits, and packed items.
+With `AutoDetect` on, the name and object array layouts are read from the game itself instead of being picked by engine version. The detection covers the layouts used from UE 4.0 to 5.9:
+
+- **Name pool:** the FNamePool (blocks offset, entry header, length shift, stride, block bits). Without one, it falls back to the older name arrays: chunks stored inline (stock 4.0 to 4.22), a pointer to a chunk table or a flat array, with the name at any offset from +0x0C.
+- **Object array:** a `TArray<UObject*>` (4.0 to 4.7), chunks stored inline (4.8 to 4.10), a flat array with the counts after the array pointer (4.11 to 4.19) or in front of it, and chunked arrays (4.20 and later, with the counts reordered in 5.8). Also detected: the `FUObjectItem` stride (8 for bare `UObject*` arrays, 16 in 4.11 and 4.12), where the `UObject*` sits, and packed items.
 
 Planned folders, each created when its first code lands:
 
