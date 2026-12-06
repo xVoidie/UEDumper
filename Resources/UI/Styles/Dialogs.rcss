@@ -265,8 +265,10 @@
 .override-row input[type="checkbox"]:checked {
 	border-color: var(--accent);
 	background-color: var(--accent);
-	decorator: image(../Icons/check.png contain);
-	image-color: #ffffff;
+	font-family: "Font Awesome 6 Free";
+	font-weight: 900;
+	font-size: 9dp;
+	decorator: text("&#xf00c;" #ffffff center center);
 }
 
 .override-empty {
@@ -444,7 +446,7 @@
 }
 
 .path-head .icon {
-	image-color: var(--fg-3);
+	color: var(--fg-3);
 }
 
 .path-title {
@@ -472,7 +474,7 @@
 }
 
 .hop .icon {
-	image-color: var(--fg-3);
+	color: var(--fg-3);
 }
 
 .hop .depth {
@@ -556,7 +558,7 @@
 }
 
 .sort-arrow {
-	image-color: var(--fg-2);
+	color: var(--fg-2);
 }
 
 .sort-arrow.descending {

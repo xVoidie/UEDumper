@@ -112,7 +112,7 @@
 }
 
 .twisty .icon {
-	image-color: var(--fg-3);
+	color: var(--fg-3);
 	transition: transform 0.12s linear-out;
 }
 
@@ -121,7 +121,7 @@
 }
 
 .twisty:hover .icon {
-	image-color: var(--fg);
+	color: var(--fg);
 }
 
 .twisty.expanded .icon {

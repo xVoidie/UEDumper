@@ -43,6 +43,7 @@ The output goes to `Output/<Platform>/<Configuration>/`, with the interface file
 | nlohmann/json | `ThirdParty/nlohmann` | Reading the sample data |
 | AES | `ThirdParty/AES` | Carried over for the dumper port |
 | Inter 4.1, JetBrains Mono 2.304 | `Resources/UI/Fonts` (SIL OFL) | Text and code |
+| Font Awesome Free 6.7.2 (Solid) | `Resources/UI/Fonts/FontAwesome-Solid.ttf` (SIL OFL) | Icons |
 
 On Linux the window opens on native Wayland when available and falls back to X11.
 
@@ -85,11 +86,13 @@ Desktop-only assets stay in `Resources`:
 |---|---|
 | `Resources/UI/Documents` | RML markup: `Main.rml` with `Parts`, `Screens` and `Dialogs` |
 | `Resources/UI/Styles` | RCSS: `Theme` (colour variables per theme), `Base`, `Controls`, `Shell`, `Screens`, `Editor`, `Live`, `Dialogs` |
-| `Resources/UI/Icons` | Icons from the design, rendered to white 48 px PNGs and tinted with `image-color` |
+| `Resources/UI/Fonts` | Inter and JetBrains Mono for text, Font Awesome Solid for icons |
+
+Icons are Font Awesome glyphs written as character references, for example `<span class="icon icon-13">&#xf002;</span>` for the magnifying glass. `.icon` sets the font and the box size, and the glyph takes the element's `color`. Elements that draw a glyph with `decorator: text(…)`, such as checked checkboxes and the select arrow, set the Font Awesome font themselves.
 
 Each window binds its own data model variables and event callbacks in `bind()`. The markup refers to them with `{{variable}}`, `data-if`, `data-for`, `data-class-*` and `data-event-*`.
 
-`Main.rml` pulls in the other markup files with `<include src="…"/>`, which `Interface` replaces with the file's contents before loading the document. Paths inside the included files, such as `../Icons/…`, are relative to `Main.rml`.
+`Main.rml` pulls in the other markup files with `<include src="…"/>`, which `Interface` replaces with the file's contents before loading the document. Relative paths inside the included files are resolved from `Main.rml`.
 
 ## Notes on RmlUi
 - Sizes use `dp`, which scales with the display scale.

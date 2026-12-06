@@ -1,23 +1,36 @@
 .icon {
 	width: 14dp;
 	height: 14dp;
+	display: inline-block;
 	flex-shrink: 0;
-	image-color: var(--fg-2);
+	font-family: "Font Awesome 6 Free";
+	font-weight: 900;
+	font-size: 12dp;
+	line-height: 14dp;
+	text-align: center;
+	white-space: nowrap;
+	color: var(--fg-2);
 }
 
 .icon-13 {
 	width: 13dp;
 	height: 13dp;
+	font-size: 11dp;
+	line-height: 13dp;
 }
 
 .icon-15 {
 	width: 15dp;
 	height: 15dp;
+	font-size: 13dp;
+	line-height: 15dp;
 }
 
 .icon-16 {
 	width: 16dp;
 	height: 16dp;
+	font-size: 14dp;
+	line-height: 16dp;
 }
 
 .brand-mark {
@@ -55,7 +68,7 @@
 }
 
 .button .icon {
-	image-color: var(--fg);
+	color: var(--fg);
 }
 
 .button:hover {
@@ -70,7 +83,7 @@
 }
 
 .button-primary .icon {
-	image-color: var(--primary-fg);
+	color: var(--primary-fg);
 }
 
 .button-primary:hover {
@@ -93,7 +106,7 @@
 }
 
 .icon-button:hover .icon {
-	image-color: var(--fg);
+	color: var(--fg);
 }
 
 .icon-button-small {
@@ -103,7 +116,7 @@
 }
 
 .icon-button-small .icon {
-	image-color: var(--fg-3);
+	color: var(--fg-3);
 }
 
 .menu {
@@ -323,11 +336,11 @@
 }
 
 .segmented button .icon {
-	image-color: var(--fg-2);
+	color: var(--fg-2);
 }
 
 .segmented button.pressed .icon {
-	image-color: var(--fg);
+	color: var(--fg);
 }
 
 .checkbox {
@@ -349,6 +362,8 @@
 .checkbox input:checked {
 	border-color: var(--accent);
 	background-color: var(--accent);
-	decorator: image(../Icons/check.png contain);
-	image-color: #ffffff;
+	font-family: "Font Awesome 6 Free";
+	font-weight: 900;
+	font-size: 9dp;
+	decorator: text("&#xf00c;" #ffffff center center);
 }

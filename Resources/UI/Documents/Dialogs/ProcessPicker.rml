@@ -4,31 +4,31 @@
 			<div class="dialog-head">
 				<h2>Running processes</h2>
 				<span class="faint">Pick the game to attach to</span>
-				<button class="icon-button push-right" data-event-click="close_dialog"><img class="icon icon-15" src="../Icons/close.png"/></button>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
 			</div>
 			<div class="search-body">
 				<div class="pane-head picker-tools">
 					<div class="search picker-search">
-						<img class="icon icon-13 search-icon" src="../Icons/search.png"/>
+						<span class="icon icon-13 search-icon">&#xf002;</span>
 						<input type="text" class="input" autofocus="" data-attr-placeholder="show_thread_names ? 'Filter by name, main thread or PID' : 'Filter by name or PID'" data-value="picker_filter"/>
 					</div>
 					<button class="button" data-event-click="picker('refresh')">
-						<img class="icon icon-13" src="../Icons/refresh.png"/><span>Refresh</span>
+						<span class="icon icon-13">&#xf021;</span><span>Refresh</span>
 					</button>
 				</div>
 
 				<div class="table-head process-row">
 					<button class="cell col-process sort-header" data-class-sorted="picker_sort == 'name'" data-event-click="picker('sort', 'name')">
-						<span>Name</span><img class="icon icon-11 sort-arrow" data-if="picker_sort == 'name'" data-class-descending="!picker_ascending" src="../Icons/chevron-down.png"/>
+						<span>Name</span><span class="icon icon-11 sort-arrow" data-if="picker_sort == 'name'" data-class-descending="!picker_ascending">&#xf078;</span>
 					</button>
 					<button class="cell col-pid sort-header" data-class-sorted="picker_sort == 'pid'" data-event-click="picker('sort', 'pid')">
-						<span>PID</span><img class="icon icon-11 sort-arrow" data-if="picker_sort == 'pid'" data-class-descending="!picker_ascending" src="../Icons/chevron-down.png"/>
+						<span>PID</span><span class="icon icon-11 sort-arrow" data-if="picker_sort == 'pid'" data-class-descending="!picker_ascending">&#xf078;</span>
 					</button>
 					<button class="cell col-threads sort-header" data-class-sorted="picker_sort == 'threads'" data-event-click="picker('sort', 'threads')">
-						<span>Threads</span><img class="icon icon-11 sort-arrow" data-if="picker_sort == 'threads'" data-class-descending="!picker_ascending" src="../Icons/chevron-down.png"/>
+						<span>Threads</span><span class="icon icon-11 sort-arrow" data-if="picker_sort == 'threads'" data-class-descending="!picker_ascending">&#xf078;</span>
 					</button>
 					<button class="cell col-thread-name sort-header" data-if="show_thread_names" data-class-sorted="picker_sort == 'thread_name'" data-event-click="picker('sort', 'thread_name')">
-						<span>Main thread</span><img class="icon icon-11 sort-arrow" data-if="picker_sort == 'thread_name'" data-class-descending="!picker_ascending" src="../Icons/chevron-down.png"/>
+						<span>Main thread</span><span class="icon icon-11 sort-arrow" data-if="picker_sort == 'thread_name'" data-class-descending="!picker_ascending">&#xf078;</span>
 					</button>
 				</div>
 

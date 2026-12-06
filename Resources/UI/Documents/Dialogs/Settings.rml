@@ -3,7 +3,7 @@
 		<div class="dialog dialog-medium">
 			<div class="dialog-head">
 				<h2>About &amp; settings</h2>
-				<button class="icon-button push-right" data-event-click="close_dialog"><img class="icon icon-15" src="../Icons/close.png"/></button>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
 			</div>
 			<div class="dialog-body">
 				<div class="about">
@@ -15,12 +15,12 @@
 						<p class="muted small">By Spuckwaffel. Designed for personal use.</p>
 					</div>
 					<button class="button button-small push-right" data-event-click="menu_action('follow')">
-						<img class="icon icon-13" src="../Icons/external.png"/><span>Follow</span>
+						<span class="icon icon-13">&#xf08e;</span><span>Follow</span>
 					</button>
 				</div>
 
 				<div class="settings-section">
-					<h3><img class="icon icon-13" src="../Icons/gear.png"/><span>Engine settings</span></h3>
+					<h3><span class="icon icon-13">&#xf013;</span><span>Engine settings</span></h3>
 					<div class="settings-row"><span class="settings-label">Dumper version</span><span class="mono">{{dumper_version}}</span></div>
 					<div class="settings-row"><span class="settings-label">UE version</span><span class="mono">{{engine_version}}</span></div>
 					<div class="settings-row"><span class="settings-label">Interface</span><span class="mono">RmlUi {{rmlui_version}}</span></div>
@@ -34,8 +34,8 @@
 					<div class="settings-row">
 						<span class="settings-label">Theme</span>
 						<div class="segmented">
-							<button data-class-pressed="!light_theme" data-event-click="light_theme = false"><img class="icon icon-13" src="../Icons/moon.png"/><span>Dark</span></button>
-							<button data-class-pressed="light_theme" data-event-click="light_theme = true"><img class="icon icon-13" src="../Icons/sun.png"/><span>Light</span></button>
+							<button data-class-pressed="!light_theme" data-event-click="light_theme = false"><span class="icon icon-13">&#xf186;</span><span>Dark</span></button>
+							<button data-class-pressed="light_theme" data-event-click="light_theme = true"><span class="icon icon-13">&#xf185;</span><span>Light</span></button>
 						</div>
 					</div>
 				</div>

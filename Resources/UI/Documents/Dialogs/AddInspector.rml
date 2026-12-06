@@ -3,7 +3,7 @@
 		<div class="dialog">
 			<div class="dialog-head">
 				<h2>Add inspector</h2>
-				<button class="icon-button push-right" data-event-click="close_dialog"><img class="icon icon-15" src="../Icons/close.png"/></button>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
 			</div>
 			<div class="dialog-body">
 				<div class="dialog-tabs">
@@ -43,7 +43,7 @@
 				</div>
 
 				<div class="callout callout-error" data-if="add_tab == 'offset' &amp;&amp; offset_options.size == 0">
-					<img class="icon icon-16" src="../Icons/alert.png"/>
+					<span class="icon icon-16">&#xf071;</span>
 					<div class="callout-body">
 						<h2>No live editor offsets</h2>
 						<p>None of your offsets have the <code>OFFSET_LIVE_EDITOR</code> flag.</p>

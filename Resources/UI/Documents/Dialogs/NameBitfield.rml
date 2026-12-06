@@ -3,7 +3,7 @@
 		<div class="dialog dialog-small">
 			<div class="dialog-head">
 				<h2>Name bitfield</h2>
-				<button class="icon-button push-right" data-event-click="close_dialog"><img class="icon icon-15" src="../Icons/close.png"/></button>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
 			</div>
 			<div class="dialog-body">
 				<p><span class="mono">{{edit_struct}}</span> · bit <span class="mono">{{edit_title}}</span></p>

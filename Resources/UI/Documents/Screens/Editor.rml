@@ -3,7 +3,7 @@
 				<div class="pane-head">
 					<div class="pane-title"><span>Packages</span><span class="count">{{package_count_text}}</span></div>
 					<div class="search">
-						<img class="icon icon-13 search-icon" src="../Icons/search.png"/>
+						<span class="icon icon-13 search-icon">&#xf002;</span>
 						<input type="text" class="input input-small" placeholder="Filter packages" data-value="package_filter"/>
 					</div>
 				</div>
@@ -19,7 +19,7 @@
 				<div class="tabs">
 					<div class="tab" data-for="tab, tabIndex : editor_tabs" data-class-selected="tab.selected" data-event-click="editor('select_tab', tabIndex)">
 						<span class="label">{{tab.name}}</span>
-						<button class="icon-button icon-button-small" data-event-click="editor('close_tab', tabIndex)"><img class="icon icon-12" src="../Icons/close.png"/></button>
+						<button class="icon-button icon-button-small" data-event-click="editor('close_tab', tabIndex)"><span class="icon icon-12">&#xf00d;</span></button>
 					</div>
 				</div>
 
@@ -34,10 +34,10 @@
 				</div>
 
 				<div class="toolbar" data-if="has_tab">
-					<button class="icon-button" data-attrif-disabled="!can_back" data-event-click="editor('back')"><img class="icon icon-15" src="../Icons/chevron-left.png"/></button>
-					<button class="icon-button" data-attrif-disabled="!can_forward" data-event-click="editor('forward')"><img class="icon icon-15" src="../Icons/chevron-right.png"/></button>
+					<button class="icon-button" data-attrif-disabled="!can_back" data-event-click="editor('back')"><span class="icon icon-15">&#xf053;</span></button>
+					<button class="icon-button" data-attrif-disabled="!can_forward" data-event-click="editor('forward')"><span class="icon icon-15">&#xf054;</span></button>
 					<div class="breadcrumb">
-						<img class="icon icon-13 faint-icon" src="../Icons/package.png"/>
+						<span class="icon icon-13 faint-icon">&#xf466;</span>
 						<button data-event-click="editor('show_all', crumb_kind_key)"><span>{{crumb_package}}</span></button>
 						<span>/</span>
 						<button data-if="crumb_has_object" data-event-click="editor('show_all', crumb_kind_key)"><span>{{crumb_kind}}</span></button>
@@ -45,7 +45,7 @@
 						<span class="current">{{crumb_current}}</span>
 					</div>
 					<div class="search toolbar-search">
-						<img class="icon icon-13 search-icon" src="../Icons/search.png"/>
+						<span class="icon icon-13 search-icon">&#xf002;</span>
 						<input type="text" class="input" placeholder="Find member" data-attrif-disabled="!find_enabled" data-value="find_text"/>
 						<span class="search-count">{{find_count}}</span>
 					</div>
@@ -68,7 +68,7 @@
 							<div class="entry-title">
 								<h1 data-if="entry.standalone">{{entry.title}}</h1>
 								<h2 data-if="!entry.standalone"><button class="title-link" data-event-click="editor('open_object', entry.open_name)"><span>{{entry.title}}</span></button></h2>
-								<button class="icon-button icon-button-small" data-event-click="copy_text(entry.copy_name, 'Copied name')"><img class="icon icon-12" src="../Icons/copy.png"/></button>
+								<button class="icon-button icon-button-small" data-event-click="copy_text(entry.copy_name, 'Copied name')"><span class="icon icon-12">&#xf0c5;</span></button>
 							</div>
 
 							<div class="entry-meta">
@@ -99,7 +99,7 @@
 										<span class="mono">{{detail.value}}</span>
 										<span class="mono faint" data-if="detail.note != ''">{{detail.note}}</span>
 										<button class="icon-button icon-button-small" data-if="detail.copy_value != ''" data-event-click="copy_text(detail.copy_value, detail.copy_toast)">
-											<img class="icon icon-12" src="../Icons/copy.png"/>
+											<span class="icon icon-12">&#xf0c5;</span>
 										</button>
 									</div>
 								</div>
@@ -138,16 +138,16 @@
 								<div class="cell col-actions">
 									<div class="row-actions" data-class-always="member.missed || member.edited">
 										<button class="fix-button" data-if="member.missed &amp;&amp; member.unknown_bit" data-event-click="editor('edit_bit', entry.struct_name, member.index)">
-											<img class="icon icon-11" src="../Icons/pencil.png"/><span>Name</span>
+											<span class="icon icon-11">&#xf303;</span><span>Name</span>
 										</button>
 										<button class="fix-button" data-if="member.missed &amp;&amp; !member.unknown_bit" data-event-click="editor('edit_member', entry.struct_name, member.index)">
-											<img class="icon icon-11" src="../Icons/pencil.png"/><span>Define</span>
+											<span class="icon icon-11">&#xf303;</span><span>Define</span>
 										</button>
 										<button class="icon-button icon-button-small" data-if="member.edited" data-event-click="editor('edit_member', entry.struct_name, member.index)">
-											<img class="icon icon-12" src="../Icons/pencil.png"/>
+											<span class="icon icon-12">&#xf303;</span>
 										</button>
 										<button class="icon-button icon-button-small" data-if="!member.missed" data-event-click="copy_text(member.name, 'Copied name')">
-											<img class="icon icon-12" src="../Icons/copy.png"/>
+											<span class="icon icon-12">&#xf0c5;</span>
 										</button>
 									</div>
 								</div>
@@ -170,7 +170,7 @@
 								<span class="cell col-value mono token-nu">{{item.value}}</span>
 								<div class="cell col-actions">
 									<div class="row-actions">
-										<button class="icon-button icon-button-small" data-event-click="copy_text(item.name, 'Copied name')"><img class="icon icon-12" src="../Icons/copy.png"/></button>
+										<button class="icon-button icon-button-small" data-event-click="copy_text(item.name, 'Copied name')"><span class="icon icon-12">&#xf0c5;</span></button>
 									</div>
 								</div>
 							</div>
@@ -219,7 +219,7 @@
 
 				<div class="pane-head" data-if="has_tab">
 					<div class="pane-title">
-						<img class="icon icon-13" src="../Icons/package.png"/><span class="ellipsis">{{contents_title}}</span>
+						<span class="icon icon-13">&#xf466;</span><span class="ellipsis">{{contents_title}}</span>
 					</div>
 					<div class="kind-tabs">
 						<button data-for="kindTab : kind_tabs" data-class-selected="kindTab.selected" data-attrif-disabled="kindTab.count == 0" data-event-click="editor('contents_kind', kindTab.key)">
@@ -227,7 +227,7 @@
 						</button>
 					</div>
 					<div class="search">
-						<img class="icon icon-13 search-icon" src="../Icons/search.png"/>
+						<span class="icon icon-13 search-icon">&#xf002;</span>
 						<input type="text" class="input input-small" data-attr-placeholder="contents_placeholder" data-value="contents_filter"/>
 					</div>
 				</div>
@@ -235,7 +235,7 @@
 				<div class="list" data-if="has_tab">
 					<div data-for="row : contents_rows">
 						<div class="row show-all" data-if="row.type == 'show-all'" data-class-selected="row.selected" data-event-click="editor('show_all', contents_kind)">
-							<img class="icon icon-13" src="../Icons/list.png"/><span class="label">{{row.label}}</span><span class="count">{{contents_all_count}}</span>
+							<span class="icon icon-13">&#xf03a;</span><span class="label">{{row.label}}</span><span class="count">{{contents_all_count}}</span>
 						</div>
 						<div class="row group" data-if="row.type == 'group'"><span class="label">{{row.label}}</span></div>
 						<div class="row" data-if="row.type == 'item'" data-class-function="row.function" data-class-empty="row.empty" data-class-selected="row.selected" data-event-click="editor('select_item', contents_kind, row.id)">

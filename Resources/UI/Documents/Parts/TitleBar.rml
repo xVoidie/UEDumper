@@ -42,7 +42,7 @@
 					<div class="menu-separator"></div>
 					<button class="menu-item" data-event-click="menu_action('toggle_guess_class')">
 						<span>Get object by class</span>
-						<img class="icon check-mark" data-if="guess_super_class" src="../Icons/check.png"/>
+						<span class="icon check-mark" data-if="guess_super_class">&#xf00c;</span>
 					</button>
 					<button class="menu-item" data-if="guess_super_class" data-event-click="menu_action('clear_superclass_cache')"><span>Clear superclass cache</span></button>
 				</div>
@@ -50,10 +50,10 @@
 		</div>
 
 		<button class="menu-button pressed" data-if="screen == 'live'" data-event-click="menu_action('request_exit_live')">
-			<img class="icon icon-12" src="../Icons/stop.png"/><span>Exit live editor</span>
+			<span class="icon icon-12">&#xf04d;</span><span>Exit live editor</span>
 		</button>
 		<button class="menu-button" data-if="screen == 'editor'" data-attrif-disabled="offline" data-event-click="menu_action('request_live')">
-			<img class="icon icon-12" src="../Icons/play.png"/><span>Live editor</span>
+			<span class="icon icon-12">&#xf04b;</span><span>Live editor</span>
 		</button>
 
 		<button class="menu-button" data-event-click="menu_action('open_settings')"><span>Help</span></button>
@@ -66,15 +66,15 @@
 
 		<div class="titlebar-right">
 			<button class="palette-trigger" data-if="has_packages" data-event-click="menu_action('open_palette')">
-				<img class="icon icon-13" src="../Icons/search.png"/><span>Go to object</span><span class="kbd push-right"><span>Ctrl K</span></span>
+				<span class="icon icon-13">&#xf002;</span><span>Go to object</span><span class="kbd push-right"><span>Ctrl K</span></span>
 			</button>
 			<span class="chip"><span>{{engine_short}}</span></span>
 			<span class="chip" data-class-attached="status_state == 'attached'" data-class-live="status_state == 'live'" data-class-busy="status_state == 'busy'">
 				<span class="dot"></span><span>{{status_text}}</span>
 			</span>
 			<button class="icon-button theme-toggle" data-event-click="light_theme = !light_theme">
-				<img class="icon icon-15 icon-sun" src="../Icons/sun.png"/>
-				<img class="icon icon-15 icon-moon" src="../Icons/moon.png"/>
+				<span class="icon icon-15 icon-sun">&#xf185;</span>
+				<span class="icon icon-15 icon-moon">&#xf186;</span>
 			</button>
 		</div>
 	</div>

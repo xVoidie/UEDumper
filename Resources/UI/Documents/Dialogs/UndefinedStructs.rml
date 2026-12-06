@@ -4,7 +4,7 @@
 			<div class="dialog-head">
 				<h2>Undefined structs</h2>
 				<span class="tag"><span>{{undefined_types.size}}</span></span>
-				<button class="icon-button push-right" data-event-click="close_dialog"><img class="icon icon-15" src="../Icons/close.png"/></button>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
 			</div>
 			<div class="dialog-body">
 				<p>These types show up in members but have no definition, so they can't be opened. Add them to <code>StructDefinitions.h</code> to fix that.</p>
@@ -14,7 +14,7 @@
 			</div>
 			<div class="dialog-foot">
 				<button class="button push-left" data-event-click="menu_action('copy_undefined')">
-					<img class="icon icon-13" src="../Icons/copy.png"/><span>Copy list</span>
+					<span class="icon icon-13">&#xf0c5;</span><span>Copy list</span>
 				</button>
 				<button class="button" data-event-click="close_dialog"><span>Close</span></button>
 			</div>

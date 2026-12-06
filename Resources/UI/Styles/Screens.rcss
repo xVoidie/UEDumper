@@ -1,21 +1,29 @@
 .icon-10 {
 	width: 10dp;
 	height: 10dp;
+	font-size: 8.5dp;
+	line-height: 10dp;
 }
 
 .icon-11 {
 	width: 11dp;
 	height: 11dp;
+	font-size: 9.5dp;
+	line-height: 11dp;
 }
 
 .icon-12 {
 	width: 12dp;
 	height: 12dp;
+	font-size: 10.5dp;
+	line-height: 12dp;
 }
 
 .icon-18 {
 	width: 18dp;
 	height: 18dp;
+	font-size: 15.5dp;
+	line-height: 18dp;
 }
 
 .menu-group {
@@ -29,11 +37,11 @@
 
 .menu-item .check-mark {
 	margin-left: auto;
-	image-color: var(--fg);
+	color: var(--fg);
 }
 
 .menu-button .icon {
-	image-color: var(--fg-2);
+	color: var(--fg-2);
 }
 
 .menu-button.pressed {
@@ -86,7 +94,7 @@
 }
 
 .palette-trigger .icon {
-	image-color: var(--fg-3);
+	color: var(--fg-3);
 }
 
 .palette-trigger:hover {
@@ -128,7 +136,7 @@
 }
 
 .error-icon {
-	image-color: var(--error);
+	color: var(--error);
 }
 
 .error-text {
@@ -169,7 +177,7 @@
 	top: 50%;
 	margin-top: -6.5dp;
 	z-index: 1;
-	image-color: var(--fg-3);
+	color: var(--fg-3);
 	pointer-events: none;
 }
 
@@ -201,7 +209,7 @@ code {
 
 .callout > .icon {
 	margin-top: 1dp;
-	image-color: var(--warn);
+	color: var(--warn);
 }
 
 .callout-error {
@@ -210,7 +218,7 @@ code {
 }
 
 .callout-error > .icon {
-	image-color: var(--error);
+	color: var(--error);
 }
 
 .callout-neutral {
@@ -219,7 +227,7 @@ code {
 }
 
 .callout-neutral > .icon {
-	image-color: var(--fg-2);
+	color: var(--fg-2);
 }
 
 .callout-body {
@@ -261,11 +269,11 @@ code {
 }
 
 .status-line .icon {
-	image-color: var(--ok);
+	color: var(--ok);
 }
 
 .step-check {
-	image-color: var(--bg);
+	color: var(--bg);
 }
 
 .facts .fact .icon-button-small {
@@ -355,7 +363,7 @@ code {
 }
 
 .stage-icon .icon {
-	image-color: var(--bg);
+	color: var(--bg);
 }
 
 .stage.done .stage-icon {
@@ -374,7 +382,7 @@ code {
 }
 
 .stage.failed .stage-icon .icon {
-	image-color: var(--error);
+	color: var(--error);
 }
 
 .stage.pending {
@@ -584,13 +592,21 @@ select {
 	background-color: var(--panel);
 	color: var(--fg-2);
 	line-height: 28dp;
-	decorator: image(../Icons/select-chevron.png contain right);
-	image-color: var(--fg-3);
 	cursor: pointer;
 }
 
 select:hover {
 	color: var(--fg);
+}
+
+select selectarrow {
+	width: 26dp;
+	height: 28dp;
+	font-family: "Font Awesome 6 Free";
+	font-weight: 900;
+	font-size: 9dp;
+	color: var(--fg-3);
+	decorator: text("&#xf078;" inherit-color center center);
 }
 
 select selectvalue {

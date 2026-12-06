@@ -114,7 +114,7 @@
 }
 
 .row.show-all .icon {
-	image-color: var(--fg-3);
+	color: var(--fg-3);
 }
 
 .row.function {
@@ -196,7 +196,7 @@
 }
 
 .toolbar .icon-button .icon {
-	image-color: var(--fg-2);
+	color: var(--fg-2);
 }
 
 .breadcrumb {
@@ -225,7 +225,7 @@
 }
 
 .faint-icon {
-	image-color: var(--fg-3);
+	color: var(--fg-3);
 }
 
 .toolbar-search {
@@ -548,7 +548,7 @@
 }
 
 .fix-button .icon {
-	image-color: var(--warn);
+	color: var(--warn);
 }
 
 .fix-button:hover {

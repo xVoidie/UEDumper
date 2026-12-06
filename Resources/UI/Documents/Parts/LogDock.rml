@@ -2,7 +2,8 @@
 		<div id="dock-resize" class="dock-resize" data-if="!dock_collapsed"></div>
 		<div class="dock-head">
 			<button class="icon-button icon-button-small" data-event-click="dock_collapsed = !dock_collapsed">
-				<img class="icon icon-13" data-attr-src="dock_collapsed ? '../Icons/chevron-right.png' : '../Icons/chevron-down.png'"/>
+				<span class="icon icon-13" data-if="dock_collapsed">&#xf054;</span>
+				<span class="icon icon-13" data-if="!dock_collapsed">&#xf078;</span>
 			</button>
 			<span class="title">Log <span class="count">{{log_count}}</span></span>
 			<span class="last" data-if="dock_collapsed" data-class-warning="last_level == 'warning'" data-class-error="last_level == 'error'">{{last_message}}</span>
@@ -13,7 +14,7 @@
 				</div>
 				<label class="checkbox"><input type="checkbox" data-checked="auto_scroll"/><span>Auto-scroll</span></label>
 				<button class="icon-button icon-button-small" data-event-click="export_log">
-					<img class="icon icon-13" src="../Icons/download.png"/>
+					<span class="icon icon-13">&#xf019;</span>
 				</button>
 			</div>
 		</div>

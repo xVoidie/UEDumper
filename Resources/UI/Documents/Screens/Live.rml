@@ -4,10 +4,10 @@
 					<div class="pane-title"><span>Inspectors</span><span class="count">{{inspector_count}}</span></div>
 					<div class="pane-actions">
 						<button class="button button-small" data-event-click="live('add_inspector')">
-							<img class="icon icon-13" src="../Icons/plus.png"/><span>Add</span>
+							<span class="icon icon-13">&#x2b;</span><span>Add</span>
 						</button>
 						<button class="button button-small" data-attrif-disabled="inspector_count == 0" data-event-click="live('open_search')">
-							<img class="icon icon-13" src="../Icons/route.png"/><span>Find path</span>
+							<span class="icon icon-13">&#xf4d7;</span><span>Find path</span>
 						</button>
 					</div>
 				</div>
@@ -18,7 +18,7 @@
 							<span class="sub">{{inspector.sub}}</span>
 						</div>
 						<button class="icon-button icon-button-small push-right" data-event-click="live('remove_inspector', inspectorIndex)">
-							<img class="icon icon-12" src="../Icons/close.png"/>
+							<span class="icon icon-12">&#xf00d;</span>
 						</button>
 					</div>
 					<div class="list-empty" data-if="inspector_count == 0">No inspectors yet.</div>
@@ -34,7 +34,7 @@
 						<h2>Nothing to inspect yet</h2>
 						<p>Add an inspector for a UObject address, or for an offset from <code>Offsets.h</code> that is flagged <code>OFFSET_LIVE_EDITOR</code>.</p>
 						<button class="button" data-event-click="live('add_inspector')">
-							<img class="icon icon-13" src="../Icons/plus.png"/><span>Add inspector</span>
+							<span class="icon icon-13">&#x2b;</span><span>Add inspector</span>
 						</button>
 					</div>
 				</div>
@@ -51,7 +51,7 @@
 						<div class="meta-item">
 							<span class="faint">address</span><span class="mono">{{inspector_address}}</span>
 							<button class="icon-button icon-button-small" data-event-click="copy_text(inspector_address, 'Copied address')">
-								<img class="icon icon-12" src="../Icons/copy.png"/>
+								<span class="icon icon-12">&#xf0c5;</span>
 							</button>
 						</div>
 						<span class="faint">Values refresh every 0.5 s. Edits are written to the game straight away.</span>
@@ -72,7 +72,7 @@
 							<div class="cell tree-cell">
 								<div class="indent" data-style-width="row.indent"></div>
 								<button class="twisty" data-class-expanded="row.expanded" data-event-click="live('toggle', row.key)">
-									<img class="icon icon-12" src="../Icons/chevron-right.png"/>
+									<span class="icon icon-12">&#xf054;</span>
 								</button>
 								<span class="token-link">{{row.label}}</span>
 								<span class="faint">{{row.summary}}</span>
@@ -101,7 +101,7 @@
 							<div class="cell col-type tree-cell mono">
 								<div class="indent" data-style-width="row.indent"></div>
 								<button class="twisty" data-if="row.has_twisty" data-class-expanded="row.expanded" data-event-click="live('toggle', row.key)">
-									<img class="icon icon-12" src="../Icons/chevron-right.png"/>
+									<span class="icon icon-12">&#xf054;</span>
 								</button>
 								<span class="twisty-spacer" data-if="!row.has_twisty"></span>
 								<span data-for="token : row.tokens" data-attr-class="'token-' + token.style">{{token.text}}</span>
@@ -112,7 +112,7 @@
 							<div class="cell col-value value-cell">
 								<span class="pointer-value" data-if="row.value_kind == 'address' || row.value_kind == 'pointer'">{{row.value}}</span>
 								<button class="icon-button icon-button-small" data-if="row.value_kind == 'address'" data-event-click="copy_text(row.value, 'Copied address')">
-									<img class="icon icon-11" src="../Icons/copy.png"/>
+									<span class="icon icon-11">&#xf0c5;</span>
 								</button>
 								<span class="pointer-value null" data-if="row.value_kind == 'null'">{{row.value}}</span>
 								<span class="faint" data-if="row.value_kind == 'faint'">{{row.value}}</span>

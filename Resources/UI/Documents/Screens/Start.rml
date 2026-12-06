@@ -9,13 +9,13 @@
 						<div class="sub">{{dumper_version}} · {{engine_version}}</div>
 					</div>
 					<button class="icon-button push-right" data-event-click="menu_action('open_settings')">
-						<img class="icon icon-16" src="../Icons/gear.png"/>
+						<span class="icon icon-16">&#xf013;</span>
 					</button>
 				</div>
 
 				<div class="card-body" data-if="!configured">
 					<div class="callout">
-						<img class="icon icon-16" src="../Icons/alert.png"/>
+						<span class="icon icon-16">&#xf071;</span>
 						<div class="callout-body">
 							<h2>UEDumper isn't set up for this game yet</h2>
 							<p>The tool doesn't work out of the box. Follow <code>README.md</code>, rebuild, and start it again.</p>
@@ -29,7 +29,7 @@
 
 				<div class="card-foot" data-if="!configured">
 					<button class="button" data-event-click="menu_action('load_project')">
-						<img class="icon" src="../Icons/file.png"/><span>Load project…</span>
+						<span class="icon">&#xf15b;</span><span>Load project…</span>
 					</button>
 					<span class="spacer"></span>
 					<span class="faint">Loading a saved project still works.</span>
@@ -39,17 +39,17 @@
 					<div class="step" data-class-done="project_created">
 						<span class="step-index">
 							<span data-if="!project_created">1</span>
-							<img class="icon icon-12 step-check" data-if="project_created" src="../Icons/check.png"/>
+							<span class="icon icon-12 step-check" data-if="project_created">&#xf00c;</span>
 						</span>
 						<div class="step-body">
 							<div class="step-title"><span>Project name</span></div>
 							<div class="status-line ok" data-if="project_created">
-								<img class="icon icon-13" src="../Icons/check.png"/><span>Created</span><span class="mono">{{project_folder}}</span>
+								<span class="icon icon-13">&#xf00c;</span><span>Created</span><span class="mono">{{project_folder}}</span>
 							</div>
 							<div class="field-row" data-if="!project_created">
 								<input type="text" class="input" placeholder="Fortnite 5.0.1" maxlength="49" data-class-invalid="project_error != ''" data-value="project_input"/>
 								<button class="button" data-attrif-disabled="!can_create" data-event-click="create_project">
-									<img class="icon" src="../Icons/folder.png"/><span>Create</span>
+									<span class="icon">&#xf07b;</span><span>Create</span>
 								</button>
 							</div>
 							<div class="status-line error" data-if="!project_created &amp;&amp; project_error != ''">{{project_error}}</div>
@@ -60,7 +60,7 @@
 					<div class="step" data-class-done="process_found">
 						<span class="step-index">
 							<span data-if="!process_found">2</span>
-							<img class="icon icon-12 step-check" data-if="process_found" src="../Icons/check.png"/>
+							<span class="icon icon-12 step-check" data-if="process_found">&#xf00c;</span>
 						</span>
 						<div class="step-body">
 							<div class="step-title">
@@ -76,7 +76,7 @@
 								<div class="fact">
 									<span class="fact-label">Base address</span><span class="mono">{{base_address}}</span>
 									<button class="icon-button icon-button-small push-right" data-event-click="copy_text(base_address, 'Copied base address')">
-										<img class="icon icon-12" src="../Icons/copy.png"/>
+										<span class="icon icon-12">&#xf0c5;</span>
 									</button>
 								</div>
 							</div>
@@ -87,10 +87,10 @@
 									<button data-class-pressed="!process_hex" data-event-click="process_hex = false"><span>Dec</span></button>
 								</div>
 								<button class="button" data-event-click="find_process">
-									<img class="icon" src="../Icons/search.png"/><span>Find</span>
+									<span class="icon">&#xf002;</span><span>Find</span>
 								</button>
 								<button class="button button-square" title="Pick from running processes" data-event-click="picker('open')">
-									<img class="icon" src="../Icons/list.png"/>
+									<span class="icon">&#xf03a;</span>
 								</button>
 							</div>
 							<div class="status-line error" data-if="!process_found &amp;&amp; process_error != ''">{{process_error}}</div>
@@ -101,11 +101,11 @@
 
 				<div class="card-foot" data-if="configured">
 					<button class="button" data-event-click="menu_action('load_project')">
-						<img class="icon" src="../Icons/file.png"/><span>Load project…</span>
+						<span class="icon">&#xf15b;</span><span>Load project…</span>
 					</button>
 					<span class="spacer"></span>
 					<button class="button button-primary" data-attrif-disabled="!can_dump" data-event-click="start_dump">
-						<img class="icon" src="../Icons/rocket.png"/><span>Dump game</span>
+						<span class="icon">&#xf135;</span><span>Dump game</span>
 					</button>
 				</div>
 			</div>

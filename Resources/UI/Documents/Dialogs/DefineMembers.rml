@@ -4,11 +4,11 @@
 			<div class="dialog-head">
 				<h2>Define members</h2>
 				<span class="faint mono">{{edit_title}}</span>
-				<button class="icon-button push-right" data-event-click="close_dialog"><img class="icon icon-15" src="../Icons/close.png"/></button>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
 			</div>
 			<div class="dialog-body">
 				<div class="callout callout-neutral">
-					<img class="icon icon-15" src="../Icons/pencil.png"/>
+					<span class="icon icon-15">&#xf303;</span>
 					<div class="callout-body">
 						<p>Replace these unknown bytes with real members. Editing <code>StructDefinitions.h</code> is the better fix, and it shows what goes in each column.</p>
 						<ul>
@@ -20,7 +20,7 @@
 
 				<div class="field-row">
 					<button class="button button-small" data-event-click="editor('add_override_row')">
-						<img class="icon icon-13" src="../Icons/plus.png"/><span>Add member</span>
+						<span class="icon icon-13">&#x2b;</span><span>Add member</span>
 					</button>
 					<label class="checkbox"><input type="checkbox" data-checked="use_subtypes"/><span>Use subtypes</span></label>
 					<label class="checkbox" data-if="use_subtypes"><input type="checkbox" data-checked="use_two_subtypes"/><span>Use 2 subtypes</span></label>
@@ -74,7 +74,7 @@
 							<div class="cell cell-short"><input type="text" class="input mono" placeholder="0" data-value="row.offset"/></div>
 							<div class="cell cell-short"><input type="text" class="input mono" placeholder="0" data-value="row.size"/></div>
 							<div class="cell cell-remove">
-								<button class="icon-button icon-button-small" data-event-click="editor('remove_override_row', rowIndex)"><img class="icon icon-12" src="../Icons/close.png"/></button>
+								<button class="icon-button icon-button-small" data-event-click="editor('remove_override_row', rowIndex)"><span class="icon icon-12">&#xf00d;</span></button>
 							</div>
 						</div>
 					</div>
