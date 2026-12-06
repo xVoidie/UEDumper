@@ -24,6 +24,7 @@
 	<include src="Parts/LogDock.rml"/>
 
 	<include src="Dialogs/Settings.rml"/>
+	<include src="Dialogs/EngineConfig.rml"/>
 	<include src="Dialogs/Processing.rml"/>
 	<include src="Dialogs/UndefinedStructs.rml"/>
 	<include src="Dialogs/DefineMembers.rml"/>
@@ -33,6 +34,7 @@
 	<include src="Dialogs/FindPath.rml"/>
 	<include src="Dialogs/Palette.rml"/>
 	<include src="Dialogs/ProcessPicker.rml"/>
+	<include src="Dialogs/ProjectPicker.rml"/>
 
 	<include src="Parts/PackageMenu.rml"/>
 	<include src="Parts/Toast.rml"/>

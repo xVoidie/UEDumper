@@ -13,29 +13,7 @@
 					</button>
 				</div>
 
-				<div class="card-body" data-if="!configured">
-					<div class="callout">
-						<span class="icon icon-16">&#xf071;</span>
-						<div class="callout-body">
-							<h2>UEDumper isn't set up for this game yet</h2>
-							<p>The tool doesn't work out of the box. Follow <code>README.md</code>, rebuild, and start it again.</p>
-							<ul>
-								<li><span class="bullet">•</span>Offsets still have their placeholder values. Set them in <code>Offsets.h</code>.</li>
-								<li><span class="bullet">•</span>The Unreal Engine version isn't set. Set it in <code>EngineSettings.h</code>.</li>
-							</ul>
-						</div>
-					</div>
-				</div>
-
-				<div class="card-foot" data-if="!configured">
-					<button class="button" data-event-click="menu_action('load_project')">
-						<span class="icon">&#xf15b;</span><span>Load project…</span>
-					</button>
-					<span class="spacer"></span>
-					<span class="faint">Loading a saved project still works.</span>
-				</div>
-
-				<div class="card-body" data-if="configured">
+				<div class="card-body">
 					<div class="step" data-class-done="project_created">
 						<span class="step-index">
 							<span data-if="!project_created">1</span>
@@ -97,9 +75,31 @@
 							<div class="status-line" data-if="!process_found &amp;&amp; process_error == ''"><span>The game has to be running.</span></div>
 						</div>
 					</div>
+
+					<div class="step" data-class-done="config_ready" data-if="process_found">
+						<span class="step-index">
+							<span data-if="!config_ready">3</span>
+							<span class="icon icon-12 step-check" data-if="config_ready">&#xf00c;</span>
+						</span>
+						<div class="step-body">
+							<div class="step-title">
+								<span>Engine config</span>
+								<button class="button button-small push-right" data-event-click="menu_action('engine_config')">
+									<span class="icon icon-13">&#xf013;</span><span data-if="config_ready">Edit</span><span data-if="!config_ready">Set up</span>
+								</button>
+							</div>
+							<div class="facts" data-if="config_ready">
+								<div class="fact"><span class="fact-label">File</span><span class="mono">{{config_file}}</span></div>
+								<div class="fact"><span class="fact-label">Version</span><span class="mono">{{engine_version}}</span></div>
+								<div class="fact"><span class="fact-label">GObjects</span><span class="mono">{{config_gobjects_text}}</span></div>
+								<div class="fact"><span class="fact-label">GNames</span><span class="mono">{{config_gnames_text}}</span></div>
+							</div>
+							<div class="status-line" data-if="!config_ready"><span>No config for this game yet. Set the engine version and the GObjects and GNames offsets.</span></div>
+						</div>
+					</div>
 				</div>
 
-				<div class="card-foot" data-if="configured">
+				<div class="card-foot">
 					<button class="button" data-event-click="menu_action('load_project')">
 						<span class="icon">&#xf15b;</span><span>Load project…</span>
 					</button>

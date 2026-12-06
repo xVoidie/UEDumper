@@ -316,13 +316,13 @@ namespace
 
 namespace ProjectFile
 {
-	bool Save(const std::filesystem::path& path, const EngineConfig& config, const Reflection::Database& database, const NamePool& names)
+	bool Save(const std::filesystem::path& path, const EngineConfig& config, const Reflection::Database& database, const std::unordered_map<uint32_t, std::string>& names)
 	{
 		Logger::Log(LogLevel::Info, "ENGINECORE", "Saving to disk...");
 
 		json nameCache = json::object();
 
-		for (const auto& [index, name] : names.CachedNames())
+		for (const auto& [index, name] : names)
 			nameCache[std::to_string(index)] = name;
 
 		json overridingStructs = json::object();

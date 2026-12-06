@@ -1,0 +1,55 @@
+	<div class="layer" data-if="dialog == 'engine-config'">
+		<div class="shade" data-event-click="close_dialog"></div>
+		<div class="dialog dialog-medium">
+			<div class="dialog-head">
+				<h2>Engine config</h2>
+				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
+			</div>
+			<div class="dialog-body">
+				<p class="faint small mono">{{config_path}}</p>
+				<p class="muted">Offsets are RVAs from the game's main module, such as <code>0x4B08490</code>, or byte signatures, such as <code>48 8B 05 ? ? ? ?</code>, which are followed as RIP-relative.</p>
+
+				<div class="settings-section">
+					<div class="settings-row">
+						<span class="settings-label">Engine version</span>
+						<select class="select-block mono" data-value="config_version">
+							<option data-for="version : config_versions" data-attr-value="version">{{version}}</option>
+						</select>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">GObjects</span>
+						<input type="text" class="input mono" placeholder="0x4B08490" data-value="config_gobjects"/>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">GNames</span>
+						<input type="text" class="input mono" placeholder="0x4ACC140" data-value="config_gnames"/>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">GWorld</span>
+						<input type="text" class="input mono" placeholder="Optional" data-value="config_gworld"/>
+					</div>
+				</div>
+
+				<div class="settings-section">
+					<h3><span>Layouts</span><span class="faint small">Auto-detection overrides the values below when it succeeds</span></h3>
+					<div class="settings-row">
+						<span class="settings-label">Auto-detect</span>
+						<label class="checkbox"><input type="checkbox" data-checked="config_detect_objects"/><span>Object array</span></label>
+						<label class="checkbox"><input type="checkbox" data-checked="config_detect_names"/><span>Name pool and FName flags</span></label>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">FName</span>
+						<label class="checkbox"><input type="checkbox" data-checked="config_case_preserving"/><span>Case preserving</span></label>
+						<label class="checkbox"><input type="checkbox" data-checked="config_outline_number"/><span>Outline number</span></label>
+					</div>
+				</div>
+
+				<div class="status-line error" data-if="config_error != ''"><span>{{config_error}}</span></div>
+			</div>
+			<div class="dialog-foot">
+				<span class="spacer"></span>
+				<button class="button" data-event-click="close_dialog"><span>Cancel</span></button>
+				<button class="button button-primary" data-event-click="engine_config('save')"><span class="icon">&#xf0c7;</span><span>Save</span></button>
+			</div>
+		</div>
+	</div>

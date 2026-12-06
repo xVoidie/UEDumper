@@ -1,7 +1,8 @@
 #include "Apps/Desktop/Windows/HelloWindow.hpp"
 
 #include "Core/Base/Logger.hpp"
-#include "Apps/Desktop/SampleData.hpp"
+#include "Apps/Desktop/Session.hpp"
+#include "Apps/Desktop/Workspace.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/DumpWindow.hpp"
 
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <filesystem>
 
 namespace
 {
@@ -49,8 +51,21 @@ namespace
 			return;
 		}
 
+		const auto directory = Session::ProjectsDirectory() / name;
+
+		std::error_code errorCode;
+		std::filesystem::create_directories(directory, errorCode);
+
+		if (errorCode)
+		{
+			projectError = "Couldn't create the folder: " + errorCode.message();
+			model.DirtyVariable("project_error");
+			return;
+		}
+
 		projectError.clear();
 
+		Session::SetProjectDirectory(directory);
 		State::projectName = name;
 		State::projectCreated = true;
 
@@ -106,7 +121,7 @@ namespace
 
 	void StartDump(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
 	{
-		if (!State::projectCreated || !State::process)
+		if (!State::projectCreated || !State::process || !Session::IsConfigReady() || Session::IsBusy())
 			return;
 
 		Logger::Log(LogLevel::Info, "MAIN", "Target application: %s", State::process->Name().c_str());
@@ -127,7 +142,7 @@ void HelloWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.BindFunc("can_create", [](Rml::Variant& value)
 	                     { value = CanCreateProject(); });
 	constructor.BindFunc("can_dump", [](Rml::Variant& value)
-	                     { value = State::projectCreated && State::process.has_value(); });
+	                     { value = State::projectCreated && State::process.has_value() && Session::IsConfigReady(); });
 
 	constructor.BindFunc(
 	    "process_placeholder",
@@ -169,15 +184,17 @@ void HelloWindow::AttachProcess(const uint32_t processId)
 	processError.clear();
 	State::process = std::move(*attached);
 
+	Session::LoadConfigFor(*State::process);
+
 	State::Model().DirtyAllVariables();
 
 	const auto& mainModule = State::process->MainModule();
 
 	Logger::Log(
 	    LogLevel::Info, "MEMORY", "Attached to %s (PID %s)", State::process->Name().c_str(),
-	    SampleData::Hex(processId, 5).c_str());
+	    Workspace::Hex(processId, 5).c_str());
 
 	Logger::Log(
 	    LogLevel::Info, "MEMORY", "Main module %s at %s, size %s", mainModule.name.c_str(),
-	    SampleData::Hex(mainModule.baseAddress, 12).c_str(), SampleData::Hex(mainModule.size).c_str());
+	    Workspace::Hex(mainModule.baseAddress, 12).c_str(), Workspace::Hex(mainModule.size).c_str());
 }

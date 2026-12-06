@@ -3,10 +3,12 @@
 #include "Core/Base/Logger.hpp"
 #include "Apps/Desktop/Automation.hpp"
 #include "Apps/Desktop/Platform/Window.hpp"
-#include "Apps/Desktop/SampleData.hpp"
+#include "Apps/Desktop/Session.hpp"
+#include "Apps/Desktop/Workspace.hpp"
 #include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/DumpWindow.hpp"
+#include "Apps/Desktop/Windows/EngineConfigDialog.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
 #include "Apps/Desktop/Windows/HelloWindow.hpp"
 #include "Apps/Desktop/Windows/LiveWindow.hpp"
@@ -14,6 +16,7 @@
 #include "Apps/Desktop/Windows/MenuBar.hpp"
 #include "Apps/Desktop/Windows/Palette.hpp"
 #include "Apps/Desktop/Windows/ProcessPicker.hpp"
+#include "Apps/Desktop/Windows/ProjectPicker.hpp"
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Debugger.h>
@@ -174,13 +177,13 @@ namespace
 
 	void RegisterSharedTypes(Rml::DataModelConstructor& constructor)
 	{
-		if (auto tokenHandle = constructor.RegisterStruct<SampleData::TypeToken>())
+		if (auto tokenHandle = constructor.RegisterStruct<Workspace::TypeToken>())
 		{
-			tokenHandle.RegisterMember("text", &SampleData::TypeToken::text);
-			tokenHandle.RegisterMember("style", &SampleData::TypeToken::style);
+			tokenHandle.RegisterMember("text", &Workspace::TypeToken::text);
+			tokenHandle.RegisterMember("style", &Workspace::TypeToken::style);
 		}
 
-		constructor.RegisterArray<std::vector<SampleData::TypeToken>>();
+		constructor.RegisterArray<std::vector<Workspace::TypeToken>>();
 		constructor.RegisterArray<std::vector<Rml::String>>();
 	}
 
@@ -196,6 +199,8 @@ namespace
 		MenuBar::Bind(constructor);
 		HelloWindow::Bind(constructor);
 		DumpWindow::Bind(constructor);
+		EngineConfigDialog::Bind(constructor);
+		ProjectPicker::Bind(constructor);
 		EditorWindow::Bind(constructor);
 		LiveWindow::Bind(constructor);
 		Palette::Bind(constructor);
@@ -261,14 +266,6 @@ bool Interface::Initialize()
 		return false;
 	}
 
-	const auto sampleDataPath = resourceDirectory / "SampleData.json";
-
-	if (!SampleData::Load(sampleDataPath))
-	{
-		Logger::Log(LogLevel::Error, "INTERFACE", "Could not load %s", sampleDataPath.string().c_str());
-		return false;
-	}
-
 	if (!CreateDataModel())
 	{
 		Logger::Log(LogLevel::Error, "INTERFACE", "Could not create the data model");
@@ -299,6 +296,8 @@ bool Interface::Initialize()
 
 void Interface::Update()
 {
+	Session::Update();
+
 	State::Update();
 
 	HelloWindow::Update(model);
@@ -330,6 +329,8 @@ void Interface::Render()
 
 void Interface::Shutdown()
 {
+	Session::Shutdown();
+
 	if (document)
 	{
 		document->RemoveEventListener(Rml::EventId::Click, &documentListener);

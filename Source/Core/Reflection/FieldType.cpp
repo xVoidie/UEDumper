@@ -53,7 +53,7 @@ namespace Reflection
 			if (index > 0)
 				typeText += ", ";
 
-			typeText += subTypes[index].ToCpp();
+			typeText += subTypes[index].ToCpp(addTypePrefix);
 		}
 
 		typeText += '>';

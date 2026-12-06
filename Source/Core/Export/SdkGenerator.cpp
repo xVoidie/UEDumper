@@ -561,4 +561,27 @@ namespace SdkGenerator
 		progress.Finish();
 		return true;
 	}
+
+	bool GeneratePackage(const Reflection::Database& database, const Reflection::Package& package, const std::filesystem::path& outputDirectory)
+	{
+		const auto path = outputDirectory / (package.packageName + ".h");
+
+		std::ofstream stream(path);
+		if (!stream)
+		{
+			Logger::Log(LogLevel::Error, "PACKAGE", "Failed to open %s", path.string().c_str());
+			return false;
+		}
+
+		WriteCredits(stream);
+		stream << "/// Package " + package.packageName << ".\n\n";
+
+		const std::unordered_map<std::string, std::string> noMergedPackages;
+
+		PackageWriter writer(database, FeatureFlags::Sdk::Stable, noMergedPackages);
+		writer.Write(stream, package);
+
+		Logger::Log(LogLevel::Info, "PACKAGE", "Saved Package %s to disk!", package.packageName.c_str());
+		return true;
+	}
 }

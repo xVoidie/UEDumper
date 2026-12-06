@@ -1,7 +1,9 @@
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
 
 #include "Core/Base/Logger.hpp"
-#include "Apps/Desktop/SampleData.hpp"
+#include "Apps/Desktop/Session.hpp"
+#include "Apps/Desktop/Workspace.hpp"
+#include "Core/Export/SdkGenerator.hpp"
 #include "Apps/Desktop/State.hpp"
 
 #include <RmlUi/Core/Event.h>
@@ -15,7 +17,7 @@
 
 namespace
 {
-	using SampleData::TypeToken;
+	using Workspace::TypeToken;
 
 	struct HistoryEntry
 	{
@@ -233,7 +235,7 @@ namespace
 		return &tabs[static_cast<size_t>(activeTabIndex)];
 	}
 
-	size_t KindCount(const SampleData::Package& packageEntry, const std::string& kind)
+	size_t KindCount(const Workspace::Package& packageEntry, const std::string& kind)
 	{
 		if (kind == "classes") return packageEntry.classes.size();
 
@@ -244,7 +246,7 @@ namespace
 		return packageEntry.enums.size();
 	}
 
-	std::string FirstItemOf(const SampleData::Package& packageEntry, const std::string& kind)
+	std::string FirstItemOf(const Workspace::Package& packageEntry, const std::string& kind)
 	{
 		if (kind == "classes") return packageEntry.classes.front().name;
 
@@ -257,10 +259,10 @@ namespace
 
 	std::string KindOfObject(const std::string& name)
 	{
-		if (const auto* structEntry = SampleData::FindStruct(name))
+		if (const auto* structEntry = Workspace::FindStruct(name))
 			return structEntry->isClass ? "classes" : "structs";
 
-		if (SampleData::FindEnum(name))
+		if (Workspace::FindEnum(name))
 			return "enums";
 
 		return "functions";
@@ -284,7 +286,7 @@ namespace
 		tab.historyIndex = static_cast<int>(tab.history.size()) - 1;
 	}
 
-	bool MemberMatches(const SampleData::Member& member, const std::string& query)
+	bool MemberMatches(const Workspace::Member& member, const std::string& query)
 	{
 		if (query.empty())
 			return false;
@@ -300,10 +302,10 @@ namespace
 		return { .label = label, .value = value, .note = {}, .copyValue = copyValue, .copyToast = copyToast };
 	}
 
-	EntryView StructEntryView(const SampleData::Struct& structEntry, const Tab& tab, const bool standalone)
+	EntryView StructEntryView(const Workspace::Struct& structEntry, const Tab& tab, const bool standalone)
 	{
-		const auto chain = SampleData::SuperChain(structEntry);
-		const auto inherited = SampleData::InheritedSize(structEntry);
+		const auto chain = Workspace::SuperChain(structEntry);
+		const auto inherited = Workspace::InheritedSize(structEntry);
 
 		EntryView view{
 			.kind = structEntry.isClass ? "class" : "struct",
@@ -318,12 +320,12 @@ namespace
 		for (size_t index = 0; index + 1 < chain.size(); index++)
 			view.chain.push_back(chain[index]->name);
 
-		auto sizeDetail = Detail("Size", SampleData::ShortHex(structEntry.size));
-		sizeDetail.note = "(" + SampleData::FormatCount(structEntry.size) + ")";
+		auto sizeDetail = Detail("Size", Workspace::ShortHex(structEntry.size));
+		sizeDetail.note = "(" + Workspace::FormatCount(structEntry.size) + ")";
 
 		view.details.push_back(sizeDetail);
-		view.details.push_back(Detail("Own range", SampleData::ShortHex(inherited) + " – " + SampleData::ShortHex(structEntry.size)));
-		view.details.push_back(Detail("Address", SampleData::ShortHex(structEntry.address), SampleData::ShortHex(structEntry.address), "Copied address"));
+		view.details.push_back(Detail("Own range", Workspace::ShortHex(inherited) + " – " + Workspace::ShortHex(structEntry.size)));
+		view.details.push_back(Detail("Address", Workspace::ShortHex(structEntry.address), Workspace::ShortHex(structEntry.address), "Copied address"));
 		view.details.push_back(Detail(structEntry.isClass ? "Class index" : "Struct index", "#" + std::to_string(structEntry.index)));
 
 		if (structEntry.size > 0)
@@ -332,15 +334,15 @@ namespace
 
 			view.hasLayout = true;
 			view.inheritedWidth = std::format("{:.3f}%", inherited / size * 100.0);
-			view.inheritedLabel = inherited ? "inherited to " + SampleData::ShortHex(inherited) : "";
-			view.sizeLabel = SampleData::ShortHex(structEntry.size);
+			view.inheritedLabel = inherited ? "inherited to " + Workspace::ShortHex(inherited) : "";
+			view.sizeLabel = Workspace::ShortHex(structEntry.size);
 
 			for (const auto& member : structEntry.members)
 			{
 				view.segments.push_back({
 				    .left = std::format("{:.3f}%", member.offset / size * 100.0),
 				    .width = std::format("{:.3f}%", std::max(member.size / size * 100.0, 0.15)),
-				    .kind = SampleData::MemberKind(member),
+				    .kind = Workspace::MemberKind(member),
 				});
 			}
 		}
@@ -355,11 +357,11 @@ namespace
 
 			view.members.push_back({
 			    .index = static_cast<int>(index),
-			    .offset = isBit ? SampleData::Hex(member.offset) + ":" + std::to_string(member.bit) : SampleData::Hex(member.offset),
+			    .offset = isBit ? Workspace::Hex(member.offset) + ":" + std::to_string(member.bit) : Workspace::Hex(member.offset),
 			    .name = isBit ? member.name + " : 1" : member.name,
-			    .kind = SampleData::MemberKind(member),
-			    .size = SampleData::ShortHex(member.size),
-			    .tokens = member.missed ? std::vector<TypeToken>{ { "unsigned char", "faint" } } : SampleData::TypeTokens(member.type),
+			    .kind = Workspace::MemberKind(member),
+			    .size = Workspace::ShortHex(member.size),
+			    .tokens = member.missed ? std::vector<TypeToken>{ { "unsigned char", "faint" } } : Workspace::TypeTokens(member.type),
 			    .missed = member.missed,
 			    .edited = member.edited,
 			    .unknownBit = member.missed && isBit,
@@ -372,7 +374,7 @@ namespace
 			view.emptyText = "No members of its own";
 
 			if (inherited)
-				view.emptyText += ". Everything up to " + SampleData::ShortHex(inherited) + " comes from " + structEntry.superName;
+				view.emptyText += ". Everything up to " + Workspace::ShortHex(inherited) + " comes from " + structEntry.superName;
 
 			view.emptyText += ".";
 		}
@@ -380,7 +382,7 @@ namespace
 		return view;
 	}
 
-	EntryView EnumEntryView(const SampleData::Enum& enumEntry, const bool standalone)
+	EntryView EnumEntryView(const Workspace::Enum& enumEntry, const bool standalone)
 	{
 		EntryView view{
 			.kind = "enum",
@@ -393,7 +395,7 @@ namespace
 		};
 
 		view.details.push_back(Detail("Items", std::to_string(enumEntry.items.size())));
-		view.details.push_back(Detail("Address", SampleData::ShortHex(enumEntry.address), SampleData::ShortHex(enumEntry.address), "Copied address"));
+		view.details.push_back(Detail("Address", Workspace::ShortHex(enumEntry.address), Workspace::ShortHex(enumEntry.address), "Copied address"));
 		view.details.push_back(Detail("Enum index", "#" + std::to_string(enumEntry.index)));
 
 		for (size_t index = 0; index < enumEntry.items.size(); index++)
@@ -412,9 +414,9 @@ namespace
 		tokens.insert(tokens.end(), std::make_move_iterator(appended.begin()), std::make_move_iterator(appended.end()));
 	}
 
-	std::vector<TypeToken> ParameterTokens(const SampleData::Parameter& parameter)
+	std::vector<TypeToken> ParameterTokens(const Workspace::Parameter& parameter)
 	{
-		auto tokens = SampleData::TypeTokens(parameter.type);
+		auto tokens = Workspace::TypeTokens(parameter.type);
 
 		if (parameter.out)
 			tokens.push_back({ "&", "faint" });
@@ -425,12 +427,12 @@ namespace
 		return tokens;
 	}
 
-	std::vector<PrototypeLine> PrototypeLines(const SampleData::Function& functionEntry)
+	std::vector<PrototypeLine> PrototypeLines(const Workspace::Function& functionEntry)
 	{
-		std::vector<TypeToken> head = SampleData::TypeTokens(functionEntry.returnType);
+		std::vector<TypeToken> head = Workspace::TypeTokens(functionEntry.returnType);
 
 		head.push_back({ " ", "plain" });
-		head.push_back({ functionEntry.owner, SampleData::HasObject(functionEntry.owner) ? "link" : "plain" });
+		head.push_back({ functionEntry.owner, Workspace::HasObject(functionEntry.owner) ? "link" : "plain" });
 		head.push_back({ "::", "faint" });
 		head.push_back({ functionEntry.name, "fn" });
 		head.push_back({ "(", "faint" });
@@ -462,7 +464,7 @@ namespace
 		return lines;
 	}
 
-	EntryView FunctionEntryView(const SampleData::Function& functionEntry, const bool standalone)
+	EntryView FunctionEntryView(const Workspace::Function& functionEntry, const bool standalone)
 	{
 		EntryView view{
 			.kind = "function",
@@ -475,17 +477,17 @@ namespace
 			.prototype = PrototypeLines(functionEntry),
 		};
 
-		const auto offsetText = SampleData::Hex(functionEntry.binaryOffset, 6);
+		const auto offsetText = Workspace::Hex(functionEntry.binaryOffset, 6);
 
 		view.details.push_back(Detail("Offset in binary", offsetText, offsetText, "Copied offset"));
-		view.details.push_back(Detail("Address", SampleData::ShortHex(functionEntry.address), SampleData::ShortHex(functionEntry.address), "Copied address"));
+		view.details.push_back(Detail("Address", Workspace::ShortHex(functionEntry.address), Workspace::ShortHex(functionEntry.address), "Copied address"));
 		view.details.push_back(Detail("Function index", "#" + std::to_string(functionEntry.index)));
 
 		for (const auto& parameter : functionEntry.params)
 		{
-			const SampleData::Member asMember{ .type = parameter.type };
+			const Workspace::Member asMember{ .type = parameter.type };
 
-			view.params.push_back({ parameter.name, SampleData::MemberKind(asMember), SampleData::TypeTokens(parameter.type), parameter.out });
+			view.params.push_back({ parameter.name, Workspace::MemberKind(asMember), Workspace::TypeTokens(parameter.type), parameter.out });
 		}
 
 		return view;
@@ -495,7 +497,7 @@ namespace
 	{
 		const auto query = Lowercase(Rml::StringUtilities::StripWhitespace(packageFilter));
 		const auto* tab = ActiveTab();
-		const auto& packages = SampleData::Packages();
+		const auto& packages = Workspace::Packages();
 
 		packageRows.clear();
 
@@ -507,7 +509,7 @@ namespace
 			packageRows.push_back({ packageEntry.name, static_cast<int>(packageEntry.ItemCount()), tab && tab->packageName == packageEntry.name });
 		}
 
-		packageCountText = packageRows.size() == packages.size() ? SampleData::FormatCount(packages.size()) : SampleData::FormatCount(packageRows.size()) + " of " + SampleData::FormatCount(packages.size());
+		packageCountText = packageRows.size() == packages.size() ? Workspace::FormatCount(packages.size()) : Workspace::FormatCount(packageRows.size()) + " of " + Workspace::FormatCount(packages.size());
 	}
 
 	void RefreshTabs()
@@ -528,7 +530,7 @@ namespace
 		if (!tab)
 			return;
 
-		const auto* packageEntry = SampleData::FindPackage(tab->packageName);
+		const auto* packageEntry = Workspace::FindPackage(tab->packageName);
 		if (!packageEntry)
 			return;
 
@@ -595,7 +597,7 @@ namespace
 		if (!tab)
 			return;
 
-		const auto* packageEntry = SampleData::FindPackage(tab->packageName);
+		const auto* packageEntry = Workspace::FindPackage(tab->packageName);
 		if (!packageEntry)
 			return;
 
@@ -686,7 +688,7 @@ namespace
 
 	void OpenPackage(const std::string& packageName, const std::string& kind = {}, const std::string& item = {})
 	{
-		const auto* packageEntry = SampleData::FindPackage(packageName);
+		const auto* packageEntry = Workspace::FindPackage(packageName);
 		if (!packageEntry)
 			return;
 
@@ -730,19 +732,19 @@ namespace
 		return index < arguments.size() ? arguments[index].Get<int>() : -1;
 	}
 
-	SampleData::Struct* EditableStruct(const std::string& name)
+	Workspace::Struct* EditableStruct(const std::string& name)
 	{
-		return const_cast<SampleData::Struct*>(SampleData::FindStruct(name));
+		return const_cast<Workspace::Struct*>(Workspace::FindStruct(name));
 	}
 
-	OverrideRow NewOverrideRow(const SampleData::Member& member)
+	OverrideRow NewOverrideRow(const Workspace::Member& member)
 	{
 		return { .offset = std::format("{:X}", member.offset) };
 	}
 
 	void OpenEditDialog(const std::string& structName, const int memberIndex, const bool bitDialog)
 	{
-		const auto* structEntry = SampleData::FindStruct(structName);
+		const auto* structEntry = Workspace::FindStruct(structName);
 		if (!structEntry || memberIndex < 0 || memberIndex >= static_cast<int>(structEntry->members.size()))
 			return;
 
@@ -754,7 +756,7 @@ namespace
 
 		if (bitDialog)
 		{
-			editTitle = SampleData::Hex(member.offset) + ":" + std::to_string(member.bit);
+			editTitle = Workspace::Hex(member.offset) + ":" + std::to_string(member.bit);
 			bitName.clear();
 			bitPlaceholder = member.name;
 			bitIsBool = true;
@@ -763,7 +765,7 @@ namespace
 		}
 		else
 		{
-			editTitle = structName + " · " + member.name + " at " + SampleData::Hex(member.offset) + ", " + SampleData::ShortHex(member.size) + " bytes";
+			editTitle = structName + " · " + member.name + " at " + Workspace::Hex(member.offset) + ", " + Workspace::ShortHex(member.size) + " bytes";
 			overrideRows = { NewOverrideRow(member) };
 			useSubtypes = false;
 			useTwoSubtypes = false;
@@ -815,18 +817,18 @@ namespace
 		member.edited = true;
 		member.type = bitIsBool ? "bool" : "uint8_t";
 
-		Logger::Log(LogLevel::Info, "EDITWINDOW", "Renamed bit %s:%d in %s to %s", SampleData::Hex(member.offset).c_str(), member.bit, structEntry->name.c_str(), name.c_str());
+		Logger::Log(LogLevel::Info, "EDITWINDOW", "Renamed bit %s:%d in %s to %s", Workspace::Hex(member.offset).c_str(), member.bit, structEntry->name.c_str(), name.c_str());
 
 		State::CloseDialog();
 		RefreshAll();
 	}
 
-	SampleData::Member UnknownMember(const uint32_t offset, const uint32_t size, int& unknownCounter)
+	Workspace::Member UnknownMember(const uint32_t offset, const uint32_t size, int& unknownCounter)
 	{
 		return {
 			.offset = offset,
 			.type = "unsigned char",
-			.name = std::format("UnknownData{:02}_6[{}]", unknownCounter++, SampleData::ShortHex(size)),
+			.name = std::format("UnknownData{:02}_6[{}]", unknownCounter++, Workspace::ShortHex(size)),
 			.size = size,
 			.missed = true,
 		};
@@ -851,7 +853,7 @@ namespace
 			return;
 		}
 
-		std::vector<SampleData::Member> replacements;
+		std::vector<Workspace::Member> replacements;
 
 		for (const auto& row : overrideRows)
 		{
@@ -872,7 +874,7 @@ namespace
 
 			if (*offset < member.offset || *offset + *size > member.offset + member.size)
 			{
-				fail(row.name + " doesn't fit in " + SampleData::Hex(member.offset) + " – " + SampleData::Hex(member.offset + member.size) + ".");
+				fail(row.name + " doesn't fit in " + Workspace::Hex(member.offset) + " – " + Workspace::Hex(member.offset + member.size) + ".");
 				return;
 			}
 
@@ -881,11 +883,11 @@ namespace
 			replacements.push_back({ .offset = *offset, .type = row.propertyName + (isPointer ? "*" : ""), .name = row.name, .size = *size, .edited = true });
 		}
 
-		std::ranges::sort(replacements, {}, &SampleData::Member::offset);
+		std::ranges::sort(replacements, {}, &Workspace::Member::offset);
 
-		std::vector<SampleData::Member> filled;
+		std::vector<Workspace::Member> filled;
 		uint32_t cursor = member.offset;
-		int unknownCounter = static_cast<int>(std::ranges::count_if(structEntry->members, &SampleData::Member::missed));
+		int unknownCounter = static_cast<int>(std::ranges::count_if(structEntry->members, &Workspace::Member::missed));
 
 		for (auto& replacement : replacements)
 		{
@@ -913,6 +915,20 @@ namespace
 		State::ShowToast("Members defined. Save changes to write StructDefinitions.h");
 	}
 
+	void SavePackage(const std::string& packageName)
+	{
+		const auto& packages = Session::Database().Packages();
+		const auto package = std::ranges::find(packages, packageName, &Reflection::Package::packageName);
+
+		if (package == packages.end() || !SdkGenerator::GeneratePackage(Session::Database(), *package, Session::ProjectDirectory()))
+		{
+			State::ShowToast("Couldn't save " + packageName + ".h");
+			return;
+		}
+
+		State::ShowToast("Saved " + packageName + ".h");
+	}
+
 	void EditorAction(Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& arguments)
 	{
 		const auto action = ArgumentString(arguments, 0);
@@ -925,7 +941,7 @@ namespace
 		{
 			const auto name = ArgumentString(arguments, 1);
 
-			if (SampleData::HasObject(name) || SampleData::FindFunction(name))
+			if (Workspace::HasObject(name) || Workspace::FindFunction(name))
 				EditorWindow::OpenObject(name);
 		}
 		else if (action == "select_tab")
@@ -982,7 +998,7 @@ namespace
 		{
 			const auto kind = ArgumentString(arguments, 1);
 			const auto* tab = ActiveTab();
-			const auto* packageEntry = tab ? SampleData::FindPackage(tab->packageName) : nullptr;
+			const auto* packageEntry = tab ? Workspace::FindPackage(tab->packageName) : nullptr;
 
 			if (packageEntry && KindCount(*packageEntry, kind) > 0)
 			{
@@ -995,7 +1011,7 @@ namespace
 			OpenEditDialog(ArgumentString(arguments, 1), ArgumentInt(arguments, 2), action == "edit_bit");
 		else if (action == "add_override_row")
 		{
-			const auto* structEntry = SampleData::FindStruct(editStructName);
+			const auto* structEntry = Workspace::FindStruct(editStructName);
 
 			if (structEntry)
 				overrideRows.push_back(NewOverrideRow(structEntry->members[static_cast<size_t>(editMemberIndex)]));
@@ -1018,7 +1034,7 @@ namespace
 		else if (action == "save_package")
 		{
 			EditorWindow::ClosePackageMenu();
-			State::RunProcessing("Saving package", { "Saving package " + packageMenuName + "...", "Saved " + packageMenuName + ".h" });
+			SavePackage(packageMenuName);
 		}
 		else if (action == "copy_package_name")
 		{
@@ -1032,7 +1048,7 @@ namespace
 		if (event.GetParameter<int>("button", 0) != 1)
 			return;
 
-		const auto* packageEntry = SampleData::FindPackage(ArgumentString(arguments, 0));
+		const auto* packageEntry = Workspace::FindPackage(ArgumentString(arguments, 0));
 		if (!packageEntry)
 			return;
 
@@ -1238,7 +1254,7 @@ void EditorWindow::Bind(Rml::DataModelConstructor& constructor)
 	    [](Rml::Variant& value)
 	    {
 		    const auto* tab = ActiveTab();
-		    const auto* packageEntry = tab ? SampleData::FindPackage(tab->packageName) : nullptr;
+		    const auto* packageEntry = tab ? Workspace::FindPackage(tab->packageName) : nullptr;
 
 		    value = packageEntry ? static_cast<int>(KindCount(*packageEntry, contentsKind)) : 0;
 	    });
@@ -1308,7 +1324,7 @@ void EditorWindow::Reset()
 
 void EditorWindow::OpenObject(const std::string& name)
 {
-	const auto* packageEntry = SampleData::PackageOf(name);
+	const auto* packageEntry = Workspace::PackageOf(name);
 
 	if (!packageEntry)
 	{

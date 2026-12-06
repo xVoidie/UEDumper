@@ -1,6 +1,6 @@
 #include "Apps/Desktop/Windows/Palette.hpp"
 
-#include "Apps/Desktop/SampleData.hpp"
+#include "Apps/Desktop/Workspace.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
 
@@ -60,7 +60,7 @@ namespace
 			candidates.push_back({ &name, kind, position, rank * 1000 + name.size() });
 		};
 
-		for (const auto& packageEntry : SampleData::Packages())
+		for (const auto& packageEntry : Workspace::Packages())
 		{
 			for (const auto& structEntry : packageEntry.classes)
 				consider(structEntry.name, "class");
@@ -90,7 +90,7 @@ namespace
 			    .before = name.substr(0, candidate.position),
 			    .match = name.substr(candidate.position, matchLength),
 			    .after = name.substr(candidate.position + matchLength),
-			    .where = SampleData::PackageOf(name)->name,
+			    .where = Workspace::PackageOf(name)->name,
 			    .selected = static_cast<int>(index) == selectedIndex,
 			});
 		}
@@ -135,7 +135,7 @@ void Palette::Bind(Rml::DataModelConstructor& constructor)
 		    if (!Rml::StringUtilities::StripWhitespace(query).empty())
 			    value = Rml::String("No objects match.");
 		    else
-			    value = "Type to search " + SampleData::FormatCount(static_cast<int64_t>(SampleData::ObjectCount())) + " classes, structs, enums and functions.";
+			    value = "Type to search " + Workspace::FormatCount(static_cast<int64_t>(Workspace::ObjectCount())) + " classes, structs, enums and functions.";
 	    });
 
 	constructor.BindEventCallback("palette_open", &PaletteOpen);

@@ -1,7 +1,7 @@
 #include "Apps/Desktop/Windows/LiveWindow.hpp"
 
 #include "Core/Base/Logger.hpp"
-#include "Apps/Desktop/SampleData.hpp"
+#include "Apps/Desktop/Workspace.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
 
@@ -18,7 +18,7 @@
 
 namespace
 {
-	using SampleData::TypeToken;
+	using Workspace::TypeToken;
 	using Clock = std::chrono::steady_clock;
 
 	struct Inspector
@@ -92,7 +92,7 @@ namespace
 
 	struct Hop
 	{
-		const SampleData::Member* member = nullptr;
+		const Workspace::Member* member = nullptr;
 		std::string structName;
 		bool viaArray = false;
 	};
@@ -119,7 +119,7 @@ namespace
 
 	struct GraphEdge
 	{
-		const SampleData::Member* member = nullptr;
+		const Workspace::Member* member = nullptr;
 		std::string target;
 		bool viaArray = false;
 	};
@@ -208,10 +208,10 @@ namespace
 		return text == "-0" || text.empty() ? "0" : text;
 	}
 
-	std::vector<double> InitialValue(const std::string& key, const SampleData::Member& member, const std::string& typeName)
+	std::vector<double> InitialValue(const std::string& key, const Workspace::Member& member, const std::string& typeName)
 	{
-		const auto& live = SampleData::Live();
-		const auto seed = SampleData::HashString(key);
+		const auto& live = Workspace::Live();
+		const auto seed = Workspace::HashString(key);
 
 		if (typeName == "FVector")
 		{
@@ -273,7 +273,7 @@ namespace
 		return { 0 };
 	}
 
-	std::vector<double>& LiveValue(const std::string& key, const SampleData::Member& member, const std::string& typeName)
+	std::vector<double>& LiveValue(const std::string& key, const Workspace::Member& member, const std::string& typeName)
 	{
 		auto found = values.find(key);
 
@@ -283,20 +283,20 @@ namespace
 		return found->second;
 	}
 
-	const SampleData::Enum* EnumForType(const std::string& type)
+	const Workspace::Enum* EnumForType(const std::string& type)
 	{
 		if (type.starts_with("TEnumAsByte<"))
-			return SampleData::FindEnum(SampleData::TemplateArgument(type).value_or(type));
+			return Workspace::FindEnum(Workspace::TemplateArgument(type).value_or(type));
 
-		return SampleData::FindEnum(type);
+		return Workspace::FindEnum(type);
 	}
 
-	std::string ResolvedPointerClass(const std::string& declaredClass, const SampleData::Member& member, const int elementIndex)
+	std::string ResolvedPointerClass(const std::string& declaredClass, const Workspace::Member& member, const int elementIndex)
 	{
 		if (!guessSuperClass)
 			return declaredClass;
 
-		const auto& live = SampleData::Live();
+		const auto& live = Workspace::Live();
 
 		if (elementIndex >= 0 && member.name == "Actors")
 			return live.actorPool[static_cast<size_t>(elementIndex) % live.actorPool.size()];
@@ -314,10 +314,10 @@ namespace
 		return std::format("#{:02x}{:02x}{:02x}{:02x}", toByte(color[0]), toByte(color[1]), toByte(color[2]), toByte(color[3]));
 	}
 
-	void FillValueCell(LiveRow& row, const std::string& key, const SampleData::Member& member, const std::string& typeName, const std::string& ownerName)
+	void FillValueCell(LiveRow& row, const std::string& key, const Workspace::Member& member, const std::string& typeName, const std::string& ownerName)
 	{
-		const auto kind = SampleData::MemberKind(member);
-		const auto addressText = SampleData::ShortHex(SampleData::FakeAddress(key));
+		const auto kind = Workspace::MemberKind(member);
+		const auto addressText = Workspace::ShortHex(Workspace::FakeAddress(key));
 
 		if (kind == "bitfield" || typeName == "bool")
 		{
@@ -383,14 +383,14 @@ namespace
 
 		if (typeName == "FName")
 		{
-			const auto& live = SampleData::Live();
+			const auto& live = Workspace::Live();
 
 			std::string text = "None";
 
 			if (const auto found = live.nameValues.find(member.name); found != live.nameValues.end())
 				text = found->second;
 			else if (member.name == "NamePrivate")
-				text = SampleData::StripPrefix(ownerName) + "_" + std::to_string(SampleData::HashString(key) % 3000);
+				text = Workspace::StripPrefix(ownerName) + "_" + std::to_string(Workspace::HashString(key) % 3000);
 
 			row.valueKind = "string";
 			row.value = "\"" + text + "\"";
@@ -419,19 +419,19 @@ namespace
 		row.valueKind = "pointer";
 
 		if (member.type.starts_with("TSet<"))
-			row.value = std::format("Count: {} · {}", SampleData::HashString(key) % 16, addressText);
+			row.value = std::format("Count: {} · {}", Workspace::HashString(key) % 16, addressText);
 		else if (member.type.starts_with("TWeakObjectPtr<"))
-			row.value = std::format("ObjectIndex {} · Serial {}", SampleData::HashString(key) % 182334, SampleData::HashString(key) % 9);
+			row.value = std::format("ObjectIndex {} · Serial {}", Workspace::HashString(key) % 182334, Workspace::HashString(key) % 9);
 		else if (member.type.starts_with("TSubclassOf<") || member.type == "void*" || member.type == "void**")
 			row.value = addressText;
 		else if (member.type.ends_with('*'))
 		{
-			const bool isNull = SampleData::Live().nullPointers.contains(member.name);
+			const bool isNull = Workspace::Live().nullPointers.contains(member.name);
 
 			row.valueKind = isNull ? "null" : "pointer";
 			row.value = isNull ? "nullptr" : addressText;
 		}
-		else if (SampleData::HasObject(typeName))
+		else if (Workspace::HasObject(typeName))
 		{
 			row.valueKind = "faint";
 			row.value = "—";
@@ -445,34 +445,34 @@ namespace
 
 	void BuildStructRows(const std::string& structName, const std::string& keyPrefix, int depth);
 
-	void BuildMemberRows(const SampleData::Member& member, const std::string& key, const int depth, const std::string& ownerName, const int elementIndex = -1)
+	void BuildMemberRows(const Workspace::Member& member, const std::string& key, const int depth, const std::string& ownerName, const int elementIndex = -1)
 	{
-		const auto kind = SampleData::MemberKind(member);
+		const auto kind = Workspace::MemberKind(member);
 		const bool isElement = elementIndex >= 0;
 
 		LiveRow row{
 			.type = "member",
 			.key = key,
 			.indent = IndentStyle(depth),
-			.offset = isElement ? std::format("[{}]", elementIndex) : "+" + SampleData::Hex(member.offset) + (member.bit >= 0 ? ":" + std::to_string(member.bit) : ""),
+			.offset = isElement ? std::format("[{}]", elementIndex) : "+" + Workspace::Hex(member.offset) + (member.bit >= 0 ? ":" + std::to_string(member.bit) : ""),
 			.name = member.name,
 			.nameFaint = isElement,
 		};
 
 		const auto pointeeName = member.type.ends_with('*') ? member.type.substr(0, member.type.size() - 1) : std::string();
 
-		if (kind == "pointer" && !pointeeName.empty() && SampleData::HasObject(pointeeName))
+		if (kind == "pointer" && !pointeeName.empty() && Workspace::HasObject(pointeeName))
 		{
-			const bool isNull = !isElement && SampleData::Live().nullPointers.contains(member.name);
+			const bool isNull = !isElement && Workspace::Live().nullPointers.contains(member.name);
 			const auto realClass = ResolvedPointerClass(pointeeName, member, elementIndex);
 			const bool isExpanded = !isNull && expanded.contains(key);
 
 			row.hasTwisty = !isNull;
 			row.expanded = isExpanded;
-			row.tokens = SampleData::TypeTokens(member.type);
+			row.tokens = Workspace::TypeTokens(member.type);
 			row.realClass = realClass != pointeeName ? "→ " + realClass : "";
 			row.valueKind = isNull ? "null" : "address";
-			row.value = isNull ? "nullptr" : SampleData::ShortHex(SampleData::FakeAddress(key));
+			row.value = isNull ? "nullptr" : Workspace::ShortHex(Workspace::FakeAddress(key));
 
 			liveRows.push_back(std::move(row));
 
@@ -484,23 +484,23 @@ namespace
 
 		if (member.type.starts_with("TArray<"))
 		{
-			const auto& counts = SampleData::Live().arrayCounts;
+			const auto& counts = Workspace::Live().arrayCounts;
 			const auto countEntry = counts.find(member.name);
-			const int count = countEntry != counts.end() ? countEntry->second : static_cast<int>(SampleData::HashString(key) % 5);
+			const int count = countEntry != counts.end() ? countEntry->second : static_cast<int>(Workspace::HashString(key) % 5);
 			const bool isExpanded = count > 0 && expanded.contains(key);
 
 			row.hasTwisty = count > 0;
 			row.expanded = isExpanded;
-			row.tokens = SampleData::TypeTokens(member.type);
+			row.tokens = Workspace::TypeTokens(member.type);
 			row.valueKind = "pointer";
-			row.value = std::format("Count: {} · {}", count, count ? SampleData::ShortHex(SampleData::FakeAddress(key + "/data")) : "nullptr");
+			row.value = std::format("Count: {} · {}", count, count ? Workspace::ShortHex(Workspace::FakeAddress(key + "/data")) : "nullptr");
 
 			liveRows.push_back(std::move(row));
 
 			if (!isExpanded)
 				return;
 
-			const auto elementType = SampleData::TemplateArgument(member.type).value_or(member.type);
+			const auto elementType = Workspace::TemplateArgument(member.type).value_or(member.type);
 			const int shownCount = std::min(count, expanded.contains(key + ":all") ? count : shownArrayElements);
 
 			for (int index = 0; index < shownCount; index++)
@@ -527,17 +527,17 @@ namespace
 		}
 
 		const auto& typeName = member.type;
-		const auto* nestedStruct = SampleData::FindStruct(typeName);
+		const auto* nestedStruct = Workspace::FindStruct(typeName);
 
 		if (nestedStruct && !nestedStruct->isClass && !inlineStructs.contains(typeName))
 		{
 			const bool isExpanded = expanded.contains(key);
-			const auto definedCount = std::ranges::count_if(nestedStruct->members, [](const SampleData::Member& nested)
+			const auto definedCount = std::ranges::count_if(nestedStruct->members, [](const Workspace::Member& nested)
 			                                                { return !nested.missed; });
 
 			row.hasTwisty = true;
 			row.expanded = isExpanded;
-			row.tokens = SampleData::TypeTokens(typeName);
+			row.tokens = Workspace::TypeTokens(typeName);
 			row.valueKind = "faint";
 			row.value = std::format("{} members", definedCount);
 
@@ -549,7 +549,7 @@ namespace
 			return;
 		}
 
-		row.tokens = SampleData::TypeTokens(member.bit >= 0 ? "bool" : typeName);
+		row.tokens = Workspace::TypeTokens(member.bit >= 0 ? "bool" : typeName);
 		row.bitSuffix = member.bit >= 0 ? " : 1" : "";
 
 		FillValueCell(row, key, member, typeName, ownerName);
@@ -559,7 +559,7 @@ namespace
 
 	void BuildStructRows(const std::string& structName, const std::string& keyPrefix, const int depth)
 	{
-		const auto* structEntry = SampleData::FindStruct(structName);
+		const auto* structEntry = Workspace::FindStruct(structName);
 
 		if (!structEntry || depth > maximumDepth)
 		{
@@ -567,7 +567,7 @@ namespace
 			return;
 		}
 
-		const auto chain = SampleData::SuperChain(*structEntry);
+		const auto chain = Workspace::SuperChain(*structEntry);
 
 		for (const auto* chainStruct : chain)
 		{
@@ -577,7 +577,7 @@ namespace
 			if (chain.size() > 1)
 			{
 				const bool isExpanded = ownStruct ? !expanded.contains(groupKey + ":closed") : expanded.contains(groupKey);
-				const auto definedCount = std::ranges::count_if(chainStruct->members, [](const SampleData::Member& member)
+				const auto definedCount = std::ranges::count_if(chainStruct->members, [](const Workspace::Member& member)
 				                                                { return !member.missed; });
 
 				liveRows.push_back({
@@ -588,7 +588,7 @@ namespace
 				    .expanded = isExpanded,
 				    .label = chainStruct->name,
 				    .summary = std::format(
-				        "{} members · {} – {}", definedCount, SampleData::ShortHex(SampleData::InheritedSize(*chainStruct)), SampleData::ShortHex(chainStruct->size)),
+				        "{} members · {} – {}", definedCount, Workspace::ShortHex(Workspace::InheritedSize(*chainStruct)), Workspace::ShortHex(chainStruct->size)),
 				});
 
 				if (!isExpanded)
@@ -600,7 +600,7 @@ namespace
 				if (member.missed)
 					continue;
 
-				const auto key = keyPrefix + "/" + SampleData::Hex(member.offset) + (member.bit >= 0 ? ":" + std::to_string(member.bit) : "");
+				const auto key = keyPrefix + "/" + Workspace::Hex(member.offset) + (member.bit >= 0 ? ":" + std::to_string(member.bit) : "");
 
 				BuildMemberRows(member, key, chain.size() > 1 ? depth + 1 : depth, structEntry->name);
 			}
@@ -614,7 +614,7 @@ namespace
 		for (size_t index = 0; index < inspectors.size(); index++)
 		{
 			const auto& inspector = inspectors[index];
-			const auto where = inspector.origin.empty() ? SampleData::ShortHex(inspector.address) : inspector.origin;
+			const auto where = inspector.origin.empty() ? Workspace::ShortHex(inspector.address) : inspector.origin;
 
 			inspectorViews.push_back({ inspector.name, inspector.className + " · " + where, static_cast<int>(index) == activeIndex });
 		}
@@ -634,7 +634,7 @@ namespace
 		inspectorClass = inspector->className;
 		inspectorKind = inspector->origin.empty() ? "address" : "offset";
 		inspectorOrigin = inspector->origin;
-		inspectorAddress = SampleData::ShortHex(inspector->address);
+		inspectorAddress = Workspace::ShortHex(inspector->address);
 
 		BuildStructRows(inspector->className, inspector->id, 0);
 	}
@@ -649,14 +649,14 @@ namespace
 
 	std::vector<GraphEdge> GraphEdges(const std::string& structName)
 	{
-		const auto* structEntry = SampleData::FindStruct(structName);
+		const auto* structEntry = Workspace::FindStruct(structName);
 		if (!structEntry)
 			return {};
 
-		const auto& realClasses = SampleData::Live().realClasses;
+		const auto& realClasses = Workspace::Live().realClasses;
 		std::vector<GraphEdge> edges;
 
-		for (const auto* chainStruct : SampleData::SuperChain(*structEntry))
+		for (const auto* chainStruct : Workspace::SuperChain(*structEntry))
 		{
 			for (const auto& member : chainStruct->members)
 			{
@@ -671,7 +671,7 @@ namespace
 
 				if (member.type.starts_with("TArray<") && member.type.ends_with("*>"))
 				{
-					target = SampleData::TemplateArgument(member.type).value_or("");
+					target = Workspace::TemplateArgument(member.type).value_or("");
 
 					if (!target.empty())
 						target.pop_back();
@@ -679,12 +679,12 @@ namespace
 					viaArray = true;
 				}
 
-				const auto* memberStruct = SampleData::FindStruct(member.type);
+				const auto* memberStruct = Workspace::FindStruct(member.type);
 
 				if (target.empty() && memberStruct && !memberStruct->isClass && !inlineStructs.contains(member.type))
 					target = member.type;
 
-				if (target.empty() || genericGraphTargets.contains(target) || !SampleData::FindStruct(target))
+				if (target.empty() || genericGraphTargets.contains(target) || !Workspace::FindStruct(target))
 					continue;
 
 				edges.push_back({ &member, target, viaArray });
@@ -699,11 +699,11 @@ namespace
 
 	bool StructIsA(const std::string& structName, const std::string& targetName)
 	{
-		const auto* structEntry = SampleData::FindStruct(structName);
+		const auto* structEntry = Workspace::FindStruct(structName);
 		if (!structEntry)
 			return false;
 
-		return std::ranges::any_of(SampleData::SuperChain(*structEntry), [&targetName](const SampleData::Struct* chainStruct)
+		return std::ranges::any_of(Workspace::SuperChain(*structEntry), [&targetName](const Workspace::Struct* chainStruct)
 		                           { return chainStruct->name == targetName; });
 	}
 
@@ -773,7 +773,7 @@ namespace
 		return paths;
 	}
 
-	std::vector<const SampleData::Struct*> ReachableStructs(const std::string& rootName)
+	std::vector<const Workspace::Struct*> ReachableStructs(const std::string& rootName)
 	{
 		std::vector<std::string> order{ rootName };
 		std::set<std::string> seen{ rootName };
@@ -787,11 +787,11 @@ namespace
 			}
 		}
 
-		std::vector<const SampleData::Struct*> structs;
+		std::vector<const Workspace::Struct*> structs;
 
 		for (const auto& name : order)
 		{
-			if (const auto* structEntry = SampleData::FindStruct(name))
+			if (const auto* structEntry = Workspace::FindStruct(name))
 				structs.push_back(structEntry);
 		}
 
@@ -825,8 +825,8 @@ namespace
 
 				group.members.push_back({
 				    .name = member.name,
-				    .offset = "+" + SampleData::Hex(member.offset),
-				    .kind = SampleData::MemberKind(member),
+				    .offset = "+" + Workspace::Hex(member.offset),
+				    .kind = Workspace::MemberKind(member),
 				    .type = member.type,
 				    .selected = searchTargetStruct == structEntry->name && searchTargetMember == member.name,
 				});
@@ -850,13 +850,13 @@ namespace
 		if (!inspector || !searchHasPaths)
 			return;
 
-		const SampleData::Member* targetMember = nullptr;
+		const Workspace::Member* targetMember = nullptr;
 
 		if (!searchTargetMember.empty())
 		{
-			if (const auto* targetStruct = SampleData::FindStruct(searchTargetStruct))
+			if (const auto* targetStruct = Workspace::FindStruct(searchTargetStruct))
 			{
-				const auto found = std::ranges::find(targetStruct->members, searchTargetMember, &SampleData::Member::name);
+				const auto found = std::ranges::find(targetStruct->members, searchTargetMember, &Workspace::Member::name);
 
 				if (found != targetStruct->members.end())
 					targetMember = &*found;
@@ -887,9 +887,9 @@ namespace
 
 				view.hops.push_back({
 				    .depth = static_cast<int>(hopIndex) + 1,
-				    .tokens = SampleData::TypeTokens(hop.member->type),
+				    .tokens = Workspace::TypeTokens(hop.member->type),
 				    .member = hop.member->name,
-				    .offset = "+" + SampleData::Hex(hop.member->offset),
+				    .offset = "+" + Workspace::Hex(hop.member->offset),
 				    .className = hop.structName,
 				    .inspectable = hop.member->type.ends_with('*') || hop.viaArray,
 				    .last = hopIndex + 1 == hops.size() && !targetMember,
@@ -900,9 +900,9 @@ namespace
 			{
 				view.hops.push_back({
 				    .depth = static_cast<int>(hops.size()) + 1,
-				    .tokens = SampleData::TypeTokens(targetMember->type),
+				    .tokens = Workspace::TypeTokens(targetMember->type),
 				    .member = targetMember->name,
-				    .offset = "+" + SampleData::Hex(targetMember->offset),
+				    .offset = "+" + Workspace::Hex(targetMember->offset),
 				    .last = true,
 				});
 			}
@@ -911,11 +911,11 @@ namespace
 		}
 	}
 
-	std::vector<const SampleData::Offset*> LiveOffsets()
+	std::vector<const Workspace::Offset*> LiveOffsets()
 	{
-		std::vector<const SampleData::Offset*> offsets;
+		std::vector<const Workspace::Offset*> offsets;
 
-		for (const auto& offset : SampleData::Offsets())
+		for (const auto& offset : Workspace::Offsets())
 		{
 			if (std::ranges::find(offset.flags, "OFFSET_LIVE_EDITOR") != offset.flags.end())
 				offsets.push_back(&offset);
@@ -995,7 +995,7 @@ namespace
 		AddInspector({
 		    .name = addDisplayName.empty() ? "UWorld" : addDisplayName,
 		    .className = "UWorld",
-		    .address = SampleData::FakeAddress(offset->name),
+		    .address = Workspace::FakeAddress(offset->name),
 		    .origin = offset->name + "->",
 		});
 	}
@@ -1195,7 +1195,7 @@ namespace
 		else if (action == "inspect_hop")
 		{
 			const auto name = ArgumentString(arguments, 1);
-			const auto address = SampleData::ShortHex(SampleData::FakeAddress(ActiveInspector()->id + "/" + name));
+			const auto address = Workspace::ShortHex(Workspace::FakeAddress(ActiveInspector()->id + "/" + name));
 
 			OpenAddInspector("address", address, name, ArgumentString(arguments, 2));
 		}
@@ -1334,9 +1334,9 @@ void LiveWindow::Bind(Rml::DataModelConstructor& constructor)
 		    if (addOffsetIndex < 0 || addOffsetIndex >= static_cast<int>(offsets.size()))
 			    return;
 
-		    const auto baseAddress = std::stoull(SampleData::GetProject().baseAddress, nullptr, 16);
+		    const auto baseAddress = std::stoull(Workspace::GetProject().baseAddress, nullptr, 16);
 
-		    value = SampleData::ShortHex(baseAddress + offsets[static_cast<size_t>(addOffsetIndex)]->value);
+		    value = Workspace::ShortHex(baseAddress + offsets[static_cast<size_t>(addOffsetIndex)]->value);
 	    });
 
 	constructor.BindFunc(
@@ -1347,7 +1347,7 @@ void LiveWindow::Bind(Rml::DataModelConstructor& constructor)
 		    if (addOffsetIndex < 0 || addOffsetIndex >= static_cast<int>(offsets.size()))
 			    return;
 
-		    value = SampleData::ShortHex(SampleData::FakeAddress(offsets[static_cast<size_t>(addOffsetIndex)]->name));
+		    value = Workspace::ShortHex(Workspace::FakeAddress(offsets[static_cast<size_t>(addOffsetIndex)]->name));
 	    });
 
 	constructor.Bind("search_query", &searchQuery);

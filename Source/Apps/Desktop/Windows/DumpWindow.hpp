@@ -9,6 +9,4 @@ namespace DumpWindow
 	void Update();
 
 	void Start();
-
-	void Fail();
 }

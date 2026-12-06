@@ -1,7 +1,16 @@
 #include "Apps/Desktop/Windows/MenuBar.hpp"
 
 #include "Core/Base/Logger.hpp"
-#include "Apps/Desktop/SampleData.hpp"
+#include "Apps/Desktop/Session.hpp"
+#include "Apps/Desktop/Windows/EngineConfigDialog.hpp"
+#include "Apps/Desktop/Windows/ProjectPicker.hpp"
+#include "Apps/Desktop/Workspace.hpp"
+#include "Core/Dump/NameDump.hpp"
+#include "Core/Dump/StructDefinitionsDump.hpp"
+#include "Core/Export/DumpspaceGenerator.hpp"
+#include "Core/Export/FeatureFlags.hpp"
+#include "Core/Export/MdkGenerator.hpp"
+#include "Core/Export/SdkGenerator.hpp"
 #include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
@@ -31,17 +40,110 @@ namespace
 		State::CopyText(names, "Copied " + std::to_string(undefinedTypes.size()) + " names");
 	}
 
-	void RunGenerator(const Rml::String& title, const std::string& firstStep, const Rml::String& toastMessage)
+	void RunExport(const Rml::String& title, Session::JobWork work, const Rml::String& toastMessage)
 	{
-		State::RunProcessing(title, { firstStep, "Done!" }, [toastMessage]
+		if (!Session::HasDump())
+		{
+			State::ShowToast("Dump a game or load a project first");
+			return;
+		}
+
+		State::RunProcessing(title, std::move(work), [toastMessage]
 		                     { State::ShowToast(toastMessage); });
+	}
+
+	void GenerateSdk(const int featureFlags, const Rml::String& title)
+	{
+		RunExport(
+		    title, [featureFlags](DumpProgress& progress, std::string& error)
+		    {
+			    if (SdkGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), featureFlags, progress))
+				    return true;
+
+			    error = "Writing the SDK failed. The log has the details.";
+			    return false; },
+		    "SDK written to " + (Session::ProjectDirectory() / "SDK").string());
+	}
+
+	void GenerateMdk()
+	{
+		RunExport(
+		    "Generating MDK", [](DumpProgress& progress, std::string& error)
+		    {
+			    if (MdkGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), progress))
+				    return true;
+
+			    error = "Writing the MDK failed. The log has the details.";
+			    return false; },
+		    "MDK written to " + (Session::ProjectDirectory() / "MDK").string());
+	}
+
+	void GenerateDumpspace()
+	{
+		RunExport(
+		    "Generating Dumpspace files", [](DumpProgress& progress, std::string& error)
+		    {
+			    if (DumpspaceGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), progress))
+				    return true;
+
+			    error = "Writing the Dumpspace files failed. The log has the details.";
+			    return false; },
+		    "Dumpspace files written to " + (Session::ProjectDirectory() / "Dumpspace").string());
+	}
+
+	void GenerateNames()
+	{
+		RunExport(
+		    "Generating FName dump", [](DumpProgress& progress, std::string& error)
+		    {
+			    if (NameDump::Generate(Session::Names(), Session::ProjectDirectory(), progress))
+				    return true;
+
+			    error = "Writing FNames.txt failed.";
+			    return false; },
+		    "FNames.txt written to " + Session::ProjectDirectory().string());
+	}
+
+	void SaveProject()
+	{
+		const auto path = Session::ProjectDirectory() / (State::projectName + ".uedproj");
+
+		RunExport(
+		    "Saving project", [path](DumpProgress&, std::string& error)
+		    { return Session::SaveProject(path, error); },
+		    "Saved " + path.filename().string());
+	}
+
+	void SaveStructDefinitions()
+	{
+		if (!Session::HasDump())
+			return;
+
+		if (!StructDefinitionsDump::Generate(Session::Database(), Session::ProjectDirectory()))
+		{
+			State::ShowToast("Couldn't write StructDefinitions.txt");
+			return;
+		}
+
+		State::ShowToast("Wrote StructDefinitions.txt");
+	}
+
+	void OpenEngineConfig()
+	{
+		if (!State::process && Session::GetConfigSource() == Session::ConfigSource::None)
+		{
+			State::ShowToast("Attach to the game first");
+			return;
+		}
+
+		EngineConfigDialog::Open();
 	}
 
 	void CopyPackageNames()
 	{
 		std::string names;
 
-		for (const auto& packageEntry : SampleData::Packages())
+		for (const auto& packageEntry : Workspace::Packages())
 		{
 			if (!names.empty())
 				names += '\n';
@@ -49,25 +151,8 @@ namespace
 			names += packageEntry.name;
 		}
 
-		State::CopyText(names, "Copied " + SampleData::FormatCount(SampleData::Packages().size()) + " package names");
+		State::CopyText(names, "Copied " + Workspace::FormatCount(Workspace::Packages().size()) + " package names");
 		Logger::Log(LogLevel::Info, "PACKAGE", "Copied Package names to clipboard!");
-	}
-
-	void LoadProject()
-	{
-		const auto& project = SampleData::GetProject();
-		const auto projectFile = project.workingDirectory + "\\" + project.projectName + ".uedproj";
-
-		State::RunProcessing(
-		    "Loading project", { "Loading project " + projectFile, "Project loaded!" },
-		    []
-		    {
-			    State::projectName = SampleData::GetProject().projectName;
-			    State::offline = true;
-
-			    EditorWindow::Reset();
-			    State::SetScreen("editor");
-		    });
 	}
 
 	void StartLiveEditor()
@@ -82,29 +167,29 @@ namespace
 
 	void RunMenuAction(const Rml::String& action)
 	{
-		const auto workingDirectory = State::ProjectFolder();
-
 		if (action == "load_project")
-			LoadProject();
+			ProjectPicker::Open();
 		else if (action == "save_project")
-			State::RunProcessing("Saving project", { "Saving to disk...", "Saved!" });
+			SaveProject();
 		else if (action == "generate_sdk")
-			RunGenerator("Generating SDK", "Creating SDK...", "SDK written to " + workingDirectory + "\\SDK");
+			GenerateSdk(FeatureFlags::Sdk::Stable, "Generating SDK");
 		else if (action == "generate_internal_sdk")
-			RunGenerator("Generating internal SDK", "Creating SDK...", "Internal SDK written to " + workingDirectory + "\\SDK");
+			GenerateSdk(FeatureFlags::Sdk::ExperimentalInternal, "Generating internal SDK");
 		else if (action == "generate_mdk")
-			RunGenerator("Generating MDK", "Creating MDK...", "MDK written to " + workingDirectory + "\\MDK");
+			GenerateMdk();
 		else if (action == "generate_dumpspace")
-			RunGenerator("Generating Dumpspace files", "Creating Dumpspace files...", "Dumpspace files written to " + workingDirectory + "\\Dumpspace");
+			GenerateDumpspace();
 		else if (action == "generate_fnames")
-			RunGenerator("Generating FName dump", "Creating FNames file...", "FNames.txt written");
+			GenerateNames();
+		else if (action == "engine_config")
+			OpenEngineConfig();
 		else if (action == "export_log")
 			LogWindow::ExportLog();
 		else if (action == "undefined_structs")
 		{
 			Logger::Log(LogLevel::Info, "PACKAGEWINDOW", "Getting undefined structs...");
 			Logger::Log(LogLevel::Info, "PACKAGEWINDOW", "Done!");
-			undefinedTypes = SampleData::UndefinedTypes();
+			undefinedTypes = Session::Database().UnknownTypes();
 
 			State::Dirty("undefined_types");
 			State::OpenDialog("undefined");
@@ -114,10 +199,7 @@ namespace
 		else if (action == "copy_package_names")
 			CopyPackageNames();
 		else if (action == "save_changes")
-		{
-			Logger::Log(LogLevel::Info, "ENGINECORE", "Saved StructDefinitions.h to %s", workingDirectory.c_str());
-			State::ShowToast("Wrote StructDefinitions.h");
-		}
+			SaveStructDefinitions();
 		else if (action == "toggle_guess_class")
 			LiveWindow::ToggleGuessClass();
 		else if (action == "clear_superclass_cache")

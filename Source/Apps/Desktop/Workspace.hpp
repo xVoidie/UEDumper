@@ -1,9 +1,8 @@
 #pragma once
 
-#include "Core/Base/Logger.hpp"
+#include "Core/Reflection/Database.hpp"
 
 #include <cstdint>
-#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -11,7 +10,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace SampleData
+namespace Workspace
 {
 	struct Member
 	{
@@ -92,19 +91,6 @@ namespace SampleData
 		std::vector<std::string> flags;
 	};
 
-	struct LogSeed
-	{
-		LogLevel level = LogLevel::Info;
-		std::string origin;
-		std::string message;
-	};
-
-	struct DumpStage
-	{
-		std::string label;
-		int total = 0;
-	};
-
 	struct Project
 	{
 		std::string dumperVersion;
@@ -131,19 +117,19 @@ namespace SampleData
 		std::string style;
 	};
 
-	bool Load(const std::filesystem::path& path);
+	void Populate(const Reflection::Database& database);
+
+	void Clear();
+
+	void SetProject(Project project);
+
+	void SetOffsets(std::vector<Offset> offsets);
 
 	const Project& GetProject();
 
 	const std::vector<Package>& Packages();
 
 	const std::vector<Offset>& Offsets();
-
-	const std::vector<LogSeed>& Log();
-
-	const std::vector<LogSeed>& ReadmeErrors();
-
-	const std::vector<DumpStage>& DumpStages();
 
 	const LiveSettings& Live();
 

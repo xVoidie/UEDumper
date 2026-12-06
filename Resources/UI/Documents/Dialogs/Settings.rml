@@ -56,18 +56,11 @@
 				</div>
 
 				<div class="settings-section">
-					<h3><span>FName settings</span><span class="help-dot"><span>?</span></span><span class="faint small">Set at compile time in EngineSettings.h</span></h3>
+					<h3><span class="icon icon-13">&#xf1c9;</span><span>Engine config</span></h3>
+					<div class="settings-row"><span class="settings-label">File</span><span class="mono">{{config_path}}</span></div>
 					<div class="settings-row">
-						<span class="settings-label mono">USE_FNAME_ENCRYPTION</span>
-						<label class="checkbox"><input type="checkbox" disabled=""/><span>Off</span></label>
-					</div>
-					<div class="settings-row">
-						<span class="settings-label mono">WITH_CASE_PRESERVING_NAME</span>
-						<label class="checkbox"><input type="checkbox" disabled=""/><span>Off</span></label>
-					</div>
-					<div class="settings-row">
-						<span class="settings-label mono">BREAK_IF_INVALID_NAME</span>
-						<label class="checkbox"><input type="checkbox" checked="" disabled=""/><span>On</span></label>
+						<span class="settings-label">Offsets and layouts</span>
+						<button class="button button-small" data-attrif-disabled="!process_found" data-event-click="menu_action('engine_config')"><span class="icon icon-13">&#xf044;</span><span>Edit</span></button>
 					</div>
 				</div>
 			</div>

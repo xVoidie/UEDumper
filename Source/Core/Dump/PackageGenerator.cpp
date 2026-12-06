@@ -70,7 +70,7 @@ namespace
 	{
 		Logger::Log(LogLevel::Debug, "ENGINECORE", "Caching FNames...");
 
-		progress.Begin(static_cast<int64_t>(objectAddresses.size()));
+		progress.BeginPhase(1, static_cast<int64_t>(objectAddresses.size()));
 
 		bool isFirstValidObject = true;
 
@@ -406,7 +406,7 @@ namespace PackageGenerator
 		Logger::Log(LogLevel::Debug, "ENGINECORE", "adding overriding unknown members....");
 		RegisterPredefinedStructs(database, engine.Offsets(), usesLowercaseStruct);
 
-		progress.Begin(static_cast<int64_t>(objectAddresses.size()));
+		progress.BeginPhase(2, static_cast<int64_t>(objectAddresses.size()));
 
 		std::unordered_map<std::string, std::vector<UObject>> objectsByPackage;
 		int structCount = 0;
@@ -442,7 +442,7 @@ namespace PackageGenerator
 		if (enumCount == 0)
 			Logger::Log(LogLevel::Warning, "ENGINECORE", "WARN: No Enum objects found");
 
-		progress.Begin(static_cast<int64_t>(objectsByPackage.size()));
+		progress.BeginPhase(3, static_cast<int64_t>(objectsByPackage.size()));
 		Logger::Log(LogLevel::Info, "ENGINECORE", "Total packages: %zu", objectsByPackage.size());
 
 		Reflection::Package basicType;

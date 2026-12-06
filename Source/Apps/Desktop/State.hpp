@@ -1,10 +1,12 @@
 #pragma once
 
+#include "Apps/Desktop/Session.hpp"
 #include "Core/System/Process.hpp"
 
 #include <RmlUi/Core/DataModelHandle.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <optional>
 #include <string>
@@ -13,7 +15,6 @@
 namespace State
 {
 	inline Rml::String screen = "start";
-	inline bool configured = true;
 	inline bool offline = false;
 	inline Rml::String dialog;
 	inline Rml::String projectName;
@@ -40,10 +41,11 @@ namespace State
 
 	std::string ProjectFolder();
 
+	std::string DisplayPath(const std::filesystem::path& path);
+
 	void ShowToast(const Rml::String& message);
 
 	void CopyText(const Rml::String& text, const Rml::String& toastMessage);
 
-	void RunProcessing(
-	    const Rml::String& title, const std::vector<std::string>& steps, std::function<void()> onDone = {});
+	void RunProcessing(const Rml::String& title, Session::JobWork work, std::function<void()> onSuccess = {});
 }

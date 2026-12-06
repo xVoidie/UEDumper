@@ -68,7 +68,7 @@
 			<button class="palette-trigger" data-if="has_packages" data-event-click="menu_action('open_palette')">
 				<span class="icon icon-13">&#xf002;</span><span>Go to object</span><span class="kbd push-right"><span>Ctrl K</span></span>
 			</button>
-			<span class="chip"><span>{{engine_short}}</span></span>
+			<span class="chip" data-if="engine_short != ''"><span>{{engine_short}}</span></span>
 			<span class="chip" data-class-attached="status_state == 'attached'" data-class-live="status_state == 'live'" data-class-busy="status_state == 'busy'">
 				<span class="dot"></span><span>{{status_text}}</span>
 			</span>

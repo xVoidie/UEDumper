@@ -32,7 +32,7 @@
 					</div>
 				</div>
 				<div class="card-body">
-					<p class="muted">UEDumper ran into an error it can't recover from and has to close.</p>
+					<p class="muted">The dump stopped. Check the engine config and the log, then try again.</p>
 					<div class="error-box">{{dump_error}}</div>
 					<div class="stages">
 						<div class="stage" data-for="stage : dump_stages" data-class-done="stage.state == 'done'" data-class-failed="stage.state == 'failed'" data-class-pending="stage.state == 'pending'">
@@ -55,7 +55,7 @@
 						<span class="icon">&#xf0c5;</span><span>Copy error</span>
 					</button>
 					<span class="spacer"></span>
-					<button class="button button-danger" data-event-click="exit_application"><span>Exit</span></button>
+					<button class="button button-primary" data-event-click="dump_back"><span class="icon">&#xf060;</span><span>Back</span></button>
 				</div>
 			</div>
 		</div>

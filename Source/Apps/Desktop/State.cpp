@@ -1,7 +1,9 @@
 #include "Apps/Desktop/State.hpp"
 
 #include "Core/Base/Logger.hpp"
-#include "Apps/Desktop/SampleData.hpp"
+#include "Apps/Desktop/Platform/Window.hpp"
+#include "Apps/Desktop/Session.hpp"
+#include "Apps/Desktop/Workspace.hpp"
 
 #include <RmlUi/Core/Core.h>
 #include <RmlUi/Core/SystemInterface.h>
@@ -14,7 +16,6 @@ namespace
 	using Clock = std::chrono::steady_clock;
 
 	constexpr auto toastDuration = std::chrono::milliseconds(1600);
-	constexpr auto processingDuration = std::chrono::milliseconds(1000);
 
 	Rml::DataModelHandle modelHandle;
 
@@ -27,20 +28,21 @@ namespace
 
 	Rml::String processingTitle;
 	Rml::String processingWidth = "0%";
-	Clock::time_point processingStartTime;
-	std::vector<std::string> processingSteps;
-	std::function<void()> processingDone;
+
+	Rml::String EngineVersionText()
+	{
+		if (Session::GetConfigSource() == Session::ConfigSource::None)
+			return "No engine config";
+
+		return "Unreal Engine " + std::string(EngineVersionName(Session::Config().version));
+	}
 
 	Rml::String EngineShortName()
 	{
-		auto engineVersion = SampleData::GetProject().engineVersion;
+		if (Session::GetConfigSource() == Session::ConfigSource::None)
+			return {};
 
-		constexpr std::string_view enginePrefix = "Unreal Engine";
-
-		if (engineVersion.starts_with(enginePrefix))
-			engineVersion.replace(0, enginePrefix.size(), "UE");
-
-		return engineVersion;
+		return "UE " + std::string(EngineVersionName(Session::Config().version));
 	}
 
 	void UpdateToast()
@@ -57,25 +59,18 @@ namespace
 		if (State::dialog != "processing")
 			return;
 
-		const auto elapsed = Clock::now() - processingStartTime;
-		const double progress = std::min(1.0, std::chrono::duration<double>(elapsed) / processingDuration);
+		const auto& progress = Session::Progress();
+		const int64_t total = progress.total;
+		const int64_t done = progress.done;
+		const int percent = total > 0 ? static_cast<int>(std::min<int64_t>(100, done * 100 / total)) : 0;
 
-		processingWidth = std::format("{}%", static_cast<int>(progress * 100.0));
-		modelHandle.DirtyVariable("processing_width");
+		auto width = std::format("{}%", percent);
 
-		if (progress < 1.0)
+		if (width == processingWidth)
 			return;
 
-		for (size_t index = 1; index < processingSteps.size(); index++)
-			Logger::Log(LogLevel::Info, "PACKAGEWINDOW", "%s", processingSteps[index].c_str());
-
-		State::CloseDialog();
-
-		auto onDone = std::move(processingDone);
-		processingDone = {};
-
-		if (onDone)
-			onDone();
+		processingWidth = std::move(width);
+		modelHandle.DirtyVariable("processing_width");
 	}
 }
 
@@ -84,7 +79,6 @@ void State::Bind(Rml::DataModelConstructor& constructor)
 	rmluiVersion = Rml::GetVersion();
 
 	constructor.Bind("screen", &screen);
-	constructor.Bind("configured", &configured);
 	constructor.Bind("offline", &offline);
 	constructor.Bind("dialog", &dialog);
 	constructor.Bind("project_name", &projectName);
@@ -103,18 +97,18 @@ void State::Bind(Rml::DataModelConstructor& constructor)
 	constructor.BindFunc("has_packages", [](Rml::Variant& value)
 	                     { value = HasPackages(); });
 	constructor.BindFunc("engine_version", [](Rml::Variant& value)
-	                     { value = SampleData::GetProject().engineVersion; });
+	                     { value = EngineVersionText(); });
 	constructor.BindFunc("engine_short", [](Rml::Variant& value)
 	                     { value = EngineShortName(); });
 	constructor.BindFunc("process_name", [](Rml::Variant& value)
 	                     { value = process ? process->Name() : Rml::String(); });
 	constructor.BindFunc(
 	    "base_address", [](Rml::Variant& value)
-	    { value = process ? SampleData::Hex(process->MainModule().baseAddress, 12) : Rml::String(); });
+	    { value = process ? Workspace::Hex(process->MainModule().baseAddress, 12) : Rml::String(); });
 
 	constructor.BindFunc(
 	    "process_id_text", [](Rml::Variant& value)
-	    { value = process ? SampleData::Hex(process->Id(), 5) : Rml::String(); });
+	    { value = process ? Workspace::Hex(process->Id(), 5) : Rml::String(); });
 
 	constructor.BindFunc(
 	    "status_text",
@@ -218,13 +212,17 @@ bool State::HasPackages()
 
 std::string State::ProjectFolder()
 {
-	auto folder = SampleData::GetProject().workingDirectory;
-	const auto& sampleName = SampleData::GetProject().projectName;
+	return DisplayPath(Session::ProjectDirectory());
+}
 
-	if (const auto position = folder.rfind(sampleName); position != std::string::npos && !projectName.empty())
-		folder.replace(position, sampleName.size(), projectName);
+std::string State::DisplayPath(const std::filesystem::path& path)
+{
+	const auto relative = path.lexically_relative(Window::GetBaseDirectory());
 
-	return folder;
+	if (relative.empty() || *relative.begin() == "..")
+		return path.string();
+
+	return relative.string();
 }
 
 void State::ShowToast(const Rml::String& message)
@@ -244,20 +242,30 @@ void State::CopyText(const Rml::String& text, const Rml::String& toastMessage)
 	ShowToast(toastMessage);
 }
 
-void State::RunProcessing(
-    const Rml::String& title, const std::vector<std::string>& steps, std::function<void()> onDone)
+void State::RunProcessing(const Rml::String& title, Session::JobWork work, std::function<void()> onSuccess)
 {
 	processingTitle = title;
 	processingWidth = "0%";
-	processingStartTime = Clock::now();
-	processingSteps = steps;
-	processingDone = std::move(onDone);
-
-	if (!steps.empty())
-		Logger::Log(LogLevel::Info, "PACKAGEWINDOW", "%s", steps.front().c_str());
 
 	modelHandle.DirtyVariable("processing_title");
 	modelHandle.DirtyVariable("processing_width");
 
 	OpenDialog("processing");
+
+	Session::RunJob(
+	    std::move(work),
+	    [title, onSuccess = std::move(onSuccess)](const bool succeeded, const std::string& error)
+	    {
+		    CloseDialog();
+
+		    if (!succeeded)
+		    {
+			    Logger::Log(LogLevel::Error, "MAIN", "%s failed: %s", title.c_str(), error.c_str());
+			    ShowToast(error);
+			    return;
+		    }
+
+		    if (onSuccess)
+			    onSuccess();
+	    });
 }
