@@ -2,6 +2,7 @@
 
 #include "Core/Base/Logger.hpp"
 #include "Apps/Desktop/SampleData.hpp"
+#include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
 #include "Apps/Desktop/Windows/LiveWindow.hpp"
@@ -13,7 +14,6 @@
 namespace
 {
 	Rml::String openMenu;
-	bool lightTheme = false;
 	std::vector<Rml::String> undefinedTypes;
 
 	void CopyUndefinedTypes()
@@ -158,7 +158,7 @@ namespace
 void MenuBar::Bind(Rml::DataModelConstructor& constructor)
 {
 	constructor.Bind("open_menu", &openMenu);
-	constructor.Bind("light_theme", &lightTheme);
+	constructor.Bind("light_theme", &Settings::lightTheme);
 
 	constructor.Bind("undefined_types", &undefinedTypes);
 

@@ -1,8 +1,10 @@
 #include "Apps/Desktop/Interface.hpp"
 
 #include "Core/Base/Logger.hpp"
+#include "Apps/Desktop/Automation.hpp"
 #include "Apps/Desktop/Platform/Window.hpp"
 #include "Apps/Desktop/SampleData.hpp"
+#include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/DumpWindow.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
@@ -199,6 +201,7 @@ namespace
 		Palette::Bind(constructor);
 		ProcessPicker::Bind(constructor);
 		LogWindow::Bind(constructor);
+		Automation::Bind(constructor);
 
 		model = constructor.GetModelHandle();
 		State::SetModel(model);
@@ -305,6 +308,13 @@ void Interface::Update()
 	Palette::Update(model);
 	ProcessPicker::Update(model);
 	LogWindow::Update(model);
+	Automation::Update(model);
+
+	const bool settingsChanged = model.IsVariableDirty("light_theme") || model.IsVariableDirty("log_show_all") ||
+	                             model.IsVariableDirty("mcp_enabled") || model.IsVariableDirty("mcp_port");
+
+	if (settingsChanged)
+		Settings::Save();
 
 	context->Update();
 

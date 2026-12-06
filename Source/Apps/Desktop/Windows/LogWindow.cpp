@@ -3,6 +3,7 @@
 #include "Core/Base/Logger.hpp"
 #include "Apps/Desktop/Interface.hpp"
 #include "Apps/Desktop/Platform/Window.hpp"
+#include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
 
 #include <RmlUi/Core/Context.h>
@@ -37,7 +38,6 @@ namespace
 	float dockHeight = 220.0f;
 	Rml::String dockHeightStyle = "220dp";
 
-	bool showAllLevels = false;
 	bool autoScroll = true;
 
 	int shownRevision = -1;
@@ -76,9 +76,9 @@ namespace
 
 	void SetLogLevel(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList& arguments)
 	{
-		showAllLevels = !arguments.empty() && arguments[0].Get<bool>();
+		Settings::showAllLogLevels = !arguments.empty() && arguments[0].Get<bool>();
 
-		Logger::SetLogLevel(showAllLevels ? LogLevel::All : LogLevel::Normal);
+		Logger::SetLogLevel(Settings::showAllLogLevels ? LogLevel::All : LogLevel::Normal);
 
 		model.DirtyVariable("log_show_all");
 	}
@@ -109,7 +109,7 @@ void LogWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("last_level", &lastLevel);
 	constructor.Bind("dock_collapsed", &dockCollapsed);
 	constructor.Bind("dock_height", &dockHeightStyle);
-	constructor.Bind("log_show_all", &showAllLevels);
+	constructor.Bind("log_show_all", &Settings::showAllLogLevels);
 	constructor.Bind("auto_scroll", &autoScroll);
 
 	constructor.BindEventCallback("set_log_level", &SetLogLevel);

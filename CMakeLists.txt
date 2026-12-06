@@ -54,6 +54,28 @@ if (MSVC)
     target_compile_options(uedumper_core PUBLIC /utf-8 /permissive- /Zc:__cplusplus /MP)
 endif ()
 
+file(GLOB_RECURSE UEDUMPER_SCRIPT_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Source/Script/*.cpp"
+    "${CMAKE_SOURCE_DIR}/Source/Script/*.hpp"
+)
+
+add_library(uedumper_script STATIC ${UEDUMPER_SCRIPT_SOURCES})
+
+source_group(TREE "${CMAKE_SOURCE_DIR}/Source" PREFIX "Source" FILES ${UEDUMPER_SCRIPT_SOURCES})
+
+target_link_libraries(uedumper_script PUBLIC uedumper_core PRIVATE uedumper_sol)
+
+file(GLOB_RECURSE UEDUMPER_MCP_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Source/Mcp/*.cpp"
+    "${CMAKE_SOURCE_DIR}/Source/Mcp/*.hpp"
+)
+
+add_library(uedumper_mcp STATIC ${UEDUMPER_MCP_SOURCES})
+
+source_group(TREE "${CMAKE_SOURCE_DIR}/Source" PREFIX "Source" FILES ${UEDUMPER_MCP_SOURCES})
+
+target_link_libraries(uedumper_mcp PUBLIC uedumper_core uedumper_script uedumper_json PRIVATE uedumper_httplib)
+
 file(GLOB_RECURSE UEDUMPER_DESKTOP_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/Source/Apps/Desktop/*.cpp"
     "${CMAKE_SOURCE_DIR}/Source/Apps/Desktop/*.hpp"
@@ -65,8 +87,11 @@ source_group(TREE "${CMAKE_SOURCE_DIR}/Source" PREFIX "Source" FILES ${UEDUMPER_
 
 target_link_libraries(UEDumper PRIVATE
     uedumper_core
+    uedumper_script
+    uedumper_mcp
     uedumper_rmlui
     uedumper_json
+    uedumper_toml
     uedumper_stb
 )
 

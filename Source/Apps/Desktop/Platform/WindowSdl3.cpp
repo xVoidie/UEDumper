@@ -210,11 +210,24 @@ float Window::GetDisplayScale()
 	return scale > 0.0f ? scale : 1.0f;
 }
 
-std::filesystem::path Window::GetResourceDirectory()
+std::filesystem::path Window::GetBaseDirectory()
 {
 	const char* basePath = SDL_GetBasePath();
 
-	return std::filesystem::path(basePath ? basePath : "") / "UI";
+	return std::filesystem::path(basePath ? basePath : "");
+}
+
+std::filesystem::path Window::GetResourceDirectory()
+{
+	return GetBaseDirectory() / "UI";
+}
+
+void Window::Wake()
+{
+	SDL_Event event{};
+	event.type = SDL_EVENT_USER;
+
+	SDL_PushEvent(&event);
 }
 
 bool Window::ProcessEvents(Rml::Context* context)

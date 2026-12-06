@@ -9,6 +9,33 @@ target_include_directories(uedumper_stb SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE
 add_library(uedumper_aes STATIC AES/AES.cpp)
 target_include_directories(uedumper_aes SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 
+add_library(uedumper_toml INTERFACE)
+target_include_directories(uedumper_toml SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(uedumper_toml INTERFACE TOML_EXCEPTIONS=0)
+
+file(GLOB UEDUMPER_LUA_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Lua/*.c")
+
+add_library(uedumper_lua STATIC ${UEDUMPER_LUA_SOURCES})
+target_include_directories(uedumper_lua SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/Lua")
+
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_definitions(uedumper_lua PRIVATE LUA_USE_LINUX)
+    target_link_libraries(uedumper_lua PRIVATE ${CMAKE_DL_LIBS} m)
+endif ()
+
+add_library(uedumper_sol INTERFACE)
+target_include_directories(uedumper_sol SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(uedumper_sol INTERFACE SOL_ALL_SAFETIES_ON=1)
+target_link_libraries(uedumper_sol INTERFACE uedumper_lua)
+
+add_library(uedumper_httplib INTERFACE)
+target_include_directories(uedumper_httplib SYSTEM INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
+
+if (WIN32)
+    target_compile_definitions(uedumper_httplib INTERFACE _WIN32_WINNT=0x0A00)
+    target_link_libraries(uedumper_httplib INTERFACE ws2_32)
+endif ()
+
 if (NOT WIN32 AND NOT UEDUMPER_FETCH_DEPENDENCIES)
     find_package(SDL3 CONFIG QUIET)
     find_package(Freetype QUIET)

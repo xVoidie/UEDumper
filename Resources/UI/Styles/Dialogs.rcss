@@ -121,6 +121,15 @@
 	color: var(--fg-3);
 }
 
+.settings-port {
+	width: 90dp;
+	flex: none;
+}
+
+.error-text {
+	color: var(--error);
+}
+
 .help-dot {
 	width: 16dp;
 	height: 16dp;

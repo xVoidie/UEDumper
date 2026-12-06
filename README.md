@@ -20,6 +20,49 @@ The sample data is `Resources/UI/SampleData.json`, exported from the design's `d
 
 **F8** toggles the RmlUi debugger, which shows the element tree and the computed styles.
 
+## Settings
+The theme, the log level and the MCP server settings are saved to `UEDumper.toml` next to the executable whenever they change:
+
+```toml
+[Interface]
+LogLevel = 'normal' # or 'all'
+Theme = 'dark'      # or 'light'
+
+[Mcp]
+Enabled = false
+Port = 8765
+```
+
+A file that doesn't parse is reported in the log with its line and column, and the defaults are used.
+
+## Lua
+`ScriptEngine` (`Source/Script`) runs Lua 5.4 against the attached process. Globals persist between runs, and a run is stopped after 5 seconds. The base, coroutine, string, table, math and utf8 libraries are available; `io`, `os` and `debug` are not.
+
+| Function | Does |
+|---|---|
+| `Process.IsAttached()`, `Process.Id()`, `Process.Name()` | The attached process |
+| `Process.Base()`, `Process.MainModule()` | Main module base address, or a table with `Name`, `Path`, `Base` and `Size` |
+| `Process.Modules()`, `Process.FindModule(name)` | All loaded modules, or one by file name |
+| `Process.ReadU8/U16/U32/U64/I8/I16/I32/I64/Float/Double/Pointer(address)` | Read a value; unreadable memory reads as 0 |
+| `Process.WriteU8/.../Double(address, value)` | Write a value, returns whether it was written |
+| `Process.ReadBytes(address, count)`, `Process.WriteBytes(address, bytes)` | Raw bytes as a Lua string |
+| `Process.ReadString(address, maxLength)`, `Process.ReadWideString(address, maxLength)` | Null-terminated text, UTF-16 converted to UTF-8 |
+| `Hex(value, width)` | Formats a number as `0x…` |
+| `print(...)`, `Log(...)` | Output returned to the caller; `Log` also writes to UEDumper's log |
+
+## MCP server
+*About & settings → MCP server* starts a [Model Context Protocol](https://modelcontextprotocol.io) server on `http://127.0.0.1:<port>/mcp` (Streamable HTTP, JSON responses). It only listens on localhost and refuses requests whose `Origin` isn't localhost. Tool calls run on the UI thread between frames, so they see the same state as the interface.
+
+| Tool | Does |
+|---|---|
+| `get_process` | Name, PID and main module of the attached process |
+| `list_modules` | Loaded modules, optionally filtered by name |
+| `read_memory` | Hex dump of up to 4096 bytes |
+| `run_lua` | Runs Lua with the API above and returns its output |
+| `get_log` | The newest log entries |
+
+To connect a client, add the address as an HTTP MCP server, for example `claude mcp add --transport http uedumper http://127.0.0.1:8765/mcp`.
+
 ## Building
 Requirements and commands are the same as the remake: CMake 3.28+, Ninja and a C++23 compiler.
 
@@ -40,7 +83,11 @@ The output goes to `Output/<Platform>/<Configuration>/`, with the interface file
 | SDL3 | System on Linux, downloaded on Windows | Window, input, clipboard |
 | FreeType | System on Linux, downloaded on Windows | Font rendering for RmlUi |
 | stb_image | `ThirdParty/stb` | Loading PNG images |
-| nlohmann/json | `ThirdParty/nlohmann` | Reading the sample data |
+| nlohmann/json | `ThirdParty/nlohmann` | Sample data and MCP messages |
+| toml++ 3.5.1 | `ThirdParty/toml++` | Settings and, later, engine layouts |
+| Lua 5.4.9 | `ThirdParty/Lua` | Scripting |
+| sol2 3.5.0 | `ThirdParty/sol` | C++ bindings for Lua |
+| cpp-httplib 0.70.0 | `ThirdParty/httplib` | HTTP for the MCP server |
 | AES | `ThirdParty/AES` | Carried over for the dumper port |
 | Inter 4.1, JetBrains Mono 2.304 | `Resources/UI/Fonts` (SIL OFL) | Text and code |
 | Font Awesome Free 6.7.2 (Solid) | `Resources/UI/Fonts/FontAwesome-Solid.ttf` (SIL OFL) | Icons |
@@ -50,13 +97,15 @@ On Linux the window opens on native Wayland when available and falls back to X11
 The vendored RmlUi has one change: `DataViewFor` sorts before the other views on the same element depth (`ThirdParty/RmlUi/Source/Core/DataViewDefault.cpp`). Without it, shrinking a nested list updates bindings of rows that are about to be removed and logs "Data array index out of bounds".
 
 ## Layout
-The dumper itself lives in `Source/Core`, built as the static library `uedumper_core` with no UI code. Front ends under `Source/Apps` link against it.
+The dumper itself lives in `Source/Core`, built as the static library `uedumper_core` with no UI code. `Source/Script` (`uedumper_script`) and `Source/Mcp` (`uedumper_mcp`) build on it, and front ends under `Source/Apps` link against all three.
 
 | Folder | Contents |
 |---|---|
 | `Source/Core/Base` | Logger and platform helpers |
 | `Source/Core/System` | `Process`: lists and finds running processes, attaches to one, lists its modules and reads and writes its memory. `ProcessLinux.cpp` uses `/proc` and `process_vm_readv`/`writev`, `ProcessWindows.cpp` uses Toolhelp and `Read`/`WriteProcessMemory` |
-| `Source/Apps/Desktop` | The RmlUi app, built as `UEDumper`: `Main.cpp`, `Interface.*`, `State.*`, `SampleData.*` |
+| `Source/Script` | `ScriptEngine`: Lua state, the `Process` bindings and the time limit |
+| `Source/Mcp` | `McpServer` (JSON-RPC over HTTP, tool registry, main-thread queue) and `McpTools` (the tools above) |
+| `Source/Apps/Desktop` | The RmlUi app, built as `UEDumper`: `Main.cpp`, `Interface.*`, `State.*`, `Settings.*`, `Automation.*` (script engine and MCP server), `SampleData.*` |
 | `Source/Apps/Desktop/Platform` | SDL3 window, OpenGL 3 context and the RmlUi system and render interfaces |
 | `Source/Apps/Desktop/Windows` | One file per part of the screen: `MenuBar`, `HelloWindow`, `DumpWindow`, `EditorWindow`, `LiveWindow`, `Palette`, `ProcessPicker`, `LogWindow` |
 
@@ -67,7 +116,7 @@ Planned folders, each created when its first code lands:
 | Folder | Contents |
 |---|---|
 | `Source/Core/System` | Encryption hooks around memory reads |
-| `Source/Core/Layout` | Engine layout loaded from `.ini` files: member offsets such as `ClassPrivate` and `OuterPrivate`, FName stride, flags |
+| `Source/Core/Layout` | Engine layout loaded from `.toml` files: member offsets such as `ClassPrivate` and `OuterPrivate`, FName stride, flags |
 | `Source/Core/Detect` | Engine version and layout auto-detection |
 | `Source/Core/Objects` | Walking GObjects and the FName pool through the layout |
 | `Source/Core/Reflection` | Packages, classes, structs, enums and functions |
@@ -75,9 +124,8 @@ Planned folders, each created when its first code lands:
 | `Source/Core/Export` | SDK, MDK, Dumpspace and FName dump writers |
 | `Source/Core/Live` | Live values, inspectors and the path finder |
 | `Source/Core/Project` | Saving and loading projects |
-| `Source/Script` | Lua bindings |
 | `Source/Apps/Cli` | Command-line front end |
-| `Data/Layouts` | Shipped layout `.ini` files per engine version |
+| `Data/Layouts` | Shipped layout `.toml` files per engine version |
 | `Data/Scripts` | Example Lua scripts, such as decryption callbacks |
 
 Desktop-only assets stay in `Resources`:

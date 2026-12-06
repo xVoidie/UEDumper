@@ -41,6 +41,21 @@
 				</div>
 
 				<div class="settings-section">
+					<h3><span class="icon icon-13">&#xf1e6;</span><span>MCP server</span><span class="faint small">Lets AI clients read the game and run Lua</span></h3>
+					<div class="settings-row">
+						<span class="settings-label">Server</span>
+						<label class="checkbox"><input type="checkbox" data-checked="mcp_enabled"/><span data-class-error-text="mcp_error != ''">{{mcp_status}}</span></label>
+						<button class="icon-button icon-button-small" data-if="mcp_running" title="Copy the address" data-event-click="copy_mcp_address">
+							<span class="icon icon-12">&#xf0c5;</span>
+						</button>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">Port</span>
+						<input type="text" class="input mono settings-port" data-value="mcp_port" data-attrif-disabled="mcp_enabled"/>
+					</div>
+				</div>
+
+				<div class="settings-section">
 					<h3><span>FName settings</span><span class="help-dot"><span>?</span></span><span class="faint small">Set at compile time in EngineSettings.h</span></h3>
 					<div class="settings-row">
 						<span class="settings-label mono">USE_FNAME_ENCRYPTION</span>
