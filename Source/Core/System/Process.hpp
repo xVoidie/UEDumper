@@ -32,13 +32,13 @@ enum class AttachError
 class Process
 {
 public:
-	static std::vector<RunningProcess> list();
+	static std::vector<RunningProcess> List();
 
-	static uint32_t find(const std::string& processName);
+	static uint32_t Find(const std::string& processName);
 
-	static std::expected<Process, AttachError> attach(uint32_t processId);
+	static std::expected<Process, AttachError> Attach(uint32_t processId);
 
-	static const char* describe(AttachError error);
+	static const char* Describe(AttachError error);
 
 	Process(Process&& other) noexcept;
 
@@ -50,41 +50,41 @@ public:
 
 	~Process();
 
-	uint32_t id() const { return processId; }
+	uint32_t Id() const { return processId; }
 
-	const std::string& name() const { return processName; }
+	const std::string& Name() const { return processName; }
 
-	const Module& mainModule() const { return mainImage; }
+	const Module& MainModule() const { return mainImage; }
 
-	bool isInsideMainModule(uint64_t address) const;
+	bool IsInsideMainModule(uint64_t address) const;
 
-	std::vector<Module> modules() const;
+	std::vector<Module> Modules() const;
 
-	bool read(uint64_t address, void* buffer, size_t size) const;
+	bool Read(uint64_t address, void* buffer, size_t size) const;
 
-	bool write(uint64_t address, const void* buffer, size_t size) const;
+	bool Write(uint64_t address, const void* buffer, size_t size) const;
 
 	template <typename T>
-	T read(const uint64_t address) const
+	T Read(const uint64_t address) const
 	{
 		T value{};
-		read(address, &value, sizeof(T));
+		Read(address, &value, sizeof(T));
 
 		return value;
 	}
 
 	template <typename T>
-	bool write(const uint64_t address, const T& value) const
+	bool Write(const uint64_t address, const T& value) const
 	{
-		return write(address, &value, sizeof(T));
+		return Write(address, &value, sizeof(T));
 	}
 
 private:
 	Process() = default;
 
-	void close();
+	void Close();
 
-	uint64_t readImageSize(uint64_t imageBase) const;
+	uint64_t ReadImageSize(uint64_t imageBase) const;
 
 	uint32_t processId = 0;
 	std::string processName;

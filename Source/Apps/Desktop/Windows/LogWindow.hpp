@@ -9,13 +9,13 @@ namespace Rml
 
 namespace LogWindow
 {
-	void bind(Rml::DataModelConstructor& constructor);
+	void Bind(Rml::DataModelConstructor& constructor);
 
-	void exportLog();
+	void ExportLog();
 
-	void update(Rml::DataModelHandle model);
+	void Update(Rml::DataModelHandle model);
 
-	void scrollToEnd(Rml::ElementDocument* document);
+	void ScrollToEnd(Rml::ElementDocument* document);
 
-	void resizeDock(Rml::DataModelHandle model, float mouseY);
+	void ResizeDock(Rml::DataModelHandle model, float mouseY);
 }

@@ -6,15 +6,15 @@
 
 namespace EditorWindow
 {
-	void bind(Rml::DataModelConstructor& constructor);
+	void Bind(Rml::DataModelConstructor& constructor);
 
-	void update(Rml::DataModelHandle model);
+	void Update(Rml::DataModelHandle model);
 
-	void reset();
+	void Reset();
 
-	void openObject(const std::string& name);
+	void OpenObject(const std::string& name);
 
-	void stepHistory(int direction);
+	void StepHistory(int direction);
 
-	bool closePackageMenu();
+	bool ClosePackageMenu();
 }

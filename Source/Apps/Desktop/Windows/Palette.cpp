@@ -28,7 +28,7 @@ namespace
 	int selectedIndex = 0;
 	std::vector<PaletteResult> results;
 
-	void refreshResults()
+	void RefreshResults()
 	{
 		struct Candidate
 		{
@@ -60,7 +60,7 @@ namespace
 			candidates.push_back({ &name, kind, position, rank * 1000 + name.size() });
 		};
 
-		for (const auto& packageEntry : SampleData::packages())
+		for (const auto& packageEntry : SampleData::Packages())
 		{
 			for (const auto& structEntry : packageEntry.classes)
 				consider(structEntry.name, "class");
@@ -90,27 +90,27 @@ namespace
 			    .before = name.substr(0, candidate.position),
 			    .match = name.substr(candidate.position, matchLength),
 			    .after = name.substr(candidate.position + matchLength),
-			    .where = SampleData::packageOf(name)->name,
+			    .where = SampleData::PackageOf(name)->name,
 			    .selected = static_cast<int>(index) == selectedIndex,
 			});
 		}
 	}
 
-	void openResult(const std::string& id)
+	void OpenResult(const std::string& id)
 	{
-		State::closeDialog();
+		State::CloseDialog();
 
-		EditorWindow::openObject(id);
+		EditorWindow::OpenObject(id);
 	}
 
-	void paletteOpen(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
+	void PaletteOpen(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
 	{
 		if (!arguments.empty())
-			openResult(arguments[0].Get<Rml::String>());
+			OpenResult(arguments[0].Get<Rml::String>());
 	}
 }
 
-void Palette::bind(Rml::DataModelConstructor& constructor)
+void Palette::Bind(Rml::DataModelConstructor& constructor)
 {
 	if (auto handle = constructor.RegisterStruct<PaletteResult>())
 	{
@@ -135,46 +135,46 @@ void Palette::bind(Rml::DataModelConstructor& constructor)
 		    if (!Rml::StringUtilities::StripWhitespace(query).empty())
 			    value = Rml::String("No objects match.");
 		    else
-			    value = "Type to search " + SampleData::formatCount(static_cast<int64_t>(SampleData::objectCount())) + " classes, structs, enums and functions.";
+			    value = "Type to search " + SampleData::FormatCount(static_cast<int64_t>(SampleData::ObjectCount())) + " classes, structs, enums and functions.";
 	    });
 
-	constructor.BindEventCallback("palette_open", &paletteOpen);
+	constructor.BindEventCallback("palette_open", &PaletteOpen);
 }
 
-void Palette::update(Rml::DataModelHandle model)
+void Palette::Update(Rml::DataModelHandle model)
 {
 	if (!model.IsVariableDirty("palette_query"))
 		return;
 
 	selectedIndex = 0;
-	refreshResults();
+	RefreshResults();
 
 	model.DirtyVariable("palette_results");
 	model.DirtyVariable("palette_hint");
 }
 
-void Palette::open()
+void Palette::Open()
 {
-	if (!State::hasPackages())
+	if (!State::HasPackages())
 		return;
 
 	query.clear();
 	selectedIndex = 0;
 	results.clear();
 
-	State::openDialog("palette");
-	State::dirty("palette_query");
-	State::dirty("palette_results");
+	State::OpenDialog("palette");
+	State::Dirty("palette_query");
+	State::Dirty("palette_results");
 }
 
-bool Palette::handleKey(const Rml::Input::KeyIdentifier key)
+bool Palette::HandleKey(const Rml::Input::KeyIdentifier key)
 {
 	if (State::dialog != "palette" || results.empty())
 		return false;
 
 	if (key == Rml::Input::KI_RETURN || key == Rml::Input::KI_NUMPADENTER)
 	{
-		openResult(results[static_cast<size_t>(selectedIndex)].id);
+		OpenResult(results[static_cast<size_t>(selectedIndex)].id);
 		return true;
 	}
 
@@ -194,6 +194,6 @@ bool Palette::handleKey(const Rml::Input::KeyIdentifier key)
 	for (size_t index = 0; index < results.size(); index++)
 		results[index].selected = static_cast<int>(index) == selectedIndex;
 
-	State::dirty("palette_results");
+	State::Dirty("palette_results");
 	return true;
 }

@@ -4,7 +4,7 @@
 
 namespace ProcessPicker
 {
-	void bind(Rml::DataModelConstructor& constructor);
+	void Bind(Rml::DataModelConstructor& constructor);
 
-	void update(Rml::DataModelHandle model);
+	void Update(Rml::DataModelHandle model);
 }

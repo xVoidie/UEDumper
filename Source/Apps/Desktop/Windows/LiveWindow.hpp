@@ -4,11 +4,11 @@
 
 namespace LiveWindow
 {
-	void bind(Rml::DataModelConstructor& constructor);
+	void Bind(Rml::DataModelConstructor& constructor);
 
-	void update(Rml::DataModelHandle model);
+	void Update(Rml::DataModelHandle model);
 
-	void refresh();
+	void Refresh();
 
-	void toggleGuessClass();
+	void ToggleGuessClass();
 }

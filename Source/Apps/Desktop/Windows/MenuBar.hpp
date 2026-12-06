@@ -4,7 +4,7 @@
 
 namespace MenuBar
 {
-	void bind(Rml::DataModelConstructor& constructor);
+	void Bind(Rml::DataModelConstructor& constructor);
 
-	void closeMenu(Rml::DataModelHandle model);
+	void CloseMenu(Rml::DataModelHandle model);
 }

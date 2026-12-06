@@ -44,27 +44,27 @@ namespace
 	Clock::time_point startTime;
 	Clock::time_point nextTickTime;
 
-	void logDumpLines(const size_t untilLine)
+	void LogDumpLines(const size_t untilLine)
 	{
-		const auto& sampleLog = SampleData::log();
+		const auto& sampleLog = SampleData::Log();
 
 		while (firstDumpLogLine + logCursor < std::min(untilLine + firstDumpLogLine, sampleLog.size()))
 		{
 			const auto& seed = sampleLog[firstDumpLogLine + logCursor];
-			Logger::log(seed.level, seed.origin, "%s", seed.message.c_str());
+			Logger::Log(seed.level, seed.origin, "%s", seed.message.c_str());
 
 			logCursor++;
 		}
 	}
 
-	size_t dumpLogLength()
+	size_t DumpLogLength()
 	{
-		return SampleData::log().size() - firstDumpLogLine;
+		return SampleData::Log().size() - firstDumpLogLine;
 	}
 
-	void refreshStages()
+	void RefreshStages()
 	{
-		const auto& stages = SampleData::dumpStages();
+		const auto& stages = SampleData::DumpStages();
 
 		stageRows.clear();
 
@@ -87,25 +87,25 @@ namespace
 			else if (row.state == "active" && index == 0 && done == 0)
 				row.counter = "Initializing…";
 			else if (row.state != "pending")
-				row.counter = SampleData::formatCount(done) + " / " + SampleData::formatCount(stage.total);
+				row.counter = SampleData::FormatCount(done) + " / " + SampleData::FormatCount(stage.total);
 
 			row.width = std::format("{}%", std::min(100, done * 100 / std::max(1, stage.total)));
 
 			stageRows.push_back(std::move(row));
 		}
 
-		State::dirty("dump_stages");
+		State::Dirty("dump_stages");
 	}
 
-	void tick()
+	void Tick()
 	{
-		const auto& stages = SampleData::dumpStages();
+		const auto& stages = SampleData::DumpStages();
 
 		tickCount++;
 
 		if (tickCount < warmupTicks)
 		{
-			logDumpLines(std::min<size_t>(logCursor + 1, warmupLogLines));
+			LogDumpLines(std::min<size_t>(logCursor + 1, warmupLogLines));
 			return;
 		}
 
@@ -118,33 +118,33 @@ namespace
 			stageIndex++;
 			stageDone = 0;
 
-			const auto logLimit = static_cast<size_t>(std::round(static_cast<double>(dumpLogLength()) * static_cast<double>(stageIndex + 1) / static_cast<double>(stages.size() + 1)));
+			const auto logLimit = static_cast<size_t>(std::round(static_cast<double>(DumpLogLength()) * static_cast<double>(stageIndex + 1) / static_cast<double>(stages.size() + 1)));
 
-			logDumpLines(std::min(dumpLogLength(), logLimit));
+			LogDumpLines(std::min(DumpLogLength(), logLimit));
 		}
 
 		if (stageIndex >= stages.size())
 		{
-			logDumpLines(dumpLogLength());
+			LogDumpLines(DumpLogLength());
 
 			running = false;
 			State::offline = false;
 
-			EditorWindow::reset();
-			State::setScreen("editor");
+			EditorWindow::Reset();
+			State::SetScreen("editor");
 			return;
 		}
 
-		refreshStages();
+		RefreshStages();
 	}
 
-	void exitApplication(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+	void ExitApplication(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
 	{
-		State::showToast("UEDumper would close here");
+		State::ShowToast("UEDumper would close here");
 	}
 }
 
-void DumpWindow::bind(Rml::DataModelConstructor& constructor)
+void DumpWindow::Bind(Rml::DataModelConstructor& constructor)
 {
 	if (auto stageHandle = constructor.RegisterStruct<StageRow>())
 	{
@@ -161,10 +161,10 @@ void DumpWindow::bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("dump_error", &errorMessage);
 	constructor.Bind("dump_failed_stage", &failedStageLabel);
 
-	constructor.BindEventCallback("exit_application", &exitApplication);
+	constructor.BindEventCallback("exit_application", &ExitApplication);
 }
 
-void DumpWindow::update()
+void DumpWindow::Update()
 {
 	if (!running)
 		return;
@@ -176,17 +176,17 @@ void DumpWindow::update()
 	if (newElapsedText != elapsedText)
 	{
 		elapsedText = std::move(newElapsedText);
-		State::dirty("dump_elapsed");
+		State::Dirty("dump_elapsed");
 	}
 
 	while (running && now >= nextTickTime)
 	{
 		nextTickTime += tickInterval;
-		tick();
+		Tick();
 	}
 }
 
-void DumpWindow::start()
+void DumpWindow::Start()
 {
 	running = true;
 	failed = false;
@@ -198,14 +198,14 @@ void DumpWindow::start()
 	nextTickTime = startTime + tickInterval;
 	elapsedText = "00:00";
 
-	refreshStages();
+	RefreshStages();
 
-	State::setScreen("dumping");
+	State::SetScreen("dumping");
 }
 
-void DumpWindow::fail()
+void DumpWindow::Fail()
 {
-	const auto& sampleLog = SampleData::log();
+	const auto& sampleLog = SampleData::Log();
 
 	running = false;
 	failed = true;
@@ -213,15 +213,15 @@ void DumpWindow::fail()
 	stageDone = 0;
 
 	for (size_t index = firstDumpLogLine; index < 20 && index < sampleLog.size(); index++)
-		Logger::log(sampleLog[index].level, sampleLog[index].origin, "%s", sampleLog[index].message.c_str());
+		Logger::Log(sampleLog[index].level, sampleLog[index].origin, "%s", sampleLog[index].message.c_str());
 
 	errorMessage = "Memory corruption avoided! FName nameLength > NAME_SIZE! Setting WITH_CASE_PRESERVING_NAME=TRUE might resolve this issue";
-	failedStageLabel = SampleData::dumpStages()[failedStageIndex].label;
+	failedStageLabel = SampleData::DumpStages()[failedStageIndex].label;
 
-	Logger::log(LogLevel::Error, "CORE", "%s", errorMessage.c_str());
-	Logger::log(LogLevel::Error, "DUMPPROGRESS", "No success at caching FNames!");
+	Logger::Log(LogLevel::Error, "CORE", "%s", errorMessage.c_str());
+	Logger::Log(LogLevel::Error, "DUMPPROGRESS", "No success at caching FNames!");
 
-	refreshStages();
+	RefreshStages();
 
-	State::setScreen("failed");
+	State::SetScreen("failed");
 }

@@ -4,11 +4,11 @@
 
 namespace DumpWindow
 {
-	void bind(Rml::DataModelConstructor& constructor);
+	void Bind(Rml::DataModelConstructor& constructor);
 
-	void update();
+	void Update();
 
-	void start();
+	void Start();
 
-	void fail();
+	void Fail();
 }

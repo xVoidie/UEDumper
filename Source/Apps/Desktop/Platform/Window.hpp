@@ -13,23 +13,23 @@ namespace Rml
 
 namespace Window
 {
-	bool create(const char* title, int width, int height);
+	bool Create(const char* title, int width, int height);
 
-	void shutdown();
+	void Shutdown();
 
-	Rml::SystemInterface* getSystemInterface();
+	Rml::SystemInterface* GetSystemInterface();
 
-	Rml::RenderInterface* getRenderInterface();
+	Rml::RenderInterface* GetRenderInterface();
 
-	Rml::Vector2i getSize();
+	Rml::Vector2i GetSize();
 
-	float getDisplayScale();
+	float GetDisplayScale();
 
-	std::filesystem::path getResourceDirectory();
+	std::filesystem::path GetResourceDirectory();
 
-	bool processEvents(Rml::Context* context);
+	bool ProcessEvents(Rml::Context* context);
 
-	void beginFrame();
+	void BeginFrame();
 
-	void presentFrame();
+	void PresentFrame();
 }

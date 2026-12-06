@@ -6,15 +6,15 @@
 
 int main(int, char**)
 {
-	Logger::log(LogLevel::Info, "MAIN", "Starting UEDumper %s", UEDUMPER_VERSION);
+	Logger::Log(LogLevel::Info, "MAIN", "Starting UEDumper %s", UEDUMPER_VERSION);
 
-	if (!Window::create("UEDumper", 1280, 800))
+	if (!Window::Create("UEDumper", 1280, 800))
 		return 1;
 
-	if (!Interface::initialize())
+	if (!Interface::Initialize())
 	{
-		Interface::shutdown();
-		Window::shutdown();
+		Interface::Shutdown();
+		Window::Shutdown();
 		return 1;
 	}
 
@@ -22,17 +22,17 @@ int main(int, char**)
 
 	while (running)
 	{
-		running = Window::processEvents(Interface::getContext());
+		running = Window::ProcessEvents(Interface::GetContext());
 
-		Interface::update();
+		Interface::Update();
 
-		Window::beginFrame();
-		Interface::render();
-		Window::presentFrame();
+		Window::BeginFrame();
+		Interface::Render();
+		Window::PresentFrame();
 	}
 
-	Interface::shutdown();
-	Window::shutdown();
+	Interface::Shutdown();
+	Window::Shutdown();
 
 	return 0;
 }

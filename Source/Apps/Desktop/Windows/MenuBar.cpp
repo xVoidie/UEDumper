@@ -16,7 +16,7 @@ namespace
 	bool lightTheme = false;
 	std::vector<Rml::String> undefinedTypes;
 
-	void copyUndefinedTypes()
+	void CopyUndefinedTypes()
 	{
 		std::string names;
 
@@ -28,20 +28,20 @@ namespace
 			names += name;
 		}
 
-		State::copyText(names, "Copied " + std::to_string(undefinedTypes.size()) + " names");
+		State::CopyText(names, "Copied " + std::to_string(undefinedTypes.size()) + " names");
 	}
 
-	void runGenerator(const Rml::String& title, const std::string& firstStep, const Rml::String& toastMessage)
+	void RunGenerator(const Rml::String& title, const std::string& firstStep, const Rml::String& toastMessage)
 	{
-		State::runProcessing(title, { firstStep, "Done!" }, [toastMessage]
-		                     { State::showToast(toastMessage); });
+		State::RunProcessing(title, { firstStep, "Done!" }, [toastMessage]
+		                     { State::ShowToast(toastMessage); });
 	}
 
-	void copyPackageNames()
+	void CopyPackageNames()
 	{
 		std::string names;
 
-		for (const auto& packageEntry : SampleData::packages())
+		for (const auto& packageEntry : SampleData::Packages())
 		{
 			if (!names.empty())
 				names += '\n';
@@ -49,99 +49,99 @@ namespace
 			names += packageEntry.name;
 		}
 
-		State::copyText(names, "Copied " + SampleData::formatCount(SampleData::packages().size()) + " package names");
-		Logger::log(LogLevel::Info, "PACKAGE", "Copied Package names to clipboard!");
+		State::CopyText(names, "Copied " + SampleData::FormatCount(SampleData::Packages().size()) + " package names");
+		Logger::Log(LogLevel::Info, "PACKAGE", "Copied Package names to clipboard!");
 	}
 
-	void loadProject()
+	void LoadProject()
 	{
-		const auto& project = SampleData::project();
+		const auto& project = SampleData::GetProject();
 		const auto projectFile = project.workingDirectory + "\\" + project.projectName + ".uedproj";
 
-		State::runProcessing(
+		State::RunProcessing(
 		    "Loading project", { "Loading project " + projectFile, "Project loaded!" },
 		    []
 		    {
-			    State::projectName = SampleData::project().projectName;
+			    State::projectName = SampleData::GetProject().projectName;
 			    State::offline = true;
 
-			    EditorWindow::reset();
-			    State::setScreen("editor");
+			    EditorWindow::Reset();
+			    State::SetScreen("editor");
 		    });
 	}
 
-	void startLiveEditor()
+	void StartLiveEditor()
 	{
-		State::closeDialog();
+		State::CloseDialog();
 
-		Logger::log(LogLevel::Info, "LIVE", "Live editor started");
+		Logger::Log(LogLevel::Info, "LIVE", "Live editor started");
 
-		LiveWindow::refresh();
-		State::setScreen("live");
+		LiveWindow::Refresh();
+		State::SetScreen("live");
 	}
 
-	void runMenuAction(const Rml::String& action)
+	void RunMenuAction(const Rml::String& action)
 	{
-		const auto workingDirectory = State::projectFolder();
+		const auto workingDirectory = State::ProjectFolder();
 
 		if (action == "load_project")
-			loadProject();
+			LoadProject();
 		else if (action == "save_project")
-			State::runProcessing("Saving project", { "Saving to disk...", "Saved!" });
+			State::RunProcessing("Saving project", { "Saving to disk...", "Saved!" });
 		else if (action == "generate_sdk")
-			runGenerator("Generating SDK", "Creating SDK...", "SDK written to " + workingDirectory + "\\SDK");
+			RunGenerator("Generating SDK", "Creating SDK...", "SDK written to " + workingDirectory + "\\SDK");
 		else if (action == "generate_internal_sdk")
-			runGenerator("Generating internal SDK", "Creating SDK...", "Internal SDK written to " + workingDirectory + "\\SDK");
+			RunGenerator("Generating internal SDK", "Creating SDK...", "Internal SDK written to " + workingDirectory + "\\SDK");
 		else if (action == "generate_mdk")
-			runGenerator("Generating MDK", "Creating MDK...", "MDK written to " + workingDirectory + "\\MDK");
+			RunGenerator("Generating MDK", "Creating MDK...", "MDK written to " + workingDirectory + "\\MDK");
 		else if (action == "generate_dumpspace")
-			runGenerator("Generating Dumpspace files", "Creating Dumpspace files...", "Dumpspace files written to " + workingDirectory + "\\Dumpspace");
+			RunGenerator("Generating Dumpspace files", "Creating Dumpspace files...", "Dumpspace files written to " + workingDirectory + "\\Dumpspace");
 		else if (action == "generate_fnames")
-			runGenerator("Generating FName dump", "Creating FNames file...", "FNames.txt written");
+			RunGenerator("Generating FName dump", "Creating FNames file...", "FNames.txt written");
 		else if (action == "export_log")
-			LogWindow::exportLog();
+			LogWindow::ExportLog();
 		else if (action == "undefined_structs")
 		{
-			Logger::log(LogLevel::Info, "PACKAGEWINDOW", "Getting undefined structs...");
-			Logger::log(LogLevel::Info, "PACKAGEWINDOW", "Done!");
-			undefinedTypes = SampleData::undefinedTypes();
+			Logger::Log(LogLevel::Info, "PACKAGEWINDOW", "Getting undefined structs...");
+			Logger::Log(LogLevel::Info, "PACKAGEWINDOW", "Done!");
+			undefinedTypes = SampleData::UndefinedTypes();
 
-			State::dirty("undefined_types");
-			State::openDialog("undefined");
+			State::Dirty("undefined_types");
+			State::OpenDialog("undefined");
 		}
 		else if (action == "copy_undefined")
-			copyUndefinedTypes();
+			CopyUndefinedTypes();
 		else if (action == "copy_package_names")
-			copyPackageNames();
+			CopyPackageNames();
 		else if (action == "save_changes")
 		{
-			Logger::log(LogLevel::Info, "ENGINECORE", "Saved StructDefinitions.h to %s", workingDirectory.c_str());
-			State::showToast("Wrote StructDefinitions.h");
+			Logger::Log(LogLevel::Info, "ENGINECORE", "Saved StructDefinitions.h to %s", workingDirectory.c_str());
+			State::ShowToast("Wrote StructDefinitions.h");
 		}
 		else if (action == "toggle_guess_class")
-			LiveWindow::toggleGuessClass();
+			LiveWindow::ToggleGuessClass();
 		else if (action == "clear_superclass_cache")
-			Logger::log(LogLevel::Info, "LIVE", "Cleared superclass cache!");
+			Logger::Log(LogLevel::Info, "LIVE", "Cleared superclass cache!");
 		else if (action == "request_live")
-			State::openDialog("live-launch");
+			State::OpenDialog("live-launch");
 		else if (action == "request_exit_live")
-			State::openDialog("live-quit");
+			State::OpenDialog("live-quit");
 		else if (action == "confirm_live")
-			startLiveEditor();
+			StartLiveEditor();
 		else if (action == "confirm_exit_live")
 		{
-			State::closeDialog();
-			State::setScreen("editor");
+			State::CloseDialog();
+			State::SetScreen("editor");
 		}
 		else if (action == "follow")
-			State::showToast("Opens twitter.com/Spuckwaffel");
+			State::ShowToast("Opens twitter.com/Spuckwaffel");
 		else if (action == "open_settings")
-			State::openDialog("settings");
+			State::OpenDialog("settings");
 		else if (action == "open_palette")
-			Palette::open();
+			Palette::Open();
 	}
 
-	void menuAction(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList& arguments)
+	void MenuAction(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList& arguments)
 	{
 		if (arguments.empty())
 			return;
@@ -149,23 +149,23 @@ namespace
 		const auto action = arguments[0].Get<Rml::String>();
 
 		if (action != "toggle_guess_class")
-			MenuBar::closeMenu(model);
+			MenuBar::CloseMenu(model);
 
-		runMenuAction(action);
+		RunMenuAction(action);
 	}
 }
 
-void MenuBar::bind(Rml::DataModelConstructor& constructor)
+void MenuBar::Bind(Rml::DataModelConstructor& constructor)
 {
 	constructor.Bind("open_menu", &openMenu);
 	constructor.Bind("light_theme", &lightTheme);
 
 	constructor.Bind("undefined_types", &undefinedTypes);
 
-	constructor.BindEventCallback("menu_action", &menuAction);
+	constructor.BindEventCallback("menu_action", &MenuAction);
 }
 
-void MenuBar::closeMenu(Rml::DataModelHandle model)
+void MenuBar::CloseMenu(Rml::DataModelHandle model)
 {
 	if (openMenu.empty())
 		return;

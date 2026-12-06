@@ -209,7 +209,7 @@ namespace
 	bool useSubtypes = false;
 	bool useTwoSubtypes = false;
 
-	Rml::String kindLabel(const std::string& kind)
+	Rml::String KindLabel(const std::string& kind)
 	{
 		if (kind == "classes") return "Classes";
 
@@ -220,12 +220,12 @@ namespace
 		return "Enums";
 	}
 
-	Rml::String lowercase(const Rml::String& text)
+	Rml::String Lowercase(const Rml::String& text)
 	{
 		return Rml::StringUtilities::ToLower(text);
 	}
 
-	Tab* activeTab()
+	Tab* ActiveTab()
 	{
 		if (activeTabIndex < 0 || activeTabIndex >= static_cast<int>(tabs.size()))
 			return nullptr;
@@ -233,7 +233,7 @@ namespace
 		return &tabs[static_cast<size_t>(activeTabIndex)];
 	}
 
-	size_t kindCount(const SampleData::Package& packageEntry, const std::string& kind)
+	size_t KindCount(const SampleData::Package& packageEntry, const std::string& kind)
 	{
 		if (kind == "classes") return packageEntry.classes.size();
 
@@ -244,7 +244,7 @@ namespace
 		return packageEntry.enums.size();
 	}
 
-	std::string firstItemOf(const SampleData::Package& packageEntry, const std::string& kind)
+	std::string FirstItemOf(const SampleData::Package& packageEntry, const std::string& kind)
 	{
 		if (kind == "classes") return packageEntry.classes.front().name;
 
@@ -255,18 +255,18 @@ namespace
 		return packageEntry.enums.front().name;
 	}
 
-	std::string kindOfObject(const std::string& name)
+	std::string KindOfObject(const std::string& name)
 	{
-		if (const auto* structEntry = SampleData::findStruct(name))
+		if (const auto* structEntry = SampleData::FindStruct(name))
 			return structEntry->isClass ? "classes" : "structs";
 
-		if (SampleData::findEnum(name))
+		if (SampleData::FindEnum(name))
 			return "enums";
 
 		return "functions";
 	}
 
-	void navigateTab(Tab& tab, const std::string& kind, const std::string& item)
+	void NavigateTab(Tab& tab, const std::string& kind, const std::string& item)
 	{
 		tab.kind = kind;
 		tab.item = item;
@@ -284,26 +284,26 @@ namespace
 		tab.historyIndex = static_cast<int>(tab.history.size()) - 1;
 	}
 
-	bool memberMatches(const SampleData::Member& member, const std::string& query)
+	bool MemberMatches(const SampleData::Member& member, const std::string& query)
 	{
 		if (query.empty())
 			return false;
 
-		const auto lowerQuery = lowercase(query);
+		const auto lowerQuery = Lowercase(query);
 
-		return lowercase(member.name).find(lowerQuery) != std::string::npos ||
-		       lowercase(member.type).find(lowerQuery) != std::string::npos;
+		return Lowercase(member.name).find(lowerQuery) != std::string::npos ||
+		       Lowercase(member.type).find(lowerQuery) != std::string::npos;
 	}
 
-	DetailView detail(const Rml::String& label, const Rml::String& value, const Rml::String& copyValue = {}, const Rml::String& copyToast = {})
+	DetailView Detail(const Rml::String& label, const Rml::String& value, const Rml::String& copyValue = {}, const Rml::String& copyToast = {})
 	{
 		return { .label = label, .value = value, .note = {}, .copyValue = copyValue, .copyToast = copyToast };
 	}
 
-	EntryView structEntryView(const SampleData::Struct& structEntry, const Tab& tab, const bool standalone)
+	EntryView StructEntryView(const SampleData::Struct& structEntry, const Tab& tab, const bool standalone)
 	{
-		const auto chain = SampleData::superChain(structEntry);
-		const auto inherited = SampleData::inheritedSize(structEntry);
+		const auto chain = SampleData::SuperChain(structEntry);
+		const auto inherited = SampleData::InheritedSize(structEntry);
 
 		EntryView view{
 			.kind = structEntry.isClass ? "class" : "struct",
@@ -318,13 +318,13 @@ namespace
 		for (size_t index = 0; index + 1 < chain.size(); index++)
 			view.chain.push_back(chain[index]->name);
 
-		auto sizeDetail = detail("Size", SampleData::shortHex(structEntry.size));
-		sizeDetail.note = "(" + SampleData::formatCount(structEntry.size) + ")";
+		auto sizeDetail = Detail("Size", SampleData::ShortHex(structEntry.size));
+		sizeDetail.note = "(" + SampleData::FormatCount(structEntry.size) + ")";
 
 		view.details.push_back(sizeDetail);
-		view.details.push_back(detail("Own range", SampleData::shortHex(inherited) + " – " + SampleData::shortHex(structEntry.size)));
-		view.details.push_back(detail("Address", SampleData::shortHex(structEntry.address), SampleData::shortHex(structEntry.address), "Copied address"));
-		view.details.push_back(detail(structEntry.isClass ? "Class index" : "Struct index", "#" + std::to_string(structEntry.index)));
+		view.details.push_back(Detail("Own range", SampleData::ShortHex(inherited) + " – " + SampleData::ShortHex(structEntry.size)));
+		view.details.push_back(Detail("Address", SampleData::ShortHex(structEntry.address), SampleData::ShortHex(structEntry.address), "Copied address"));
+		view.details.push_back(Detail(structEntry.isClass ? "Class index" : "Struct index", "#" + std::to_string(structEntry.index)));
 
 		if (structEntry.size > 0)
 		{
@@ -332,15 +332,15 @@ namespace
 
 			view.hasLayout = true;
 			view.inheritedWidth = std::format("{:.3f}%", inherited / size * 100.0);
-			view.inheritedLabel = inherited ? "inherited to " + SampleData::shortHex(inherited) : "";
-			view.sizeLabel = SampleData::shortHex(structEntry.size);
+			view.inheritedLabel = inherited ? "inherited to " + SampleData::ShortHex(inherited) : "";
+			view.sizeLabel = SampleData::ShortHex(structEntry.size);
 
 			for (const auto& member : structEntry.members)
 			{
 				view.segments.push_back({
 				    .left = std::format("{:.3f}%", member.offset / size * 100.0),
 				    .width = std::format("{:.3f}%", std::max(member.size / size * 100.0, 0.15)),
-				    .kind = SampleData::memberKind(member),
+				    .kind = SampleData::MemberKind(member),
 				});
 			}
 		}
@@ -355,15 +355,15 @@ namespace
 
 			view.members.push_back({
 			    .index = static_cast<int>(index),
-			    .offset = isBit ? SampleData::hex(member.offset) + ":" + std::to_string(member.bit) : SampleData::hex(member.offset),
+			    .offset = isBit ? SampleData::Hex(member.offset) + ":" + std::to_string(member.bit) : SampleData::Hex(member.offset),
 			    .name = isBit ? member.name + " : 1" : member.name,
-			    .kind = SampleData::memberKind(member),
-			    .size = SampleData::shortHex(member.size),
-			    .tokens = member.missed ? std::vector<TypeToken>{ { "unsigned char", "faint" } } : SampleData::typeTokens(member.type),
+			    .kind = SampleData::MemberKind(member),
+			    .size = SampleData::ShortHex(member.size),
+			    .tokens = member.missed ? std::vector<TypeToken>{ { "unsigned char", "faint" } } : SampleData::TypeTokens(member.type),
 			    .missed = member.missed,
 			    .edited = member.edited,
 			    .unknownBit = member.missed && isBit,
-			    .match = memberMatches(member, tab.find),
+			    .match = MemberMatches(member, tab.find),
 			});
 		}
 
@@ -372,7 +372,7 @@ namespace
 			view.emptyText = "No members of its own";
 
 			if (inherited)
-				view.emptyText += ". Everything up to " + SampleData::shortHex(inherited) + " comes from " + structEntry.superName;
+				view.emptyText += ". Everything up to " + SampleData::ShortHex(inherited) + " comes from " + structEntry.superName;
 
 			view.emptyText += ".";
 		}
@@ -380,7 +380,7 @@ namespace
 		return view;
 	}
 
-	EntryView enumEntryView(const SampleData::Enum& enumEntry, const bool standalone)
+	EntryView EnumEntryView(const SampleData::Enum& enumEntry, const bool standalone)
 	{
 		EntryView view{
 			.kind = "enum",
@@ -392,9 +392,9 @@ namespace
 			.underlyingType = enumEntry.type,
 		};
 
-		view.details.push_back(detail("Items", std::to_string(enumEntry.items.size())));
-		view.details.push_back(detail("Address", SampleData::shortHex(enumEntry.address), SampleData::shortHex(enumEntry.address), "Copied address"));
-		view.details.push_back(detail("Enum index", "#" + std::to_string(enumEntry.index)));
+		view.details.push_back(Detail("Items", std::to_string(enumEntry.items.size())));
+		view.details.push_back(Detail("Address", SampleData::ShortHex(enumEntry.address), SampleData::ShortHex(enumEntry.address), "Copied address"));
+		view.details.push_back(Detail("Enum index", "#" + std::to_string(enumEntry.index)));
 
 		for (size_t index = 0; index < enumEntry.items.size(); index++)
 		{
@@ -407,14 +407,14 @@ namespace
 		return view;
 	}
 
-	void appendTokens(std::vector<TypeToken>& tokens, std::vector<TypeToken> appended)
+	void AppendTokens(std::vector<TypeToken>& tokens, std::vector<TypeToken> appended)
 	{
 		tokens.insert(tokens.end(), std::make_move_iterator(appended.begin()), std::make_move_iterator(appended.end()));
 	}
 
-	std::vector<TypeToken> parameterTokens(const SampleData::Parameter& parameter)
+	std::vector<TypeToken> ParameterTokens(const SampleData::Parameter& parameter)
 	{
-		auto tokens = SampleData::typeTokens(parameter.type);
+		auto tokens = SampleData::TypeTokens(parameter.type);
 
 		if (parameter.out)
 			tokens.push_back({ "&", "faint" });
@@ -425,12 +425,12 @@ namespace
 		return tokens;
 	}
 
-	std::vector<PrototypeLine> prototypeLines(const SampleData::Function& functionEntry)
+	std::vector<PrototypeLine> PrototypeLines(const SampleData::Function& functionEntry)
 	{
-		std::vector<TypeToken> head = SampleData::typeTokens(functionEntry.returnType);
+		std::vector<TypeToken> head = SampleData::TypeTokens(functionEntry.returnType);
 
 		head.push_back({ " ", "plain" });
-		head.push_back({ functionEntry.owner, SampleData::hasObject(functionEntry.owner) ? "link" : "plain" });
+		head.push_back({ functionEntry.owner, SampleData::HasObject(functionEntry.owner) ? "link" : "plain" });
 		head.push_back({ "::", "faint" });
 		head.push_back({ functionEntry.name, "fn" });
 		head.push_back({ "(", "faint" });
@@ -438,7 +438,7 @@ namespace
 		if (functionEntry.params.size() <= 1)
 		{
 			if (!functionEntry.params.empty())
-				appendTokens(head, parameterTokens(functionEntry.params.front()));
+				AppendTokens(head, ParameterTokens(functionEntry.params.front()));
 
 			head.push_back({ ");", "faint" });
 			return { { std::move(head) } };
@@ -450,7 +450,7 @@ namespace
 		{
 			std::vector<TypeToken> line{ { "    ", "plain" } };
 
-			appendTokens(line, parameterTokens(functionEntry.params[index]));
+			AppendTokens(line, ParameterTokens(functionEntry.params[index]));
 
 			if (index + 1 < functionEntry.params.size())
 				line.push_back({ ",", "faint" });
@@ -462,7 +462,7 @@ namespace
 		return lines;
 	}
 
-	EntryView functionEntryView(const SampleData::Function& functionEntry, const bool standalone)
+	EntryView FunctionEntryView(const SampleData::Function& functionEntry, const bool standalone)
 	{
 		EntryView view{
 			.kind = "function",
@@ -472,45 +472,45 @@ namespace
 			.copyName = functionEntry.name,
 			.fullName = functionEntry.fullName,
 			.flags = functionEntry.flags,
-			.prototype = prototypeLines(functionEntry),
+			.prototype = PrototypeLines(functionEntry),
 		};
 
-		const auto offsetText = SampleData::hex(functionEntry.binaryOffset, 6);
+		const auto offsetText = SampleData::Hex(functionEntry.binaryOffset, 6);
 
-		view.details.push_back(detail("Offset in binary", offsetText, offsetText, "Copied offset"));
-		view.details.push_back(detail("Address", SampleData::shortHex(functionEntry.address), SampleData::shortHex(functionEntry.address), "Copied address"));
-		view.details.push_back(detail("Function index", "#" + std::to_string(functionEntry.index)));
+		view.details.push_back(Detail("Offset in binary", offsetText, offsetText, "Copied offset"));
+		view.details.push_back(Detail("Address", SampleData::ShortHex(functionEntry.address), SampleData::ShortHex(functionEntry.address), "Copied address"));
+		view.details.push_back(Detail("Function index", "#" + std::to_string(functionEntry.index)));
 
 		for (const auto& parameter : functionEntry.params)
 		{
 			const SampleData::Member asMember{ .type = parameter.type };
 
-			view.params.push_back({ parameter.name, SampleData::memberKind(asMember), SampleData::typeTokens(parameter.type), parameter.out });
+			view.params.push_back({ parameter.name, SampleData::MemberKind(asMember), SampleData::TypeTokens(parameter.type), parameter.out });
 		}
 
 		return view;
 	}
 
-	void refreshPackages()
+	void RefreshPackages()
 	{
-		const auto query = lowercase(Rml::StringUtilities::StripWhitespace(packageFilter));
-		const auto* tab = activeTab();
-		const auto& packages = SampleData::packages();
+		const auto query = Lowercase(Rml::StringUtilities::StripWhitespace(packageFilter));
+		const auto* tab = ActiveTab();
+		const auto& packages = SampleData::Packages();
 
 		packageRows.clear();
 
 		for (const auto& packageEntry : packages)
 		{
-			if (!query.empty() && lowercase(packageEntry.name).find(query) == std::string::npos)
+			if (!query.empty() && Lowercase(packageEntry.name).find(query) == std::string::npos)
 				continue;
 
-			packageRows.push_back({ packageEntry.name, static_cast<int>(packageEntry.itemCount()), tab && tab->packageName == packageEntry.name });
+			packageRows.push_back({ packageEntry.name, static_cast<int>(packageEntry.ItemCount()), tab && tab->packageName == packageEntry.name });
 		}
 
-		packageCountText = packageRows.size() == packages.size() ? SampleData::formatCount(packages.size()) : SampleData::formatCount(packageRows.size()) + " of " + SampleData::formatCount(packages.size());
+		packageCountText = packageRows.size() == packages.size() ? SampleData::FormatCount(packages.size()) : SampleData::FormatCount(packageRows.size()) + " of " + SampleData::FormatCount(packages.size());
 	}
 
-	void refreshTabs()
+	void RefreshTabs()
 	{
 		tabViews.clear();
 
@@ -518,26 +518,26 @@ namespace
 			tabViews.push_back({ tabs[index].packageName, static_cast<int>(index) == activeTabIndex });
 	}
 
-	void refreshViewer()
+	void RefreshViewer()
 	{
 		entries.clear();
 		viewerEmptyTitle.clear();
 		viewerEmptyText.clear();
 
-		const auto* tab = activeTab();
+		const auto* tab = ActiveTab();
 		if (!tab)
 			return;
 
-		const auto* packageEntry = SampleData::findPackage(tab->packageName);
+		const auto* packageEntry = SampleData::FindPackage(tab->packageName);
 		if (!packageEntry)
 			return;
 
 		canGoBack = tab->historyIndex > 0;
 		canGoForward = tab->historyIndex < static_cast<int>(tab->history.size()) - 1;
 		crumbPackage = tab->packageName;
-		crumbKind = kindLabel(tab->kind);
+		crumbKind = KindLabel(tab->kind);
 		crumbHasObject = !tab->item.empty();
-		crumbCurrent = tab->item.empty() ? "All " + lowercase(crumbKind) : tab->item;
+		crumbCurrent = tab->item.empty() ? "All " + Lowercase(crumbKind) : tab->item;
 		findEnabled = tab->kind == "classes" || tab->kind == "structs";
 		findText = tab->find;
 
@@ -550,7 +550,7 @@ namespace
 			for (const auto& structEntry : structs)
 			{
 				if (!standalone || structEntry.name == tab->item)
-					entries.push_back(structEntryView(structEntry, *tab, standalone));
+					entries.push_back(StructEntryView(structEntry, *tab, standalone));
 			}
 		}
 		else if (tab->kind == "enums")
@@ -558,7 +558,7 @@ namespace
 			for (const auto& enumEntry : packageEntry->enums)
 			{
 				if (!standalone || enumEntry.name == tab->item)
-					entries.push_back(enumEntryView(enumEntry, standalone));
+					entries.push_back(EnumEntryView(enumEntry, standalone));
 			}
 		}
 		else
@@ -566,7 +566,7 @@ namespace
 			for (const auto& functionEntry : packageEntry->functions)
 			{
 				if (!standalone || functionEntry.key == tab->item)
-					entries.push_back(functionEntryView(functionEntry, standalone));
+					entries.push_back(FunctionEntryView(functionEntry, standalone));
 			}
 		}
 
@@ -581,43 +581,43 @@ namespace
 
 		if (entries.empty())
 		{
-			viewerEmptyTitle = "No " + lowercase(kindLabel(tab->kind));
-			viewerEmptyText = tab->packageName + " has no " + lowercase(kindLabel(tab->kind)) + ".";
+			viewerEmptyTitle = "No " + Lowercase(KindLabel(tab->kind));
+			viewerEmptyText = tab->packageName + " has no " + Lowercase(KindLabel(tab->kind)) + ".";
 		}
 	}
 
-	void refreshContents()
+	void RefreshContents()
 	{
 		kindTabs.clear();
 		contentsRows.clear();
 
-		const auto* tab = activeTab();
+		const auto* tab = ActiveTab();
 		if (!tab)
 			return;
 
-		const auto* packageEntry = SampleData::findPackage(tab->packageName);
+		const auto* packageEntry = SampleData::FindPackage(tab->packageName);
 		if (!packageEntry)
 			return;
 
 		contentsTitle = packageEntry->name;
 
 		for (const auto* kind : kindKeys)
-			kindTabs.push_back({ kind, kindLabel(kind), static_cast<int>(kindCount(*packageEntry, kind)), contentsKind == kind });
+			kindTabs.push_back({ kind, KindLabel(kind), static_cast<int>(KindCount(*packageEntry, kind)), contentsKind == kind });
 
-		const auto query = lowercase(Rml::StringUtilities::StripWhitespace(contentsFilter));
+		const auto query = Lowercase(Rml::StringUtilities::StripWhitespace(contentsFilter));
 		const bool sameKind = tab->kind == contentsKind;
 
 		contentsRows.push_back({
 		    .type = "show-all",
 		    .id = {},
-		    .label = "All " + lowercase(kindLabel(contentsKind)),
+		    .label = "All " + Lowercase(KindLabel(contentsKind)),
 		    .function = false,
 		    .empty = false,
 		    .selected = sameKind && tab->item.empty(),
 		});
 
 		const auto matches = [&query](const std::string& text)
-		{ return query.empty() || lowercase(text).find(query) != std::string::npos; };
+		{ return query.empty() || Lowercase(text).find(query) != std::string::npos; };
 
 		if (contentsKind == "functions")
 		{
@@ -674,25 +674,25 @@ namespace
 		}
 	}
 
-	void refreshAll()
+	void RefreshAll()
 	{
-		refreshPackages();
-		refreshTabs();
-		refreshViewer();
-		refreshContents();
+		RefreshPackages();
+		RefreshTabs();
+		RefreshViewer();
+		RefreshContents();
 
-		State::model().DirtyAllVariables();
+		State::Model().DirtyAllVariables();
 	}
 
-	void openPackage(const std::string& packageName, const std::string& kind = {}, const std::string& item = {})
+	void OpenPackage(const std::string& packageName, const std::string& kind = {}, const std::string& item = {})
 	{
-		const auto* packageEntry = SampleData::findPackage(packageName);
+		const auto* packageEntry = SampleData::FindPackage(packageName);
 		if (!packageEntry)
 			return;
 
-		if (packageEntry->itemCount() == 0)
+		if (packageEntry->ItemCount() == 0)
 		{
-			Logger::log(LogLevel::Warning, "PACKAGE", "failed to open package: package is empty!");
+			Logger::Log(LogLevel::Warning, "PACKAGE", "failed to open package: package is empty!");
 			return;
 		}
 
@@ -701,48 +701,48 @@ namespace
 		if (tabIterator == tabs.end())
 		{
 			const auto firstKind = *std::ranges::find_if(kindKeys, [packageEntry](const char* kindKey)
-			                                             { return kindCount(*packageEntry, kindKey) > 0; });
+			                                             { return KindCount(*packageEntry, kindKey) > 0; });
 
 			Tab tab{ .packageName = packageName };
-			navigateTab(tab, firstKind, firstItemOf(*packageEntry, firstKind));
+			NavigateTab(tab, firstKind, FirstItemOf(*packageEntry, firstKind));
 
 			tabs.push_back(std::move(tab));
 			tabIterator = std::prev(tabs.end());
 		}
 
 		if (!kind.empty())
-			navigateTab(*tabIterator, kind, item);
+			NavigateTab(*tabIterator, kind, item);
 
 		activeTabIndex = static_cast<int>(std::distance(tabs.begin(), tabIterator));
 		contentsKind = tabIterator->kind;
 		contentsFilter.clear();
 
-		refreshAll();
+		RefreshAll();
 	}
 
-	Rml::String argumentString(const Rml::VariantList& arguments, const size_t index)
+	Rml::String ArgumentString(const Rml::VariantList& arguments, const size_t index)
 	{
 		return index < arguments.size() ? arguments[index].Get<Rml::String>() : Rml::String();
 	}
 
-	int argumentInt(const Rml::VariantList& arguments, const size_t index)
+	int ArgumentInt(const Rml::VariantList& arguments, const size_t index)
 	{
 		return index < arguments.size() ? arguments[index].Get<int>() : -1;
 	}
 
-	SampleData::Struct* editableStruct(const std::string& name)
+	SampleData::Struct* EditableStruct(const std::string& name)
 	{
-		return const_cast<SampleData::Struct*>(SampleData::findStruct(name));
+		return const_cast<SampleData::Struct*>(SampleData::FindStruct(name));
 	}
 
-	OverrideRow newOverrideRow(const SampleData::Member& member)
+	OverrideRow NewOverrideRow(const SampleData::Member& member)
 	{
 		return { .offset = std::format("{:X}", member.offset) };
 	}
 
-	void openEditDialog(const std::string& structName, const int memberIndex, const bool bitDialog)
+	void OpenEditDialog(const std::string& structName, const int memberIndex, const bool bitDialog)
 	{
-		const auto* structEntry = SampleData::findStruct(structName);
+		const auto* structEntry = SampleData::FindStruct(structName);
 		if (!structEntry || memberIndex < 0 || memberIndex >= static_cast<int>(structEntry->members.size()))
 			return;
 
@@ -754,27 +754,27 @@ namespace
 
 		if (bitDialog)
 		{
-			editTitle = SampleData::hex(member.offset) + ":" + std::to_string(member.bit);
+			editTitle = SampleData::Hex(member.offset) + ":" + std::to_string(member.bit);
 			bitName.clear();
 			bitPlaceholder = member.name;
 			bitIsBool = true;
 
-			State::openDialog("edit-bit");
+			State::OpenDialog("edit-bit");
 		}
 		else
 		{
-			editTitle = structName + " · " + member.name + " at " + SampleData::hex(member.offset) + ", " + SampleData::shortHex(member.size) + " bytes";
-			overrideRows = { newOverrideRow(member) };
+			editTitle = structName + " · " + member.name + " at " + SampleData::Hex(member.offset) + ", " + SampleData::ShortHex(member.size) + " bytes";
+			overrideRows = { NewOverrideRow(member) };
 			useSubtypes = false;
 			useTwoSubtypes = false;
 
-			State::openDialog("edit-member");
+			State::OpenDialog("edit-member");
 		}
 
-		State::model().DirtyAllVariables();
+		State::Model().DirtyAllVariables();
 	}
 
-	bool isValidIdentifier(const std::string& name)
+	bool IsValidIdentifier(const std::string& name)
 	{
 		if (name.empty() || std::isdigit(static_cast<unsigned char>(name.front())))
 			return false;
@@ -783,7 +783,7 @@ namespace
 		                           { return std::isalnum(static_cast<unsigned char>(character)) || character == '_'; });
 	}
 
-	std::optional<uint32_t> parseHex(const std::string& text)
+	std::optional<uint32_t> ParseHex(const std::string& text)
 	{
 		const auto trimmed = Rml::StringUtilities::StripWhitespace(text);
 
@@ -794,19 +794,19 @@ namespace
 		return static_cast<uint32_t>(std::stoul(trimmed, nullptr, 16));
 	}
 
-	void applyBitName()
+	void ApplyBitName()
 	{
-		auto* structEntry = editableStruct(editStructName);
+		auto* structEntry = EditableStruct(editStructName);
 		if (!structEntry)
 			return;
 
 		auto& member = structEntry->members[static_cast<size_t>(editMemberIndex)];
 		const auto name = Rml::StringUtilities::StripWhitespace(bitName);
 
-		if (!isValidIdentifier(name))
+		if (!IsValidIdentifier(name))
 		{
 			editError = "Use a valid C++ name.";
-			State::dirty("edit_error");
+			State::Dirty("edit_error");
 			return;
 		}
 
@@ -815,26 +815,26 @@ namespace
 		member.edited = true;
 		member.type = bitIsBool ? "bool" : "uint8_t";
 
-		Logger::log(LogLevel::Info, "EDITWINDOW", "Renamed bit %s:%d in %s to %s", SampleData::hex(member.offset).c_str(), member.bit, structEntry->name.c_str(), name.c_str());
+		Logger::Log(LogLevel::Info, "EDITWINDOW", "Renamed bit %s:%d in %s to %s", SampleData::Hex(member.offset).c_str(), member.bit, structEntry->name.c_str(), name.c_str());
 
-		State::closeDialog();
-		refreshAll();
+		State::CloseDialog();
+		RefreshAll();
 	}
 
-	SampleData::Member unknownMember(const uint32_t offset, const uint32_t size, int& unknownCounter)
+	SampleData::Member UnknownMember(const uint32_t offset, const uint32_t size, int& unknownCounter)
 	{
 		return {
 			.offset = offset,
 			.type = "unsigned char",
-			.name = std::format("UnknownData{:02}_6[{}]", unknownCounter++, SampleData::shortHex(size)),
+			.name = std::format("UnknownData{:02}_6[{}]", unknownCounter++, SampleData::ShortHex(size)),
 			.size = size,
 			.missed = true,
 		};
 	}
 
-	void applyOverride()
+	void ApplyOverride()
 	{
-		auto* structEntry = editableStruct(editStructName);
+		auto* structEntry = EditableStruct(editStructName);
 		if (!structEntry)
 			return;
 
@@ -842,7 +842,7 @@ namespace
 		const auto fail = [](const Rml::String& message)
 		{
 			editError = message;
-			State::dirty("edit_error");
+			State::Dirty("edit_error");
 		};
 
 		if (overrideRows.empty())
@@ -861,8 +861,8 @@ namespace
 				return;
 			}
 
-			const auto offset = parseHex(row.offset);
-			const auto size = parseHex(row.size);
+			const auto offset = ParseHex(row.offset);
+			const auto size = ParseHex(row.size);
 
 			if (!offset || !size || *size == 0)
 			{
@@ -872,7 +872,7 @@ namespace
 
 			if (*offset < member.offset || *offset + *size > member.offset + member.size)
 			{
-				fail(row.name + " doesn't fit in " + SampleData::hex(member.offset) + " – " + SampleData::hex(member.offset + member.size) + ".");
+				fail(row.name + " doesn't fit in " + SampleData::Hex(member.offset) + " – " + SampleData::Hex(member.offset + member.size) + ".");
 				return;
 			}
 
@@ -890,59 +890,59 @@ namespace
 		for (auto& replacement : replacements)
 		{
 			if (replacement.offset > cursor)
-				filled.push_back(unknownMember(cursor, replacement.offset - cursor, unknownCounter));
+				filled.push_back(UnknownMember(cursor, replacement.offset - cursor, unknownCounter));
 
 			cursor = replacement.offset + replacement.size;
 			filled.push_back(std::move(replacement));
 		}
 
 		if (const uint32_t end = member.offset + member.size; cursor < end)
-			filled.push_back(unknownMember(cursor, end - cursor, unknownCounter));
+			filled.push_back(UnknownMember(cursor, end - cursor, unknownCounter));
 
 		const auto position = structEntry->members.begin() + editMemberIndex;
 
 		structEntry->members.erase(position);
 		structEntry->members.insert(structEntry->members.begin() + editMemberIndex, filled.begin(), filled.end());
 
-		Logger::log(
+		Logger::Log(
 		    LogLevel::Info, "EDITWINDOW", "Overrode %s in %s with %zu member%s", member.name.c_str(), structEntry->name.c_str(), replacements.size(),
 		    replacements.size() == 1 ? "" : "s");
 
-		State::closeDialog();
-		refreshAll();
-		State::showToast("Members defined. Save changes to write StructDefinitions.h");
+		State::CloseDialog();
+		RefreshAll();
+		State::ShowToast("Members defined. Save changes to write StructDefinitions.h");
 	}
 
-	void editorAction(Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& arguments)
+	void EditorAction(Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& arguments)
 	{
-		const auto action = argumentString(arguments, 0);
+		const auto action = ArgumentString(arguments, 0);
 
 		if (action == "back" || action == "forward")
-			EditorWindow::stepHistory(action == "back" ? -1 : 1);
+			EditorWindow::StepHistory(action == "back" ? -1 : 1);
 		else if (action == "open_package")
-			openPackage(argumentString(arguments, 1));
+			OpenPackage(ArgumentString(arguments, 1));
 		else if (action == "open_object")
 		{
-			const auto name = argumentString(arguments, 1);
+			const auto name = ArgumentString(arguments, 1);
 
-			if (SampleData::hasObject(name) || SampleData::findFunction(name))
-				EditorWindow::openObject(name);
+			if (SampleData::HasObject(name) || SampleData::FindFunction(name))
+				EditorWindow::OpenObject(name);
 		}
 		else if (action == "select_tab")
 		{
-			activeTabIndex = argumentInt(arguments, 1);
+			activeTabIndex = ArgumentInt(arguments, 1);
 
-			if (const auto* tab = activeTab())
+			if (const auto* tab = ActiveTab())
 				contentsKind = tab->kind;
 
 			contentsFilter.clear();
-			refreshAll();
+			RefreshAll();
 		}
 		else if (action == "close_tab")
 		{
 			event.StopPropagation();
 
-			const int index = argumentInt(arguments, 1);
+			const int index = ArgumentInt(arguments, 1);
 			if (index < 0 || index >= static_cast<int>(tabs.size()))
 				return;
 
@@ -954,85 +954,85 @@ namespace
 			if (activeTabIndex == -1 && !tabs.empty())
 				activeTabIndex = 0;
 
-			if (const auto* tab = activeTab())
+			if (const auto* tab = ActiveTab())
 				contentsKind = tab->kind;
 
-			refreshAll();
+			RefreshAll();
 		}
 		else if (action == "show_all")
 		{
-			if (auto* tab = activeTab())
+			if (auto* tab = ActiveTab())
 			{
-				const auto kind = argumentString(arguments, 1);
+				const auto kind = ArgumentString(arguments, 1);
 
-				navigateTab(*tab, kind, {});
+				NavigateTab(*tab, kind, {});
 				contentsKind = kind;
-				refreshAll();
+				RefreshAll();
 			}
 		}
 		else if (action == "select_item")
 		{
-			if (auto* tab = activeTab())
+			if (auto* tab = ActiveTab())
 			{
-				navigateTab(*tab, argumentString(arguments, 1), argumentString(arguments, 2));
-				refreshAll();
+				NavigateTab(*tab, ArgumentString(arguments, 1), ArgumentString(arguments, 2));
+				RefreshAll();
 			}
 		}
 		else if (action == "contents_kind")
 		{
-			const auto kind = argumentString(arguments, 1);
-			const auto* tab = activeTab();
-			const auto* packageEntry = tab ? SampleData::findPackage(tab->packageName) : nullptr;
+			const auto kind = ArgumentString(arguments, 1);
+			const auto* tab = ActiveTab();
+			const auto* packageEntry = tab ? SampleData::FindPackage(tab->packageName) : nullptr;
 
-			if (packageEntry && kindCount(*packageEntry, kind) > 0)
+			if (packageEntry && KindCount(*packageEntry, kind) > 0)
 			{
 				contentsKind = kind;
 				contentsFilter.clear();
-				refreshAll();
+				RefreshAll();
 			}
 		}
 		else if (action == "edit_member" || action == "edit_bit")
-			openEditDialog(argumentString(arguments, 1), argumentInt(arguments, 2), action == "edit_bit");
+			OpenEditDialog(ArgumentString(arguments, 1), ArgumentInt(arguments, 2), action == "edit_bit");
 		else if (action == "add_override_row")
 		{
-			const auto* structEntry = SampleData::findStruct(editStructName);
+			const auto* structEntry = SampleData::FindStruct(editStructName);
 
 			if (structEntry)
-				overrideRows.push_back(newOverrideRow(structEntry->members[static_cast<size_t>(editMemberIndex)]));
+				overrideRows.push_back(NewOverrideRow(structEntry->members[static_cast<size_t>(editMemberIndex)]));
 
-			State::dirty("override_rows");
+			State::Dirty("override_rows");
 		}
 		else if (action == "remove_override_row")
 		{
-			const int index = argumentInt(arguments, 1);
+			const int index = ArgumentInt(arguments, 1);
 
 			if (index >= 0 && index < static_cast<int>(overrideRows.size()))
 				overrideRows.erase(overrideRows.begin() + index);
 
-			State::dirty("override_rows");
+			State::Dirty("override_rows");
 		}
 		else if (action == "apply_override")
-			applyOverride();
+			ApplyOverride();
 		else if (action == "apply_bit")
-			applyBitName();
+			ApplyBitName();
 		else if (action == "save_package")
 		{
-			EditorWindow::closePackageMenu();
-			State::runProcessing("Saving package", { "Saving package " + packageMenuName + "...", "Saved " + packageMenuName + ".h" });
+			EditorWindow::ClosePackageMenu();
+			State::RunProcessing("Saving package", { "Saving package " + packageMenuName + "...", "Saved " + packageMenuName + ".h" });
 		}
 		else if (action == "copy_package_name")
 		{
-			EditorWindow::closePackageMenu();
-			State::copyText(packageMenuName, "Copied package name");
+			EditorWindow::ClosePackageMenu();
+			State::CopyText(packageMenuName, "Copied package name");
 		}
 	}
 
-	void packageMenu(Rml::DataModelHandle model, Rml::Event& event, const Rml::VariantList& arguments)
+	void PackageMenu(Rml::DataModelHandle model, Rml::Event& event, const Rml::VariantList& arguments)
 	{
 		if (event.GetParameter<int>("button", 0) != 1)
 			return;
 
-		const auto* packageEntry = SampleData::findPackage(argumentString(arguments, 0));
+		const auto* packageEntry = SampleData::FindPackage(ArgumentString(arguments, 0));
 		if (!packageEntry)
 			return;
 
@@ -1052,7 +1052,7 @@ namespace
 		model.DirtyVariable("package_menu_top");
 	}
 
-	void registerTypes(Rml::DataModelConstructor& constructor)
+	void RegisterTypes(Rml::DataModelConstructor& constructor)
 	{
 		if (auto handle = constructor.RegisterStruct<PackageRow>())
 		{
@@ -1197,9 +1197,9 @@ namespace
 	}
 }
 
-void EditorWindow::bind(Rml::DataModelConstructor& constructor)
+void EditorWindow::Bind(Rml::DataModelConstructor& constructor)
 {
-	registerTypes(constructor);
+	RegisterTypes(constructor);
 
 	constructor.Bind("package_filter", &packageFilter);
 	constructor.Bind("package_rows", &packageRows);
@@ -1207,7 +1207,7 @@ void EditorWindow::bind(Rml::DataModelConstructor& constructor)
 
 	constructor.Bind("editor_tabs", &tabViews);
 	constructor.BindFunc("has_tab", [](Rml::Variant& value)
-	                     { value = activeTab() != nullptr; });
+	                     { value = ActiveTab() != nullptr; });
 	constructor.Bind("can_back", &canGoBack);
 	constructor.Bind("can_forward", &canGoForward);
 	constructor.Bind("crumb_package", &crumbPackage);
@@ -1215,7 +1215,7 @@ void EditorWindow::bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("crumb_current", &crumbCurrent);
 	constructor.Bind("crumb_has_object", &crumbHasObject);
 	constructor.BindFunc("crumb_kind_key", [](Rml::Variant& value)
-	                     { value = activeTab() ? activeTab()->kind : Rml::String(); });
+	                     { value = ActiveTab() ? ActiveTab()->kind : Rml::String(); });
 	constructor.Bind("find_text", &findText);
 	constructor.Bind("find_enabled", &findEnabled);
 	constructor.Bind("find_count", &findCount);
@@ -1229,7 +1229,7 @@ void EditorWindow::bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("contents_filter", &contentsFilter);
 	constructor.Bind("contents_rows", &contentsRows);
 	constructor.BindFunc("contents_placeholder", [](Rml::Variant& value)
-	                     { value = "Filter " + lowercase(kindLabel(contentsKind)); });
+	                     { value = "Filter " + Lowercase(KindLabel(contentsKind)); });
 	constructor.BindFunc("contents_kind", [](Rml::Variant& value)
 	                     { value = Rml::String(contentsKind); });
 
@@ -1237,10 +1237,10 @@ void EditorWindow::bind(Rml::DataModelConstructor& constructor)
 	    "contents_all_count",
 	    [](Rml::Variant& value)
 	    {
-		    const auto* tab = activeTab();
-		    const auto* packageEntry = tab ? SampleData::findPackage(tab->packageName) : nullptr;
+		    const auto* tab = ActiveTab();
+		    const auto* packageEntry = tab ? SampleData::FindPackage(tab->packageName) : nullptr;
 
-		    value = packageEntry ? static_cast<int>(kindCount(*packageEntry, contentsKind)) : 0;
+		    value = packageEntry ? static_cast<int>(KindCount(*packageEntry, contentsKind)) : 0;
 	    });
 
 	constructor.Bind("package_menu_visible", &packageMenuVisible);
@@ -1259,15 +1259,15 @@ void EditorWindow::bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("use_subtypes", &useSubtypes);
 	constructor.Bind("use_two_subtypes", &useTwoSubtypes);
 
-	constructor.BindEventCallback("editor", &editorAction);
-	constructor.BindEventCallback("package_menu", &packageMenu);
+	constructor.BindEventCallback("editor", &EditorAction);
+	constructor.BindEventCallback("package_menu", &PackageMenu);
 }
 
-void EditorWindow::update(Rml::DataModelHandle model)
+void EditorWindow::Update(Rml::DataModelHandle model)
 {
 	if (model.IsVariableDirty("package_filter"))
 	{
-		refreshPackages();
+		RefreshPackages();
 
 		model.DirtyVariable("package_rows");
 		model.DirtyVariable("package_count_text");
@@ -1275,18 +1275,18 @@ void EditorWindow::update(Rml::DataModelHandle model)
 
 	if (model.IsVariableDirty("contents_filter"))
 	{
-		refreshContents();
+		RefreshContents();
 
 		model.DirtyVariable("contents_rows");
 	}
 
 	if (model.IsVariableDirty("find_text"))
 	{
-		if (auto* tab = activeTab(); tab && tab->find != findText)
+		if (auto* tab = ActiveTab(); tab && tab->find != findText)
 		{
 			tab->find = findText;
 
-			refreshViewer();
+			RefreshViewer();
 
 			model.DirtyVariable("entries");
 			model.DirtyVariable("find_count");
@@ -1294,7 +1294,7 @@ void EditorWindow::update(Rml::DataModelHandle model)
 	}
 }
 
-void EditorWindow::reset()
+void EditorWindow::Reset()
 {
 	tabs.clear();
 	activeTabIndex = -1;
@@ -1303,25 +1303,25 @@ void EditorWindow::reset()
 	contentsFilter.clear();
 	packageMenuVisible = false;
 
-	refreshAll();
+	RefreshAll();
 }
 
-void EditorWindow::openObject(const std::string& name)
+void EditorWindow::OpenObject(const std::string& name)
 {
-	const auto* packageEntry = SampleData::packageOf(name);
+	const auto* packageEntry = SampleData::PackageOf(name);
 
 	if (!packageEntry)
 	{
-		Logger::log(LogLevel::Info, "PACKAGEWINDOW", "%s not found! Searching for name is case-sensitive!", name.c_str());
+		Logger::Log(LogLevel::Info, "PACKAGEWINDOW", "%s not found! Searching for name is case-sensitive!", name.c_str());
 		return;
 	}
 
-	openPackage(packageEntry->name, kindOfObject(name), name);
+	OpenPackage(packageEntry->name, KindOfObject(name), name);
 }
 
-void EditorWindow::stepHistory(const int direction)
+void EditorWindow::StepHistory(const int direction)
 {
-	auto* tab = activeTab();
+	auto* tab = ActiveTab();
 	if (!tab)
 		return;
 
@@ -1334,15 +1334,15 @@ void EditorWindow::stepHistory(const int direction)
 	tab->item = tab->history[static_cast<size_t>(targetIndex)].item;
 	contentsKind = tab->kind;
 
-	refreshAll();
+	RefreshAll();
 }
 
-bool EditorWindow::closePackageMenu()
+bool EditorWindow::ClosePackageMenu()
 {
 	if (!packageMenuVisible)
 		return false;
 
 	packageMenuVisible = false;
-	State::dirty("package_menu_visible");
+	State::Dirty("package_menu_visible");
 	return true;
 }

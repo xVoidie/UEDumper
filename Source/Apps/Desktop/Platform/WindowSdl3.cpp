@@ -44,7 +44,7 @@ namespace
 			auto* pixels = stbi_load_from_memory(fileBytes.data(), static_cast<int>(fileBytes.size()), &width, &height, &channels, 4);
 			if (!pixels)
 			{
-				Logger::log(LogLevel::Warning, "WINDOW", "Could not load image %s", source.c_str());
+				Logger::Log(LogLevel::Warning, "WINDOW", "Could not load image %s", source.c_str());
 				return {};
 			}
 
@@ -81,7 +81,7 @@ namespace
 
 	std::unique_ptr<WindowState> state;
 
-	void destroyWindow(SDL_Window* window, SDL_GLContext glContext)
+	void DestroyWindow(SDL_Window* window, SDL_GLContext glContext)
 	{
 		if (glContext)
 			SDL_GL_DestroyContext(glContext);
@@ -93,7 +93,7 @@ namespace
 	}
 }
 
-bool Window::create(const char* title, const int width, const int height)
+bool Window::Create(const char* title, const int width, const int height)
 {
 #ifdef __linux__
 	SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland,x11");
@@ -106,7 +106,7 @@ bool Window::create(const char* title, const int width, const int height)
 
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS))
 	{
-		Logger::log(LogLevel::Error, "WINDOW", "SDL_Init failed: %s", SDL_GetError());
+		Logger::Log(LogLevel::Error, "WINDOW", "SDL_Init failed: %s", SDL_GetError());
 		return false;
 	}
 
@@ -124,16 +124,16 @@ bool Window::create(const char* title, const int width, const int height)
 	SDL_Window* window = SDL_CreateWindow(title, static_cast<int>(width * windowScale), static_cast<int>(height * windowScale), windowFlags);
 	if (!window)
 	{
-		Logger::log(LogLevel::Error, "WINDOW", "SDL_CreateWindow failed: %s", SDL_GetError());
-		destroyWindow(nullptr, nullptr);
+		Logger::Log(LogLevel::Error, "WINDOW", "SDL_CreateWindow failed: %s", SDL_GetError());
+		DestroyWindow(nullptr, nullptr);
 		return false;
 	}
 
 	SDL_GLContext glContext = SDL_GL_CreateContext(window);
 	if (!glContext)
 	{
-		Logger::log(LogLevel::Error, "WINDOW", "SDL_GL_CreateContext failed: %s", SDL_GetError());
-		destroyWindow(window, nullptr);
+		Logger::Log(LogLevel::Error, "WINDOW", "SDL_GL_CreateContext failed: %s", SDL_GetError());
+		DestroyWindow(window, nullptr);
 		return false;
 	}
 
@@ -143,8 +143,8 @@ bool Window::create(const char* title, const int width, const int height)
 	Rml::String glMessage;
 	if (!RmlGL3::Initialize(&glMessage))
 	{
-		Logger::log(LogLevel::Error, "WINDOW", "Could not load OpenGL: %s", glMessage.c_str());
-		destroyWindow(window, glContext);
+		Logger::Log(LogLevel::Error, "WINDOW", "Could not load OpenGL: %s", glMessage.c_str());
+		DestroyWindow(window, glContext);
 		return false;
 	}
 
@@ -153,25 +153,25 @@ bool Window::create(const char* title, const int width, const int height)
 
 	if (!state->renderInterface)
 	{
-		Logger::log(LogLevel::Error, "WINDOW", "Could not create the OpenGL 3 renderer");
+		Logger::Log(LogLevel::Error, "WINDOW", "Could not create the OpenGL 3 renderer");
 		state.reset();
 		RmlGL3::Shutdown();
-		destroyWindow(window, glContext);
+		DestroyWindow(window, glContext);
 		return false;
 	}
 
-	const auto size = getSize();
+	const auto size = GetSize();
 	state->renderInterface.SetViewport(size.x, size.y);
 
 	Rml::SetTextInputHandler(&state->textInputEditor);
 
 	SDL_ShowWindow(window);
 
-	Logger::log(LogLevel::Info, "WINDOW", "Using SDL video driver %s, %s", SDL_GetCurrentVideoDriver(), glMessage.c_str());
+	Logger::Log(LogLevel::Info, "WINDOW", "Using SDL video driver %s, %s", SDL_GetCurrentVideoDriver(), glMessage.c_str());
 	return true;
 }
 
-void Window::shutdown()
+void Window::Shutdown()
 {
 	if (!state)
 		return;
@@ -181,20 +181,20 @@ void Window::shutdown()
 
 	state.reset();
 	RmlGL3::Shutdown();
-	destroyWindow(window, glContext);
+	DestroyWindow(window, glContext);
 }
 
-Rml::SystemInterface* Window::getSystemInterface()
+Rml::SystemInterface* Window::GetSystemInterface()
 {
 	return &state->systemInterface;
 }
 
-Rml::RenderInterface* Window::getRenderInterface()
+Rml::RenderInterface* Window::GetRenderInterface()
 {
 	return &state->renderInterface;
 }
 
-Rml::Vector2i Window::getSize()
+Rml::Vector2i Window::GetSize()
 {
 	int width = 0;
 	int height = 0;
@@ -203,21 +203,21 @@ Rml::Vector2i Window::getSize()
 	return { width, height };
 }
 
-float Window::getDisplayScale()
+float Window::GetDisplayScale()
 {
 	const float scale = SDL_GetWindowDisplayScale(state->window);
 
 	return scale > 0.0f ? scale : 1.0f;
 }
 
-std::filesystem::path Window::getResourceDirectory()
+std::filesystem::path Window::GetResourceDirectory()
 {
 	const char* basePath = SDL_GetBasePath();
 
 	return std::filesystem::path(basePath ? basePath : "") / "UI";
 }
 
-bool Window::processEvents(Rml::Context* context)
+bool Window::ProcessEvents(Rml::Context* context)
 {
 	bool running = true;
 
@@ -254,13 +254,13 @@ bool Window::processEvents(Rml::Context* context)
 	return running;
 }
 
-void Window::beginFrame()
+void Window::BeginFrame()
 {
 	state->renderInterface.Clear();
 	state->renderInterface.BeginFrame();
 }
 
-void Window::presentFrame()
+void Window::PresentFrame()
 {
 	state->renderInterface.EndFrame();
 	SDL_GL_SwapWindow(state->window);

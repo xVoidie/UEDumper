@@ -23,21 +23,21 @@ namespace
 	Rml::String processValue;
 	Rml::String processError;
 
-	bool canCreateProject()
+	bool CanCreateProject()
 	{
 		return Rml::StringUtilities::StripWhitespace(projectInput).size() >= minimumProjectNameLength;
 	}
 
-	bool isDigitString(const Rml::String& text, const bool allowHex)
+	bool IsDigitString(const Rml::String& text, const bool allowHex)
 	{
 		return std::ranges::all_of(
 		    text, [allowHex](const char character)
 		    { return allowHex ? std::isxdigit(static_cast<unsigned char>(character)) : std::isdigit(static_cast<unsigned char>(character)); });
 	}
 
-	void createProject(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList&)
+	void CreateProject(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList&)
 	{
-		if (!canCreateProject())
+		if (!CanCreateProject())
 			return;
 
 		const auto name = Rml::StringUtilities::StripWhitespace(projectInput);
@@ -56,10 +56,10 @@ namespace
 
 		model.DirtyAllVariables();
 
-		Logger::log(LogLevel::Info, "ENGINESETTINGS", "Created project folder %s", State::projectFolder().c_str());
+		Logger::Log(LogLevel::Info, "ENGINESETTINGS", "Created project folder %s", State::ProjectFolder().c_str());
 	}
 
-	void findProcess(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList&)
+	void FindProcess(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList&)
 	{
 		const auto value = Rml::StringUtilities::StripWhitespace(processValue);
 		const bool useProcessId = processMode == "pid";
@@ -72,7 +72,7 @@ namespace
 			return;
 		}
 
-		if (useProcessId && !isDigitString(value, processIdInHex))
+		if (useProcessId && !IsDigitString(value, processIdInHex))
 		{
 			processError = processIdInHex ? "Use hexadecimal digits only." : "Use decimal digits only.";
 			return;
@@ -92,7 +92,7 @@ namespace
 		}
 		else
 		{
-			processId = Process::find(value);
+			processId = Process::Find(value);
 
 			if (!processId)
 			{
@@ -101,21 +101,21 @@ namespace
 			}
 		}
 
-		HelloWindow::attachProcess(processId);
+		HelloWindow::AttachProcess(processId);
 	}
 
-	void startDump(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+	void StartDump(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
 	{
 		if (!State::projectCreated || !State::process)
 			return;
 
-		Logger::log(LogLevel::Info, "MAIN", "Target application: %s", State::process->name().c_str());
+		Logger::Log(LogLevel::Info, "MAIN", "Target application: %s", State::process->Name().c_str());
 
-		DumpWindow::start();
+		DumpWindow::Start();
 	}
 }
 
-void HelloWindow::bind(Rml::DataModelConstructor& constructor)
+void HelloWindow::Bind(Rml::DataModelConstructor& constructor)
 {
 	constructor.Bind("project_input", &projectInput);
 	constructor.Bind("project_error", &projectError);
@@ -125,7 +125,7 @@ void HelloWindow::bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("process_error", &processError);
 
 	constructor.BindFunc("can_create", [](Rml::Variant& value)
-	                     { value = canCreateProject(); });
+	                     { value = CanCreateProject(); });
 	constructor.BindFunc("can_dump", [](Rml::Variant& value)
 	                     { value = State::projectCreated && State::process.has_value(); });
 
@@ -139,12 +139,12 @@ void HelloWindow::bind(Rml::DataModelConstructor& constructor)
 			    value = Rml::String(processIdInHex ? "4A2C" : "18988");
 	    });
 
-	constructor.BindEventCallback("create_project", &createProject);
-	constructor.BindEventCallback("find_process", &findProcess);
-	constructor.BindEventCallback("start_dump", &startDump);
+	constructor.BindEventCallback("create_project", &CreateProject);
+	constructor.BindEventCallback("find_process", &FindProcess);
+	constructor.BindEventCallback("start_dump", &StartDump);
 }
 
-void HelloWindow::update(Rml::DataModelHandle model)
+void HelloWindow::Update(Rml::DataModelHandle model)
 {
 	if (model.IsVariableDirty("project_input"))
 		model.DirtyVariable("can_create");
@@ -153,31 +153,31 @@ void HelloWindow::update(Rml::DataModelHandle model)
 		model.DirtyVariable("process_placeholder");
 }
 
-void HelloWindow::attachProcess(const uint32_t processId)
+void HelloWindow::AttachProcess(const uint32_t processId)
 {
-	auto attached = Process::attach(processId);
+	auto attached = Process::Attach(processId);
 
 	if (!attached)
 	{
-		processError = Process::describe(attached.error());
-		State::model().DirtyVariable("process_error");
+		processError = Process::Describe(attached.error());
+		State::Model().DirtyVariable("process_error");
 
-		Logger::log(LogLevel::Error, "MEMORY", "Couldn't attach to PID %u: %s", processId, processError.c_str());
+		Logger::Log(LogLevel::Error, "MEMORY", "Couldn't attach to PID %u: %s", processId, processError.c_str());
 		return;
 	}
 
 	processError.clear();
 	State::process = std::move(*attached);
 
-	State::model().DirtyAllVariables();
+	State::Model().DirtyAllVariables();
 
-	const auto& mainModule = State::process->mainModule();
+	const auto& mainModule = State::process->MainModule();
 
-	Logger::log(
-	    LogLevel::Info, "MEMORY", "Attached to %s (PID %s)", State::process->name().c_str(),
-	    SampleData::hex(processId, 5).c_str());
+	Logger::Log(
+	    LogLevel::Info, "MEMORY", "Attached to %s (PID %s)", State::process->Name().c_str(),
+	    SampleData::Hex(processId, 5).c_str());
 
-	Logger::log(
+	Logger::Log(
 	    LogLevel::Info, "MEMORY", "Main module %s at %s, size %s", mainModule.name.c_str(),
-	    SampleData::hex(mainModule.baseAddress, 12).c_str(), SampleData::hex(mainModule.size).c_str());
+	    SampleData::Hex(mainModule.baseAddress, 12).c_str(), SampleData::Hex(mainModule.size).c_str());
 }

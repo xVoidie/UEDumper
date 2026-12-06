@@ -82,7 +82,7 @@ namespace SampleData
 		std::vector<Enum> enums;
 		std::vector<Function> functions;
 
-		[[nodiscard]] size_t itemCount() const { return classes.size() + structs.size() + enums.size() + functions.size(); }
+		[[nodiscard]] size_t ItemCount() const { return classes.size() + structs.size() + enums.size() + functions.size(); }
 	};
 
 	struct Offset
@@ -131,57 +131,57 @@ namespace SampleData
 		std::string style;
 	};
 
-	bool load(const std::filesystem::path& path);
+	bool Load(const std::filesystem::path& path);
 
-	const Project& project();
+	const Project& GetProject();
 
-	const std::vector<Package>& packages();
+	const std::vector<Package>& Packages();
 
-	const std::vector<Offset>& offsets();
+	const std::vector<Offset>& Offsets();
 
-	const std::vector<LogSeed>& log();
+	const std::vector<LogSeed>& Log();
 
-	const std::vector<LogSeed>& readmeErrors();
+	const std::vector<LogSeed>& ReadmeErrors();
 
-	const std::vector<DumpStage>& dumpStages();
+	const std::vector<DumpStage>& DumpStages();
 
-	const LiveSettings& live();
+	const LiveSettings& Live();
 
-	const Package* findPackage(std::string_view name);
+	const Package* FindPackage(std::string_view name);
 
-	const Struct* findStruct(std::string_view name);
+	const Struct* FindStruct(std::string_view name);
 
-	const Enum* findEnum(std::string_view name);
+	const Enum* FindEnum(std::string_view name);
 
-	const Function* findFunction(std::string_view key);
+	const Function* FindFunction(std::string_view key);
 
-	const Package* packageOf(std::string_view objectName);
+	const Package* PackageOf(std::string_view objectName);
 
-	bool hasObject(std::string_view name);
+	bool HasObject(std::string_view name);
 
-	size_t objectCount();
+	size_t ObjectCount();
 
-	std::vector<const Struct*> superChain(const Struct& structEntry);
+	std::vector<const Struct*> SuperChain(const Struct& structEntry);
 
-	uint32_t inheritedSize(const Struct& structEntry);
+	uint32_t InheritedSize(const Struct& structEntry);
 
-	std::optional<std::string> templateArgument(const std::string& type);
+	std::optional<std::string> TemplateArgument(const std::string& type);
 
-	std::string memberKind(const Member& member);
+	std::string MemberKind(const Member& member);
 
-	std::vector<TypeToken> typeTokens(const std::string& type);
+	std::vector<TypeToken> TypeTokens(const std::string& type);
 
-	std::vector<std::string> undefinedTypes();
+	std::vector<std::string> UndefinedTypes();
 
-	uint32_t hashString(std::string_view text);
+	uint32_t HashString(std::string_view text);
 
-	uint64_t fakeAddress(std::string_view seed);
+	uint64_t FakeAddress(std::string_view seed);
 
-	std::string hex(uint64_t value, int width = 4);
+	std::string Hex(uint64_t value, int width = 4);
 
-	std::string shortHex(uint64_t value);
+	std::string ShortHex(uint64_t value);
 
-	std::string formatCount(int64_t value);
+	std::string FormatCount(int64_t value);
 
-	std::string stripPrefix(const std::string& name);
+	std::string StripPrefix(const std::string& name);
 }

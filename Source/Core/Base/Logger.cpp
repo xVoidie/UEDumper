@@ -7,7 +7,7 @@
 #include <format>
 #include <fstream>
 
-void Logger::log(const LogLevel level, const std::string& origin, const char* format, ...)
+void Logger::Log(const LogLevel level, const std::string& origin, const char* format, ...)
 {
 	va_list arguments;
 	va_start(arguments, format);
@@ -24,7 +24,7 @@ void Logger::log(const LogLevel level, const std::string& origin, const char* fo
 
 	va_end(arguments);
 
-	const std::tm now = Platform::localTime(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
+	const std::tm now = Platform::LocalTime(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
 	const std::string time = std::format("{:02}:{:02}:{:02}", now.tm_hour, now.tm_min, now.tm_sec);
 
 #ifndef NDEBUG
@@ -35,25 +35,25 @@ void Logger::log(const LogLevel level, const std::string& origin, const char* fo
 
 	logs.push_back({ static_cast<int>(logs.size()), time, origin, std::move(message), level });
 
-	if (hasLogLevel(level, LogLevel::Normal))
+	if (HasLogLevel(level, LogLevel::Normal))
 		displayLogs.push_back(logs.back());
 
 	revision++;
 }
 
-int Logger::getRevision()
+int Logger::GetRevision()
 {
 	const std::scoped_lock lock(logMutex);
 
 	return revision;
 }
 
-LogLevel Logger::getLogLevel()
+LogLevel Logger::GetLogLevel()
 {
 	return logLevel;
 }
 
-void Logger::setLogLevel(const LogLevel level)
+void Logger::SetLogLevel(const LogLevel level)
 {
 	logLevel = level;
 
@@ -62,14 +62,14 @@ void Logger::setLogLevel(const LogLevel level)
 	revision++;
 }
 
-int Logger::getEntryCount()
+int Logger::GetEntryCount()
 {
 	const std::scoped_lock lock(logMutex);
 
 	return static_cast<int>(logLevel == LogLevel::Normal ? displayLogs.size() : logs.size());
 }
 
-std::vector<Logger::Entry> Logger::getEntries(const int first, const int count)
+std::vector<Logger::Entry> Logger::GetEntries(const int first, const int count)
 {
 	const std::scoped_lock lock(logMutex);
 
@@ -81,14 +81,14 @@ std::vector<Logger::Entry> Logger::getEntries(const int first, const int count)
 	return { entries.begin() + begin, entries.begin() + end };
 }
 
-Logger::Entry Logger::getLastEntry()
+Logger::Entry Logger::GetLastEntry()
 {
 	const std::scoped_lock lock(logMutex);
 
 	return logs.empty() ? Entry{} : logs.back();
 }
 
-bool Logger::exportToFile(const std::filesystem::path& path)
+bool Logger::ExportToFile(const std::filesystem::path& path)
 {
 	std::ofstream file(path);
 	if (!file)

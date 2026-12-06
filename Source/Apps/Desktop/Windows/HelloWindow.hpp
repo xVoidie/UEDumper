@@ -6,9 +6,9 @@
 
 namespace HelloWindow
 {
-	void bind(Rml::DataModelConstructor& constructor);
+	void Bind(Rml::DataModelConstructor& constructor);
 
-	void update(Rml::DataModelHandle model);
+	void Update(Rml::DataModelHandle model);
 
-	void attachProcess(uint32_t processId);
+	void AttachProcess(uint32_t processId);
 }

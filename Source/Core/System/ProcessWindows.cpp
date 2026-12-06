@@ -18,7 +18,7 @@ namespace
 	constexpr DWORD processAccess =
 	    PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_QUERY_LIMITED_INFORMATION;
 
-	std::string toUtf8(const wchar_t* wideText)
+	std::string ToUtf8(const wchar_t* wideText)
 	{
 		const int size = WideCharToMultiByte(CP_UTF8, 0, wideText, -1, nullptr, 0, nullptr, nullptr);
 		if (size <= 1)
@@ -30,7 +30,7 @@ namespace
 		return text;
 	}
 
-	std::string toLower(std::string text)
+	std::string ToLower(std::string text)
 	{
 		std::ranges::transform(text, text.begin(), [](const unsigned char character)
 		                       { return static_cast<char>(std::tolower(character)); });
@@ -38,12 +38,12 @@ namespace
 		return text;
 	}
 
-	HANDLE processHandle(const intptr_t handle)
+	HANDLE ProcessHandle(const intptr_t handle)
 	{
 		return reinterpret_cast<HANDLE>(handle);
 	}
 
-	bool readChunk(const HANDLE process, const uint64_t address, void* buffer, const size_t size)
+	bool ReadChunk(const HANDLE process, const uint64_t address, void* buffer, const size_t size)
 	{
 		SIZE_T bytesRead = 0;
 
@@ -52,7 +52,7 @@ namespace
 	}
 }
 
-std::vector<RunningProcess> Process::list()
+std::vector<RunningProcess> Process::List()
 {
 	std::vector<RunningProcess> processes;
 
@@ -72,7 +72,7 @@ std::vector<RunningProcess> Process::list()
 			if (entry.th32ProcessID == 0 || entry.th32ProcessID == ownProcessId)
 				continue;
 
-			processes.push_back({ entry.th32ProcessID, toUtf8(entry.szExeFile), static_cast<int>(entry.cntThreads), {} });
+			processes.push_back({ entry.th32ProcessID, ToUtf8(entry.szExeFile), static_cast<int>(entry.cntThreads), {} });
 		} while (Process32NextW(snapshot, &entry));
 	}
 
@@ -80,13 +80,13 @@ std::vector<RunningProcess> Process::list()
 	return processes;
 }
 
-uint32_t Process::find(const std::string& processName)
+uint32_t Process::Find(const std::string& processName)
 {
-	const auto wantedLower = toLower(processName);
+	const auto wantedLower = ToLower(processName);
 
-	for (const auto& process : list())
+	for (const auto& process : List())
 	{
-		const auto candidateLower = toLower(process.name);
+		const auto candidateLower = ToLower(process.name);
 
 		if (candidateLower == wantedLower || candidateLower == wantedLower + ".exe")
 			return process.processId;
@@ -95,7 +95,7 @@ uint32_t Process::find(const std::string& processName)
 	return 0;
 }
 
-std::expected<Process, AttachError> Process::attach(const uint32_t processId)
+std::expected<Process, AttachError> Process::Attach(const uint32_t processId)
 {
 	if (!processId)
 		return std::unexpected(AttachError::NotFound);
@@ -113,7 +113,7 @@ std::expected<Process, AttachError> Process::attach(const uint32_t processId)
 	process.processId = processId;
 	process.handle = reinterpret_cast<intptr_t>(openedProcess);
 
-	for (const auto& running : list())
+	for (const auto& running : List())
 	{
 		if (running.processId != processId)
 			continue;
@@ -122,7 +122,7 @@ std::expected<Process, AttachError> Process::attach(const uint32_t processId)
 		break;
 	}
 
-	const auto modules = process.modules();
+	const auto modules = process.Modules();
 	if (modules.empty())
 		return std::unexpected(AttachError::NoMainModule);
 
@@ -131,15 +131,15 @@ std::expected<Process, AttachError> Process::attach(const uint32_t processId)
 	return process;
 }
 
-void Process::close()
+void Process::Close()
 {
 	if (handle != -1)
-		CloseHandle(processHandle(handle));
+		CloseHandle(ProcessHandle(handle));
 
 	handle = -1;
 }
 
-std::vector<Module> Process::modules() const
+std::vector<Module> Process::Modules() const
 {
 	std::vector<Module> modules;
 
@@ -155,8 +155,8 @@ std::vector<Module> Process::modules() const
 		do
 		{
 			modules.push_back({
-			    toUtf8(entry.szModule),
-			    toUtf8(entry.szExePath),
+			    ToUtf8(entry.szModule),
+			    ToUtf8(entry.szExePath),
 			    reinterpret_cast<uint64_t>(entry.modBaseAddr),
 			    entry.modBaseSize,
 			});
@@ -167,11 +167,11 @@ std::vector<Module> Process::modules() const
 	return modules;
 }
 
-bool Process::read(const uint64_t address, void* buffer, const size_t size) const
+bool Process::Read(const uint64_t address, void* buffer, const size_t size) const
 {
-	const HANDLE process = processHandle(handle);
+	const HANDLE process = ProcessHandle(handle);
 
-	if (readChunk(process, address, buffer, size))
+	if (ReadChunk(process, address, buffer, size))
 		return true;
 
 	auto* bytes = static_cast<uint8_t*>(buffer);
@@ -182,7 +182,7 @@ bool Process::read(const uint64_t address, void* buffer, const size_t size) cons
 		const uint64_t current = address + done;
 		const size_t chunk = std::min<size_t>(size - done, pageSize - (current & (pageSize - 1)));
 
-		if (!readChunk(process, current, bytes + done, chunk))
+		if (!ReadChunk(process, current, bytes + done, chunk))
 		{
 			std::memset(bytes + done, 0, chunk);
 			complete = false;
@@ -194,11 +194,11 @@ bool Process::read(const uint64_t address, void* buffer, const size_t size) cons
 	return complete;
 }
 
-bool Process::write(const uint64_t address, const void* buffer, const size_t size) const
+bool Process::Write(const uint64_t address, const void* buffer, const size_t size) const
 {
 	SIZE_T bytesWritten = 0;
 
-	return WriteProcessMemory(processHandle(handle), reinterpret_cast<LPVOID>(address), buffer, size, &bytesWritten) &&
+	return WriteProcessMemory(ProcessHandle(handle), reinterpret_cast<LPVOID>(address), buffer, size, &bytesWritten) &&
 	       bytesWritten == size;
 }
 

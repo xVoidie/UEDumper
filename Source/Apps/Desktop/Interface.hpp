@@ -7,13 +7,13 @@ namespace Rml
 
 namespace Interface
 {
-	bool initialize();
+	bool Initialize();
 
-	void update();
+	void Update();
 
-	void render();
+	void Render();
 
-	void shutdown();
+	void Shutdown();
 
-	Rml::Context* getContext();
+	Rml::Context* GetContext();
 }

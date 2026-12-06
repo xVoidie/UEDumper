@@ -28,7 +28,7 @@ namespace
 	std::unordered_map<std::string_view, const SampleData::Package*> packagesByObject;
 	std::unordered_map<std::string_view, const SampleData::Package*> packagesByName;
 
-	LogLevel parseLevel(const std::string& level)
+	LogLevel ParseLevel(const std::string& level)
 	{
 		if (level == "debug") return LogLevel::Debug;
 
@@ -39,17 +39,17 @@ namespace
 		return LogLevel::Info;
 	}
 
-	std::vector<SampleData::LogSeed> parseLog(const nlohmann::json& entries)
+	std::vector<SampleData::LogSeed> ParseLog(const nlohmann::json& entries)
 	{
 		std::vector<SampleData::LogSeed> seeds;
 
 		for (const auto& entry : entries)
-			seeds.push_back({ parseLevel(entry[0]), entry[1], entry[2] });
+			seeds.push_back({ ParseLevel(entry[0]), entry[1], entry[2] });
 
 		return seeds;
 	}
 
-	SampleData::Struct parseStruct(const nlohmann::json& source, const bool isClass)
+	SampleData::Struct ParseStruct(const nlohmann::json& source, const bool isClass)
 	{
 		SampleData::Struct structEntry{
 			.isClass = isClass,
@@ -79,7 +79,7 @@ namespace
 		return structEntry;
 	}
 
-	SampleData::Enum parseEnum(const nlohmann::json& source)
+	SampleData::Enum ParseEnum(const nlohmann::json& source)
 	{
 		SampleData::Enum enumEntry{
 			.name = source["name"],
@@ -95,7 +95,7 @@ namespace
 		return enumEntry;
 	}
 
-	SampleData::Function parseFunction(const nlohmann::json& source)
+	SampleData::Function ParseFunction(const nlohmann::json& source)
 	{
 		SampleData::Function functionEntry{
 			.owner = source["owner"],
@@ -116,7 +116,7 @@ namespace
 		return functionEntry;
 	}
 
-	void parseLive(const nlohmann::json& source)
+	void ParseLive(const nlohmann::json& source)
 	{
 		for (const auto& [name, value] : source["floats"].items())
 			sampleLive.floats[name] = value;
@@ -140,7 +140,7 @@ namespace
 			sampleLive.nameValues[name] = value;
 	}
 
-	void indexPackages()
+	void IndexPackages()
 	{
 		for (const auto& packageEntry : samplePackages)
 		{
@@ -169,30 +169,30 @@ namespace
 		}
 	}
 
-	bool isIdentifierStart(const char character)
+	bool IsIdentifierStart(const char character)
 	{
 		return std::isalpha(static_cast<unsigned char>(character)) || character == '_';
 	}
 
-	bool isIdentifierCharacter(const char character)
+	bool IsIdentifierCharacter(const char character)
 	{
 		return std::isalnum(static_cast<unsigned char>(character)) || character == '_';
 	}
 
-	bool startsWithEngineTypePrefix(const std::string& word, const std::string_view prefixes)
+	bool StartsWithEngineTypePrefix(const std::string& word, const std::string_view prefixes)
 	{
 		return word.size() > 1 && prefixes.find(word[0]) != std::string_view::npos &&
 		       std::isupper(static_cast<unsigned char>(word[1]));
 	}
 
-	std::vector<std::string> identifierWords(const std::string& type)
+	std::vector<std::string> IdentifierWords(const std::string& type)
 	{
 		std::vector<std::string> words;
 		size_t position = 0;
 
 		while (position < type.size())
 		{
-			if (!isIdentifierStart(type[position]))
+			if (!IsIdentifierStart(type[position]))
 			{
 				position++;
 				continue;
@@ -200,7 +200,7 @@ namespace
 
 			const size_t start = position;
 
-			while (position < type.size() && isIdentifierCharacter(type[position]))
+			while (position < type.size() && IsIdentifierCharacter(type[position]))
 				position++;
 
 			words.push_back(type.substr(start, position - start));
@@ -210,7 +210,7 @@ namespace
 	}
 }
 
-bool SampleData::load(const std::filesystem::path& path)
+bool SampleData::Load(const std::filesystem::path& path)
 {
 	std::ifstream file(path);
 	if (!file)
@@ -233,8 +233,8 @@ bool SampleData::load(const std::filesystem::path& path)
 	for (const auto& offset : document["offsets"])
 		sampleOffsets.push_back({ offset["name"], offset["value"], offset["flags"] });
 
-	sampleLog = parseLog(document["log"]);
-	sampleReadmeErrors = parseLog(document["readmeErrors"]);
+	sampleLog = ParseLog(document["log"]);
+	sampleReadmeErrors = ParseLog(document["readmeErrors"]);
 
 	for (const auto& stage : document["dumpStages"])
 		sampleDumpStages.push_back({ stage["label"], stage["total"] });
@@ -248,112 +248,112 @@ bool SampleData::load(const std::filesystem::path& path)
 	for (const auto& word : document["types"]["builtin"])
 		builtinTypes.insert(word);
 
-	parseLive(document["live"]);
+	ParseLive(document["live"]);
 
 	for (const auto& packageSource : document["packages"])
 	{
 		Package packageEntry{ .name = packageSource["name"], .scriptPath = packageSource["scriptPath"] };
 
 		for (const auto& classSource : packageSource["classes"])
-			packageEntry.classes.push_back(parseStruct(classSource, true));
+			packageEntry.classes.push_back(ParseStruct(classSource, true));
 
 		for (const auto& structSource : packageSource["structs"])
-			packageEntry.structs.push_back(parseStruct(structSource, false));
+			packageEntry.structs.push_back(ParseStruct(structSource, false));
 
 		for (const auto& enumSource : packageSource["enums"])
-			packageEntry.enums.push_back(parseEnum(enumSource));
+			packageEntry.enums.push_back(ParseEnum(enumSource));
 
 		for (const auto& functionSource : packageSource["functions"])
-			packageEntry.functions.push_back(parseFunction(functionSource));
+			packageEntry.functions.push_back(ParseFunction(functionSource));
 
 		samplePackages.push_back(std::move(packageEntry));
 	}
 
-	indexPackages();
+	IndexPackages();
 	return true;
 }
 
-const SampleData::Project& SampleData::project()
+const SampleData::Project& SampleData::GetProject()
 {
 	return sampleProject;
 }
 
-const std::vector<SampleData::Package>& SampleData::packages()
+const std::vector<SampleData::Package>& SampleData::Packages()
 {
 	return samplePackages;
 }
 
-const std::vector<SampleData::Offset>& SampleData::offsets()
+const std::vector<SampleData::Offset>& SampleData::Offsets()
 {
 	return sampleOffsets;
 }
 
-const std::vector<SampleData::LogSeed>& SampleData::log()
+const std::vector<SampleData::LogSeed>& SampleData::Log()
 {
 	return sampleLog;
 }
 
-const std::vector<SampleData::LogSeed>& SampleData::readmeErrors()
+const std::vector<SampleData::LogSeed>& SampleData::ReadmeErrors()
 {
 	return sampleReadmeErrors;
 }
 
-const std::vector<SampleData::DumpStage>& SampleData::dumpStages()
+const std::vector<SampleData::DumpStage>& SampleData::DumpStages()
 {
 	return sampleDumpStages;
 }
 
-const SampleData::LiveSettings& SampleData::live()
+const SampleData::LiveSettings& SampleData::Live()
 {
 	return sampleLive;
 }
 
-const SampleData::Package* SampleData::findPackage(const std::string_view name)
+const SampleData::Package* SampleData::FindPackage(const std::string_view name)
 {
 	const auto found = packagesByName.find(name);
 
 	return found == packagesByName.end() ? nullptr : found->second;
 }
 
-const SampleData::Struct* SampleData::findStruct(const std::string_view name)
+const SampleData::Struct* SampleData::FindStruct(const std::string_view name)
 {
 	const auto found = structsByName.find(name);
 
 	return found == structsByName.end() ? nullptr : found->second;
 }
 
-const SampleData::Enum* SampleData::findEnum(const std::string_view name)
+const SampleData::Enum* SampleData::FindEnum(const std::string_view name)
 {
 	const auto found = enumsByName.find(name);
 
 	return found == enumsByName.end() ? nullptr : found->second;
 }
 
-const SampleData::Function* SampleData::findFunction(const std::string_view key)
+const SampleData::Function* SampleData::FindFunction(const std::string_view key)
 {
 	const auto found = functionsByKey.find(key);
 
 	return found == functionsByKey.end() ? nullptr : found->second;
 }
 
-const SampleData::Package* SampleData::packageOf(const std::string_view objectName)
+const SampleData::Package* SampleData::PackageOf(const std::string_view objectName)
 {
 	const auto found = packagesByObject.find(objectName);
 
 	return found == packagesByObject.end() ? nullptr : found->second;
 }
 
-bool SampleData::hasObject(const std::string_view name)
+bool SampleData::HasObject(const std::string_view name)
 {
 	return structsByName.contains(name) || enumsByName.contains(name);
 }
 
-size_t SampleData::objectCount()
+size_t SampleData::ObjectCount()
 {
 	return structsByName.size() + enumsByName.size() + functionsByKey.size();
 }
 
-std::vector<const SampleData::Struct*> SampleData::superChain(const Struct& structEntry)
+std::vector<const SampleData::Struct*> SampleData::SuperChain(const Struct& structEntry)
 {
 	constexpr size_t maximumChainLength = 32;
 
@@ -362,7 +362,7 @@ std::vector<const SampleData::Struct*> SampleData::superChain(const Struct& stru
 
 	while (!current->superName.empty() && chain.size() < maximumChainLength)
 	{
-		current = findStruct(current->superName);
+		current = FindStruct(current->superName);
 		if (!current)
 			break;
 
@@ -372,14 +372,14 @@ std::vector<const SampleData::Struct*> SampleData::superChain(const Struct& stru
 	return chain;
 }
 
-uint32_t SampleData::inheritedSize(const Struct& structEntry)
+uint32_t SampleData::InheritedSize(const Struct& structEntry)
 {
-	const auto* superStruct = structEntry.superName.empty() ? nullptr : findStruct(structEntry.superName);
+	const auto* superStruct = structEntry.superName.empty() ? nullptr : FindStruct(structEntry.superName);
 
 	return superStruct ? superStruct->size : 0;
 }
 
-std::optional<std::string> SampleData::templateArgument(const std::string& type)
+std::optional<std::string> SampleData::TemplateArgument(const std::string& type)
 {
 	const size_t open = type.find('<');
 
@@ -400,7 +400,7 @@ std::optional<std::string> SampleData::templateArgument(const std::string& type)
 	return first == std::string::npos ? std::string() : argument.substr(first, last - first + 1);
 }
 
-std::string SampleData::memberKind(const Member& member)
+std::string SampleData::MemberKind(const Member& member)
 {
 	if (member.missed) return "missing";
 
@@ -411,18 +411,18 @@ std::string SampleData::memberKind(const Member& member)
 	if (member.type.starts_with("TArray<") || member.type.starts_with("TSet<") || member.type.starts_with("TMap<"))
 		return "container";
 
-	if (member.type.starts_with("TEnumAsByte<") || findEnum(member.type)) return "enum";
+	if (member.type.starts_with("TEnumAsByte<") || FindEnum(member.type)) return "enum";
 
 	if (member.type.starts_with("TWeakObjectPtr<") || member.type.starts_with("TSubclassOf<") ||
 	    member.type.starts_with("TSoftObjectPtr<"))
 		return "pointer";
 
-	if (startsWithEngineTypePrefix(member.type, "F") && !builtinTypes.contains(member.type)) return "struct";
+	if (StartsWithEngineTypePrefix(member.type, "F") && !builtinTypes.contains(member.type)) return "struct";
 
 	return "value";
 }
 
-std::vector<SampleData::TypeToken> SampleData::typeTokens(const std::string& type)
+std::vector<SampleData::TypeToken> SampleData::TypeTokens(const std::string& type)
 {
 	std::vector<TypeToken> tokens;
 	size_t position = 0;
@@ -431,21 +431,21 @@ std::vector<SampleData::TypeToken> SampleData::typeTokens(const std::string& typ
 	{
 		const size_t start = position;
 
-		if (!isIdentifierStart(type[position]))
+		if (!IsIdentifierStart(type[position]))
 		{
-			while (position < type.size() && !isIdentifierStart(type[position]))
+			while (position < type.size() && !IsIdentifierStart(type[position]))
 				position++;
 
 			tokens.push_back({ type.substr(start, position - start), "faint" });
 			continue;
 		}
 
-		while (position < type.size() && isIdentifierCharacter(type[position]))
+		while (position < type.size() && IsIdentifierCharacter(type[position]))
 			position++;
 
 		auto word = type.substr(start, position - start);
 
-		if (hasObject(word))
+		if (HasObject(word))
 			tokens.push_back({ std::move(word), "link" });
 		else if (primitiveWords.contains(word))
 			tokens.push_back({ std::move(word), "kw" });
@@ -456,7 +456,7 @@ std::vector<SampleData::TypeToken> SampleData::typeTokens(const std::string& typ
 	return tokens;
 }
 
-std::vector<std::string> SampleData::undefinedTypes()
+std::vector<std::string> SampleData::UndefinedTypes()
 {
 	std::set<std::string> names;
 
@@ -464,12 +464,12 @@ std::vector<std::string> SampleData::undefinedTypes()
 	{
 		for (const auto& member : structEntry->members)
 		{
-			for (auto& word : identifierWords(member.type))
+			for (auto& word : IdentifierWords(member.type))
 			{
 				if (primitiveWords.contains(word) || templateWords.contains(word) || builtinTypes.contains(word))
 					continue;
 
-				if (!startsWithEngineTypePrefix(word, "AUFE") || hasObject(word))
+				if (!StartsWithEngineTypePrefix(word, "AUFE") || HasObject(word))
 					continue;
 
 				names.insert(std::move(word));
@@ -480,7 +480,7 @@ std::vector<std::string> SampleData::undefinedTypes()
 	return { names.begin(), names.end() };
 }
 
-uint32_t SampleData::hashString(const std::string_view text)
+uint32_t SampleData::HashString(const std::string_view text)
 {
 	uint32_t hash = 2166136261u;
 
@@ -493,22 +493,22 @@ uint32_t SampleData::hashString(const std::string_view text)
 	return hash;
 }
 
-uint64_t SampleData::fakeAddress(const std::string_view seed)
+uint64_t SampleData::FakeAddress(const std::string_view seed)
 {
-	return 0x1f4c0000000ull + static_cast<uint64_t>(hashString(seed) % 0x3ffffffu) * 0x10;
+	return 0x1f4c0000000ull + static_cast<uint64_t>(HashString(seed) % 0x3ffffffu) * 0x10;
 }
 
-std::string SampleData::hex(const uint64_t value, const int width)
+std::string SampleData::Hex(const uint64_t value, const int width)
 {
 	return std::format("0x{:0{}X}", value, width);
 }
 
-std::string SampleData::shortHex(const uint64_t value)
+std::string SampleData::ShortHex(const uint64_t value)
 {
 	return std::format("0x{:X}", value);
 }
 
-std::string SampleData::formatCount(const int64_t value)
+std::string SampleData::FormatCount(const int64_t value)
 {
 	auto digits = std::to_string(value < 0 ? -value : value);
 
@@ -518,10 +518,10 @@ std::string SampleData::formatCount(const int64_t value)
 	return value < 0 ? "-" + digits : digits;
 }
 
-std::string SampleData::stripPrefix(const std::string& name)
+std::string SampleData::StripPrefix(const std::string& name)
 {
 	if (name.find('_') != std::string::npos)
 		return name;
 
-	return startsWithEngineTypePrefix(name, "AUF") ? name.substr(1) : name;
+	return StartsWithEngineTypePrefix(name, "AUF") ? name.substr(1) : name;
 }

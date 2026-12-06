@@ -43,7 +43,7 @@ namespace
 	int shownRevision = -1;
 	bool scrollPending = true;
 
-	Rml::String levelName(const LogLevel level)
+	Rml::String LevelName(const LogLevel level)
 	{
 		switch (level)
 		{
@@ -54,42 +54,42 @@ namespace
 		}
 	}
 
-	void refreshLines()
+	void RefreshLines()
 	{
-		const int entryCount = Logger::getEntryCount();
+		const int entryCount = Logger::GetEntryCount();
 		const int firstShown = std::max(0, entryCount - maximumShownLines);
 
 		logLines.clear();
 
-		for (auto& entry : Logger::getEntries(firstShown, entryCount - firstShown))
-			logLines.push_back({ entry.index, std::move(entry.time), std::move(entry.origin), std::move(entry.message), levelName(entry.level) });
+		for (auto& entry : Logger::GetEntries(firstShown, entryCount - firstShown))
+			logLines.push_back({ entry.index, std::move(entry.time), std::move(entry.origin), std::move(entry.message), LevelName(entry.level) });
 
 		logCount = entryCount;
-		shownRevision = Logger::getRevision();
+		shownRevision = Logger::GetRevision();
 		scrollPending = true;
 
-		const auto lastEntry = Logger::getLastEntry();
+		const auto lastEntry = Logger::GetLastEntry();
 		lastMessage = lastEntry.origin + " · " + lastEntry.message;
 		lastMessageText = lastEntry.message;
-		lastLevel = levelName(lastEntry.level);
+		lastLevel = LevelName(lastEntry.level);
 	}
 
-	void setLogLevel(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList& arguments)
+	void SetLogLevel(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList& arguments)
 	{
 		showAllLevels = !arguments.empty() && arguments[0].Get<bool>();
 
-		Logger::setLogLevel(showAllLevels ? LogLevel::All : LogLevel::Normal);
+		Logger::SetLogLevel(showAllLevels ? LogLevel::All : LogLevel::Normal);
 
 		model.DirtyVariable("log_show_all");
 	}
 
-	void exportLogCallback(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+	void ExportLogCallback(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
 	{
-		LogWindow::exportLog();
+		LogWindow::ExportLog();
 	}
 }
 
-void LogWindow::bind(Rml::DataModelConstructor& constructor)
+void LogWindow::Bind(Rml::DataModelConstructor& constructor)
 {
 	if (auto lineHandle = constructor.RegisterStruct<LogLine>())
 	{
@@ -112,33 +112,33 @@ void LogWindow::bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("log_show_all", &showAllLevels);
 	constructor.Bind("auto_scroll", &autoScroll);
 
-	constructor.BindEventCallback("set_log_level", &setLogLevel);
-	constructor.BindEventCallback("export_log", &exportLogCallback);
+	constructor.BindEventCallback("set_log_level", &SetLogLevel);
+	constructor.BindEventCallback("export_log", &ExportLogCallback);
 }
 
-void LogWindow::exportLog()
+void LogWindow::ExportLog()
 {
-	const auto path = Window::getResourceDirectory().parent_path() / "log.txt";
+	const auto path = Window::GetResourceDirectory().parent_path() / "log.txt";
 
-	if (!Logger::exportToFile(path))
+	if (!Logger::ExportToFile(path))
 	{
-		Logger::log(LogLevel::Error, "LOGWINDOW", "Could not write %s", path.string().c_str());
+		Logger::Log(LogLevel::Error, "LOGWINDOW", "Could not write %s", path.string().c_str());
 		return;
 	}
 
-	Logger::log(LogLevel::Info, "LOGWINDOW", "Saved log to %s!", path.string().c_str());
-	State::showToast("Saved log.txt");
+	Logger::Log(LogLevel::Info, "LOGWINDOW", "Saved log to %s!", path.string().c_str());
+	State::ShowToast("Saved log.txt");
 }
 
-void LogWindow::update(Rml::DataModelHandle model)
+void LogWindow::Update(Rml::DataModelHandle model)
 {
 	if (model.IsVariableDirty("dock_collapsed") || model.IsVariableDirty("auto_scroll"))
 		scrollPending = true;
 
-	if (Logger::getRevision() == shownRevision)
+	if (Logger::GetRevision() == shownRevision)
 		return;
 
-	refreshLines();
+	RefreshLines();
 
 	model.DirtyVariable("log_entries");
 	model.DirtyVariable("log_count");
@@ -147,7 +147,7 @@ void LogWindow::update(Rml::DataModelHandle model)
 	model.DirtyVariable("last_level");
 }
 
-void LogWindow::scrollToEnd(Rml::ElementDocument* document)
+void LogWindow::ScrollToEnd(Rml::ElementDocument* document)
 {
 	if (!scrollPending || !autoScroll || dockCollapsed)
 		return;
@@ -160,9 +160,9 @@ void LogWindow::scrollToEnd(Rml::ElementDocument* document)
 	scrollPending = false;
 }
 
-void LogWindow::resizeDock(Rml::DataModelHandle model, const float mouseY)
+void LogWindow::ResizeDock(Rml::DataModelHandle model, const float mouseY)
 {
-	const auto* context = Interface::getContext();
+	const auto* context = Interface::GetContext();
 
 	const float pixelRatio = context->GetDensityIndependentPixelRatio();
 	const float contextHeight = static_cast<float>(context->GetDimensions().y) / pixelRatio;

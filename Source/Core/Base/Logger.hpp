@@ -17,7 +17,7 @@ enum class LogLevel : int
 	All = Debug | Normal,
 };
 
-constexpr bool hasLogLevel(const LogLevel level, const LogLevel mask)
+constexpr bool HasLogLevel(const LogLevel level, const LogLevel mask)
 {
 	return (static_cast<int>(level) & static_cast<int>(mask)) != 0;
 }
@@ -42,19 +42,19 @@ private:
 	static inline int revision = 0;
 
 public:
-	static void log(LogLevel level, const std::string& origin, const char* format, ...) UEDUMPER_PRINTF_FORMAT(3, 4);
+	static void Log(LogLevel level, const std::string& origin, const char* format, ...) UEDUMPER_PRINTF_FORMAT(3, 4);
 
-	static int getRevision();
+	static int GetRevision();
 
-	static LogLevel getLogLevel();
+	static LogLevel GetLogLevel();
 
-	static void setLogLevel(LogLevel level);
+	static void SetLogLevel(LogLevel level);
 
-	static int getEntryCount();
+	static int GetEntryCount();
 
-	static std::vector<Entry> getEntries(int first, int count);
+	static std::vector<Entry> GetEntries(int first, int count);
 
-	static Entry getLastEntry();
+	static Entry GetLastEntry();
 
-	static bool exportToFile(const std::filesystem::path& path);
+	static bool ExportToFile(const std::filesystem::path& path);
 };

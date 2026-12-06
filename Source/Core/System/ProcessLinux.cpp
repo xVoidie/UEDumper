@@ -30,7 +30,7 @@ namespace
 		std::string path;
 	};
 
-	std::string toLower(std::string text)
+	std::string ToLower(std::string text)
 	{
 		std::ranges::transform(text, text.begin(), [](const unsigned char character)
 		                       { return static_cast<char>(std::tolower(character)); });
@@ -38,21 +38,21 @@ namespace
 		return text;
 	}
 
-	std::string baseName(const std::string& path)
+	std::string BaseName(const std::string& path)
 	{
 		const size_t separator = path.find_last_of("/\\");
 
 		return separator == std::string::npos ? path : path.substr(separator + 1);
 	}
 
-	std::filesystem::path procPath(const uint32_t processId, const char* entry)
+	std::filesystem::path ProcPath(const uint32_t processId, const char* entry)
 	{
 		return std::filesystem::path("/proc") / std::to_string(processId) / entry;
 	}
 
-	std::string readArgumentZero(const uint32_t processId)
+	std::string ReadArgumentZero(const uint32_t processId)
 	{
-		std::ifstream file(procPath(processId, "cmdline"), std::ios::binary);
+		std::ifstream file(ProcPath(processId, "cmdline"), std::ios::binary);
 
 		std::string argument;
 		std::getline(file, argument, '\0');
@@ -60,9 +60,9 @@ namespace
 		return argument;
 	}
 
-	std::string readComm(const uint32_t processId)
+	std::string ReadComm(const uint32_t processId)
 	{
-		std::ifstream file(procPath(processId, "comm"));
+		std::ifstream file(ProcPath(processId, "comm"));
 
 		std::string comm;
 		std::getline(file, comm);
@@ -70,19 +70,19 @@ namespace
 		return comm;
 	}
 
-	std::string readExecutablePath(const uint32_t processId)
+	std::string ReadExecutablePath(const uint32_t processId)
 	{
 		std::error_code error;
-		const auto path = std::filesystem::read_symlink(procPath(processId, "exe"), error);
+		const auto path = std::filesystem::read_symlink(ProcPath(processId, "exe"), error);
 
 		return error ? std::string() : path.string();
 	}
 
-	int readThreadCount(const uint32_t processId)
+	int ReadThreadCount(const uint32_t processId)
 	{
 		constexpr std::string_view threadsLabel = "Threads:";
 
-		std::ifstream file(procPath(processId, "status"));
+		std::ifstream file(ProcPath(processId, "status"));
 		std::string line;
 
 		while (std::getline(file, line))
@@ -99,22 +99,22 @@ namespace
 		return 0;
 	}
 
-	std::string readProcessName(const uint32_t processId, const std::string& comm, const std::string& argumentZero)
+	std::string ReadProcessName(const uint32_t processId, const std::string& comm, const std::string& argumentZero)
 	{
-		const auto lowerComm = toLower(comm);
+		const auto lowerComm = ToLower(comm);
 
-		const auto executableName = baseName(readExecutablePath(processId));
-		if (!executableName.empty() && toLower(executableName).starts_with(lowerComm))
+		const auto executableName = BaseName(ReadExecutablePath(processId));
+		if (!executableName.empty() && ToLower(executableName).starts_with(lowerComm))
 			return executableName;
 
-		const auto argumentName = baseName(argumentZero);
-		if (!argumentName.empty() && toLower(argumentName).starts_with(lowerComm))
+		const auto argumentName = BaseName(argumentZero);
+		if (!argumentName.empty() && ToLower(argumentName).starts_with(lowerComm))
 			return argumentName;
 
 		return comm;
 	}
 
-	std::vector<uint32_t> listProcessIds()
+	std::vector<uint32_t> ListProcessIds()
 	{
 		const auto ownProcessId = static_cast<uint32_t>(getpid());
 
@@ -138,33 +138,33 @@ namespace
 		return processIds;
 	}
 
-	bool nameMatches(const std::string& candidate, const std::string& wantedLower)
+	bool NameMatches(const std::string& candidate, const std::string& wantedLower)
 	{
 		if (candidate.empty())
 			return false;
 
-		const auto candidateLower = toLower(candidate);
+		const auto candidateLower = ToLower(candidate);
 
 		return candidateLower == wantedLower || candidateLower == wantedLower + ".exe" ||
 		       candidateLower + ".exe" == wantedLower;
 	}
 
-	bool processMatches(const uint32_t processId, const std::string& wantedLower)
+	bool ProcessMatches(const uint32_t processId, const std::string& wantedLower)
 	{
-		if (nameMatches(baseName(readArgumentZero(processId)), wantedLower))
+		if (NameMatches(BaseName(ReadArgumentZero(processId)), wantedLower))
 			return true;
 
-		if (nameMatches(baseName(readExecutablePath(processId)), wantedLower))
+		if (NameMatches(BaseName(ReadExecutablePath(processId)), wantedLower))
 			return true;
 
-		const auto comm = toLower(readComm(processId));
+		const auto comm = ToLower(ReadComm(processId));
 
 		return comm.size() >= commLength && wantedLower.starts_with(comm);
 	}
 
-	std::vector<Mapping> readMappings(const uint32_t processId)
+	std::vector<Mapping> ReadMappings(const uint32_t processId)
 	{
-		std::ifstream maps(procPath(processId, "maps"));
+		std::ifstream maps(ProcPath(processId, "maps"));
 		std::vector<Mapping> mappings;
 
 		std::string line;
@@ -199,7 +199,7 @@ namespace
 		return mappings;
 	}
 
-	bool readChunk(const uint32_t processId, const uint64_t address, void* buffer, const size_t size)
+	bool ReadChunk(const uint32_t processId, const uint64_t address, void* buffer, const size_t size)
 	{
 		iovec local{ buffer, size };
 		iovec remote{ reinterpret_cast<void*>(address), size };
@@ -207,21 +207,21 @@ namespace
 		return process_vm_readv(static_cast<pid_t>(processId), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(size);
 	}
 
-	bool hasImageHeader(const uint32_t processId, const uint64_t address)
+	bool HasImageHeader(const uint32_t processId, const uint64_t address)
 	{
 		uint32_t signature = 0;
 
-		if (!readChunk(processId, address, &signature, sizeof(signature)))
+		if (!ReadChunk(processId, address, &signature, sizeof(signature)))
 			return false;
 
 		return (signature & 0xFFFF) == 0x5A4D || signature == 0x464C457F;
 	}
 
-	uint64_t findMainModuleBase(
+	uint64_t FindMainModuleBase(
 	    const uint32_t processId, const std::vector<Mapping>& mappings, const std::string& processName)
 	{
-		const auto wantedLower = toLower(processName);
-		const auto executablePath = readExecutablePath(processId);
+		const auto wantedLower = ToLower(processName);
+		const auto executablePath = ReadExecutablePath(processId);
 
 		const auto lowestImage = [&](const auto& matches)
 		{
@@ -232,7 +232,7 @@ namespace
 				if (mapping.fileOffset != 0 || !matches(mapping))
 					continue;
 
-				if ((!lowest || mapping.start < lowest) && hasImageHeader(processId, mapping.start))
+				if ((!lowest || mapping.start < lowest) && HasImageHeader(processId, mapping.start))
 					lowest = mapping.start;
 			}
 
@@ -240,7 +240,7 @@ namespace
 		};
 
 		const uint64_t namedImage = lowestImage([&](const Mapping& mapping)
-		                                        { return nameMatches(baseName(mapping.path), wantedLower); });
+		                                        { return NameMatches(BaseName(mapping.path), wantedLower); });
 
 		if (namedImage)
 			return namedImage;
@@ -250,63 +250,63 @@ namespace
 	}
 }
 
-std::vector<RunningProcess> Process::list()
+std::vector<RunningProcess> Process::List()
 {
 	std::vector<RunningProcess> processes;
 
-	for (const uint32_t processId : listProcessIds())
+	for (const uint32_t processId : ListProcessIds())
 	{
-		const auto argumentZero = readArgumentZero(processId);
+		const auto argumentZero = ReadArgumentZero(processId);
 		if (argumentZero.empty())
 			continue;
 
-		const auto comm = readComm(processId);
+		const auto comm = ReadComm(processId);
 
-		processes.push_back({ processId, readProcessName(processId, comm, argumentZero), readThreadCount(processId), comm });
+		processes.push_back({ processId, ReadProcessName(processId, comm, argumentZero), ReadThreadCount(processId), comm });
 	}
 
 	return processes;
 }
 
-uint32_t Process::find(const std::string& processName)
+uint32_t Process::Find(const std::string& processName)
 {
-	const auto wantedLower = toLower(processName);
+	const auto wantedLower = ToLower(processName);
 
-	for (const uint32_t processId : listProcessIds())
+	for (const uint32_t processId : ListProcessIds())
 	{
-		if (processMatches(processId, wantedLower))
+		if (ProcessMatches(processId, wantedLower))
 			return processId;
 	}
 
 	return 0;
 }
 
-std::expected<Process, AttachError> Process::attach(const uint32_t processId)
+std::expected<Process, AttachError> Process::Attach(const uint32_t processId)
 {
-	if (!processId || !std::filesystem::exists(procPath(processId, "maps")))
+	if (!processId || !std::filesystem::exists(ProcPath(processId, "maps")))
 		return std::unexpected(AttachError::NotFound);
 
-	const auto mappings = readMappings(processId);
+	const auto mappings = ReadMappings(processId);
 	if (mappings.empty())
 		return std::unexpected(AttachError::AccessDenied);
 
 	uint8_t probe = 0;
 	errno = 0;
 
-	if (!readChunk(processId, mappings.front().start, &probe, sizeof(probe)) && (errno == EPERM || errno == EACCES))
+	if (!ReadChunk(processId, mappings.front().start, &probe, sizeof(probe)) && (errno == EPERM || errno == EACCES))
 		return std::unexpected(AttachError::AccessDenied);
 
 	Process process;
 	process.processId = processId;
-	process.processName = readProcessName(processId, readComm(processId), readArgumentZero(processId));
+	process.processName = ReadProcessName(processId, ReadComm(processId), ReadArgumentZero(processId));
 
-	const uint64_t mainModuleBase = findMainModuleBase(processId, mappings, process.processName);
+	const uint64_t mainModuleBase = FindMainModuleBase(processId, mappings, process.processName);
 	if (!mainModuleBase)
 		return std::unexpected(AttachError::NoMainModule);
 
-	process.handle = open(procPath(processId, "mem").c_str(), O_RDWR | O_CLOEXEC);
+	process.handle = open(ProcPath(processId, "mem").c_str(), O_RDWR | O_CLOEXEC);
 
-	for (const auto& module : process.modules())
+	for (const auto& module : process.Modules())
 	{
 		if (mainModuleBase < module.baseAddress || mainModuleBase >= module.baseAddress + module.size)
 			continue;
@@ -317,7 +317,7 @@ std::expected<Process, AttachError> Process::attach(const uint32_t processId)
 
 	process.mainImage.baseAddress = mainModuleBase;
 
-	const uint64_t imageSize = process.readImageSize(mainModuleBase);
+	const uint64_t imageSize = process.ReadImageSize(mainModuleBase);
 
 	if (imageSize)
 		process.mainImage.size = imageSize;
@@ -325,7 +325,7 @@ std::expected<Process, AttachError> Process::attach(const uint32_t processId)
 	return process;
 }
 
-void Process::close()
+void Process::Close()
 {
 	if (handle >= 0)
 		::close(static_cast<int>(handle));
@@ -333,17 +333,17 @@ void Process::close()
 	handle = -1;
 }
 
-std::vector<Module> Process::modules() const
+std::vector<Module> Process::Modules() const
 {
 	std::map<std::string, Module> modulesByPath;
 
-	for (const auto& mapping : readMappings(processId))
+	for (const auto& mapping : ReadMappings(processId))
 	{
 		auto& module = modulesByPath[mapping.path];
 
 		if (module.path.empty())
 		{
-			module.name = baseName(mapping.path);
+			module.name = BaseName(mapping.path);
 			module.path = mapping.path;
 			module.baseAddress = mapping.start;
 		}
@@ -365,9 +365,9 @@ std::vector<Module> Process::modules() const
 	return modules;
 }
 
-bool Process::read(const uint64_t address, void* buffer, const size_t size) const
+bool Process::Read(const uint64_t address, void* buffer, const size_t size) const
 {
-	if (readChunk(processId, address, buffer, size))
+	if (ReadChunk(processId, address, buffer, size))
 		return true;
 
 	auto* bytes = static_cast<uint8_t*>(buffer);
@@ -378,7 +378,7 @@ bool Process::read(const uint64_t address, void* buffer, const size_t size) cons
 		const uint64_t current = address + done;
 		const size_t chunk = std::min<size_t>(size - done, pageSize - (current & (pageSize - 1)));
 
-		if (!readChunk(processId, current, bytes + done, chunk))
+		if (!ReadChunk(processId, current, bytes + done, chunk))
 		{
 			std::memset(bytes + done, 0, chunk);
 			complete = false;
@@ -390,7 +390,7 @@ bool Process::read(const uint64_t address, void* buffer, const size_t size) cons
 	return complete;
 }
 
-bool Process::write(const uint64_t address, const void* buffer, const size_t size) const
+bool Process::Write(const uint64_t address, const void* buffer, const size_t size) const
 {
 	iovec local{ const_cast<void*>(buffer), size };
 	iovec remote{ reinterpret_cast<void*>(address), size };

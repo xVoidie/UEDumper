@@ -29,7 +29,7 @@ namespace
 	bool sortAscending = true;
 	bool showThreadNames = UEDUMPER_LINUX;
 
-	std::weak_ordering compareIgnoreCase(const std::string_view left, const std::string_view right)
+	std::weak_ordering CompareIgnoreCase(const std::string_view left, const std::string_view right)
 	{
 		return std::lexicographical_compare_three_way(
 		    left.begin(), left.end(), right.begin(), right.end(),
@@ -37,7 +37,7 @@ namespace
 		    { return std::tolower(leftCharacter) <=> std::tolower(rightCharacter); });
 	}
 
-	bool containsIgnoreCase(const std::string_view text, const std::string_view part)
+	bool ContainsIgnoreCase(const std::string_view text, const std::string_view part)
 	{
 		const auto match = std::ranges::search(
 		    text, part, [](const unsigned char textCharacter, const unsigned char partCharacter)
@@ -46,16 +46,16 @@ namespace
 		return !match.empty();
 	}
 
-	bool matchesFilter(const RunningProcess& process, const std::string_view filter)
+	bool MatchesFilter(const RunningProcess& process, const std::string_view filter)
 	{
 		if (filter.empty())
 			return true;
 
-		return containsIgnoreCase(process.name, filter) || containsIgnoreCase(process.mainThreadName, filter) ||
+		return ContainsIgnoreCase(process.name, filter) || ContainsIgnoreCase(process.mainThreadName, filter) ||
 		       std::to_string(process.processId).starts_with(filter);
 	}
 
-	std::weak_ordering compareProcesses(const RunningProcess& left, const RunningProcess& right)
+	std::weak_ordering CompareProcesses(const RunningProcess& left, const RunningProcess& right)
 	{
 		if (sortColumn == "pid")
 			return left.processId <=> right.processId;
@@ -64,12 +64,12 @@ namespace
 			return left.threadCount <=> right.threadCount;
 
 		if (sortColumn == "thread_name")
-			return compareIgnoreCase(left.mainThreadName, right.mainThreadName);
+			return CompareIgnoreCase(left.mainThreadName, right.mainThreadName);
 
-		return compareIgnoreCase(left.name, right.name);
+		return CompareIgnoreCase(left.name, right.name);
 	}
 
-	void refreshRows()
+	void RefreshRows()
 	{
 		const auto filter = Rml::StringUtilities::StripWhitespace(processFilter);
 
@@ -77,7 +77,7 @@ namespace
 		    runningProcesses,
 		    [](const RunningProcess& left, const RunningProcess& right)
 		    {
-			    const auto ordering = compareProcesses(left, right);
+			    const auto ordering = CompareProcesses(left, right);
 
 			    return sortAscending ? ordering < 0 : ordering > 0;
 		    });
@@ -86,22 +86,22 @@ namespace
 
 		for (const auto& process : runningProcesses)
 		{
-			if (matchesFilter(process, filter))
+			if (MatchesFilter(process, filter))
 				processRows.push_back({ process.name, static_cast<int>(process.processId), process.threadCount, process.mainThreadName });
 		}
 
-		State::dirty("picker_rows");
-		State::dirty("picker_count_text");
+		State::Dirty("picker_rows");
+		State::Dirty("picker_count_text");
 	}
 
-	void refreshProcesses()
+	void RefreshProcesses()
 	{
-		runningProcesses = Process::list();
+		runningProcesses = Process::List();
 
-		refreshRows();
+		RefreshRows();
 	}
 
-	void pickerAction(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList& arguments)
+	void PickerAction(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList& arguments)
 	{
 		if (arguments.empty())
 			return;
@@ -113,11 +113,11 @@ namespace
 			processFilter.clear();
 			model.DirtyVariable("picker_filter");
 
-			refreshProcesses();
-			State::openDialog("processes");
+			RefreshProcesses();
+			State::OpenDialog("processes");
 		}
 		else if (action == "refresh")
-			refreshProcesses();
+			RefreshProcesses();
 		else if (action == "sort" && arguments.size() > 1)
 		{
 			const auto column = arguments[1].Get<Rml::String>();
@@ -128,7 +128,7 @@ namespace
 			model.DirtyVariable("picker_sort");
 			model.DirtyVariable("picker_ascending");
 
-			refreshRows();
+			RefreshRows();
 		}
 		else if (action == "pick" && arguments.size() > 1)
 		{
@@ -138,13 +138,13 @@ namespace
 
 			const auto chosenProcess = processRows[static_cast<size_t>(index)];
 
-			State::closeDialog();
-			HelloWindow::attachProcess(static_cast<uint32_t>(chosenProcess.processId));
+			State::CloseDialog();
+			HelloWindow::AttachProcess(static_cast<uint32_t>(chosenProcess.processId));
 		}
 	}
 }
 
-void ProcessPicker::bind(Rml::DataModelConstructor& constructor)
+void ProcessPicker::Bind(Rml::DataModelConstructor& constructor)
 {
 	if (auto handle = constructor.RegisterStruct<ProcessRow>())
 	{
@@ -166,11 +166,11 @@ void ProcessPicker::bind(Rml::DataModelConstructor& constructor)
 	    "picker_count_text", [](Rml::Variant& value)
 	    { value = std::to_string(processRows.size()) + " of " + std::to_string(runningProcesses.size()) + " processes"; });
 
-	constructor.BindEventCallback("picker", &pickerAction);
+	constructor.BindEventCallback("picker", &PickerAction);
 }
 
-void ProcessPicker::update(Rml::DataModelHandle model)
+void ProcessPicker::Update(Rml::DataModelHandle model)
 {
 	if (model.IsVariableDirty("picker_filter"))
-		refreshRows();
+		RefreshRows();
 }

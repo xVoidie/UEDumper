@@ -20,30 +20,30 @@ namespace State
 	inline bool projectCreated = false;
 	inline std::optional<Process> process;
 
-	void bind(Rml::DataModelConstructor& constructor);
+	void Bind(Rml::DataModelConstructor& constructor);
 
-	void setModel(Rml::DataModelHandle model);
+	void SetModel(Rml::DataModelHandle model);
 
-	Rml::DataModelHandle model();
+	Rml::DataModelHandle Model();
 
-	void update();
+	void Update();
 
-	void dirty(const Rml::String& variableName);
+	void Dirty(const Rml::String& variableName);
 
-	void setScreen(const Rml::String& screenName);
+	void SetScreen(const Rml::String& screenName);
 
-	void openDialog(const Rml::String& dialogName);
+	void OpenDialog(const Rml::String& dialogName);
 
-	void closeDialog();
+	void CloseDialog();
 
-	bool hasPackages();
+	bool HasPackages();
 
-	std::string projectFolder();
+	std::string ProjectFolder();
 
-	void showToast(const Rml::String& message);
+	void ShowToast(const Rml::String& message);
 
-	void copyText(const Rml::String& text, const Rml::String& toastMessage);
+	void CopyText(const Rml::String& text, const Rml::String& toastMessage);
 
-	void runProcessing(
+	void RunProcessing(
 	    const Rml::String& title, const std::vector<std::string>& steps, std::function<void()> onDone = {});
 }

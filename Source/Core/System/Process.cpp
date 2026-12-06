@@ -19,7 +19,7 @@ namespace
 	constexpr uint32_t elfLoadableSegment = 1;
 }
 
-const char* Process::describe(const AttachError error)
+const char* Process::Describe(const AttachError error)
 {
 	switch (error)
 	{
@@ -47,7 +47,7 @@ Process& Process::operator=(Process&& other) noexcept
 	if (this == &other)
 		return *this;
 
-	close();
+	Close();
 
 	processId = std::exchange(other.processId, 0);
 	processName = std::move(other.processName);
@@ -59,31 +59,31 @@ Process& Process::operator=(Process&& other) noexcept
 
 Process::~Process()
 {
-	close();
+	Close();
 }
 
-bool Process::isInsideMainModule(const uint64_t address) const
+bool Process::IsInsideMainModule(const uint64_t address) const
 {
 	return address >= mainImage.baseAddress && address < mainImage.baseAddress + mainImage.size;
 }
 
-uint64_t Process::readImageSize(const uint64_t imageBase) const
+uint64_t Process::ReadImageSize(const uint64_t imageBase) const
 {
-	const auto signature = read<uint32_t>(imageBase);
+	const auto signature = Read<uint32_t>(imageBase);
 
 	if ((signature & 0xFFFF) == dosSignature)
 	{
-		const auto peHeaderOffset = read<uint32_t>(imageBase + peHeaderOffsetField);
+		const auto peHeaderOffset = Read<uint32_t>(imageBase + peHeaderOffsetField);
 
-		return read<uint32_t>(imageBase + peHeaderOffset + peSizeOfImageField);
+		return Read<uint32_t>(imageBase + peHeaderOffset + peSizeOfImageField);
 	}
 
 	if (signature != elfSignature)
 		return 0;
 
-	const auto programHeaderOffset = read<uint64_t>(imageBase + elfProgramHeaderOffsetField);
-	const auto programHeaderSize = read<uint16_t>(imageBase + elfProgramHeaderSizeField);
-	const auto programHeaderCount = read<uint16_t>(imageBase + elfProgramHeaderCountField);
+	const auto programHeaderOffset = Read<uint64_t>(imageBase + elfProgramHeaderOffsetField);
+	const auto programHeaderSize = Read<uint16_t>(imageBase + elfProgramHeaderSizeField);
+	const auto programHeaderCount = Read<uint16_t>(imageBase + elfProgramHeaderCountField);
 
 	uint64_t lowestAddress = UINT64_MAX;
 	uint64_t highestAddress = 0;
@@ -92,11 +92,11 @@ uint64_t Process::readImageSize(const uint64_t imageBase) const
 	{
 		const uint64_t programHeader = imageBase + programHeaderOffset + static_cast<uint64_t>(index) * programHeaderSize;
 
-		if (read<uint32_t>(programHeader) != elfLoadableSegment)
+		if (Read<uint32_t>(programHeader) != elfLoadableSegment)
 			continue;
 
-		const auto segmentAddress = read<uint64_t>(programHeader + elfSegmentAddressField);
-		const auto segmentMemorySize = read<uint64_t>(programHeader + elfSegmentMemorySizeField);
+		const auto segmentAddress = Read<uint64_t>(programHeader + elfSegmentAddressField);
+		const auto segmentMemorySize = Read<uint64_t>(programHeader + elfSegmentMemorySizeField);
 
 		lowestAddress = std::min(lowestAddress, segmentAddress);
 		highestAddress = std::max(highestAddress, segmentAddress + segmentMemorySize);

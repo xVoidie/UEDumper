@@ -31,9 +31,9 @@ namespace
 	std::vector<std::string> processingSteps;
 	std::function<void()> processingDone;
 
-	Rml::String engineShortName()
+	Rml::String EngineShortName()
 	{
-		auto engineVersion = SampleData::project().engineVersion;
+		auto engineVersion = SampleData::GetProject().engineVersion;
 
 		constexpr std::string_view enginePrefix = "Unreal Engine";
 
@@ -43,7 +43,7 @@ namespace
 		return engineVersion;
 	}
 
-	void updateToast()
+	void UpdateToast()
 	{
 		if (!toastVisible || Clock::now() < toastHideTime)
 			return;
@@ -52,7 +52,7 @@ namespace
 		modelHandle.DirtyVariable("toast_visible");
 	}
 
-	void updateProcessing()
+	void UpdateProcessing()
 	{
 		if (State::dialog != "processing")
 			return;
@@ -67,9 +67,9 @@ namespace
 			return;
 
 		for (size_t index = 1; index < processingSteps.size(); index++)
-			Logger::log(LogLevel::Info, "PACKAGEWINDOW", "%s", processingSteps[index].c_str());
+			Logger::Log(LogLevel::Info, "PACKAGEWINDOW", "%s", processingSteps[index].c_str());
 
-		State::closeDialog();
+		State::CloseDialog();
 
 		auto onDone = std::move(processingDone);
 		processingDone = {};
@@ -79,7 +79,7 @@ namespace
 	}
 }
 
-void State::bind(Rml::DataModelConstructor& constructor)
+void State::Bind(Rml::DataModelConstructor& constructor)
 {
 	rmluiVersion = Rml::GetVersion();
 
@@ -101,20 +101,20 @@ void State::bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("processing_width", &processingWidth);
 
 	constructor.BindFunc("has_packages", [](Rml::Variant& value)
-	                     { value = hasPackages(); });
+	                     { value = HasPackages(); });
 	constructor.BindFunc("engine_version", [](Rml::Variant& value)
-	                     { value = SampleData::project().engineVersion; });
+	                     { value = SampleData::GetProject().engineVersion; });
 	constructor.BindFunc("engine_short", [](Rml::Variant& value)
-	                     { value = engineShortName(); });
+	                     { value = EngineShortName(); });
 	constructor.BindFunc("process_name", [](Rml::Variant& value)
-	                     { value = process ? process->name() : Rml::String(); });
+	                     { value = process ? process->Name() : Rml::String(); });
 	constructor.BindFunc(
 	    "base_address", [](Rml::Variant& value)
-	    { value = process ? SampleData::hex(process->mainModule().baseAddress, 12) : Rml::String(); });
+	    { value = process ? SampleData::Hex(process->MainModule().baseAddress, 12) : Rml::String(); });
 
 	constructor.BindFunc(
 	    "process_id_text", [](Rml::Variant& value)
-	    { value = process ? SampleData::hex(process->id(), 5) : Rml::String(); });
+	    { value = process ? SampleData::Hex(process->Id(), 5) : Rml::String(); });
 
 	constructor.BindFunc(
 	    "status_text",
@@ -126,7 +126,7 @@ void State::bind(Rml::DataModelConstructor& constructor)
 			    value = Rml::String("Live");
 		    else if (offline)
 			    value = Rml::String("Offline");
-		    else if (process || hasPackages())
+		    else if (process || HasPackages())
 			    value = Rml::String("Attached");
 		    else
 			    value = Rml::String("No process");
@@ -140,14 +140,14 @@ void State::bind(Rml::DataModelConstructor& constructor)
 			    value = Rml::String("busy");
 		    else if (screen == "live")
 			    value = Rml::String("live");
-		    else if (!offline && (process || hasPackages()))
+		    else if (!offline && (process || HasPackages()))
 			    value = Rml::String("attached");
 		    else
 			    value = Rml::String("idle");
 	    });
 
 	constructor.BindFunc("project_folder", [](Rml::Variant& value)
-	                     { value = projectFolder(); });
+	                     { value = ProjectFolder(); });
 
 	constructor.BindEventCallback(
 	    "copy_text",
@@ -156,7 +156,7 @@ void State::bind(Rml::DataModelConstructor& constructor)
 		    if (arguments.size() < 2)
 			    return;
 
-		    copyText(arguments[0].Get<Rml::String>(), arguments[1].Get<Rml::String>());
+		    CopyText(arguments[0].Get<Rml::String>(), arguments[1].Get<Rml::String>());
 	    });
 
 	constructor.BindEventCallback(
@@ -164,62 +164,62 @@ void State::bind(Rml::DataModelConstructor& constructor)
 	    [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
 	    {
 		    if (dialog != "processing")
-			    closeDialog();
+			    CloseDialog();
 	    });
 }
 
-void State::setModel(const Rml::DataModelHandle model)
+void State::SetModel(const Rml::DataModelHandle model)
 {
 	modelHandle = model;
 }
 
-Rml::DataModelHandle State::model()
+Rml::DataModelHandle State::Model()
 {
 	return modelHandle;
 }
 
-void State::update()
+void State::Update()
 {
-	updateToast();
+	UpdateToast();
 
-	updateProcessing();
+	UpdateProcessing();
 }
 
-void State::dirty(const Rml::String& variableName)
+void State::Dirty(const Rml::String& variableName)
 {
 	modelHandle.DirtyVariable(variableName);
 }
 
-void State::setScreen(const Rml::String& screenName)
+void State::SetScreen(const Rml::String& screenName)
 {
 	screen = screenName;
 
 	modelHandle.DirtyAllVariables();
 }
 
-void State::openDialog(const Rml::String& dialogName)
+void State::OpenDialog(const Rml::String& dialogName)
 {
 	dialog = dialogName;
 
 	modelHandle.DirtyVariable("dialog");
 }
 
-void State::closeDialog()
+void State::CloseDialog()
 {
 	dialog.clear();
 
 	modelHandle.DirtyVariable("dialog");
 }
 
-bool State::hasPackages()
+bool State::HasPackages()
 {
 	return screen == "editor" || screen == "live";
 }
 
-std::string State::projectFolder()
+std::string State::ProjectFolder()
 {
-	auto folder = SampleData::project().workingDirectory;
-	const auto& sampleName = SampleData::project().projectName;
+	auto folder = SampleData::GetProject().workingDirectory;
+	const auto& sampleName = SampleData::GetProject().projectName;
 
 	if (const auto position = folder.rfind(sampleName); position != std::string::npos && !projectName.empty())
 		folder.replace(position, sampleName.size(), projectName);
@@ -227,7 +227,7 @@ std::string State::projectFolder()
 	return folder;
 }
 
-void State::showToast(const Rml::String& message)
+void State::ShowToast(const Rml::String& message)
 {
 	toastText = message;
 	toastVisible = true;
@@ -237,14 +237,14 @@ void State::showToast(const Rml::String& message)
 	modelHandle.DirtyVariable("toast_visible");
 }
 
-void State::copyText(const Rml::String& text, const Rml::String& toastMessage)
+void State::CopyText(const Rml::String& text, const Rml::String& toastMessage)
 {
 	Rml::GetSystemInterface()->SetClipboardText(text);
 
-	showToast(toastMessage);
+	ShowToast(toastMessage);
 }
 
-void State::runProcessing(
+void State::RunProcessing(
     const Rml::String& title, const std::vector<std::string>& steps, std::function<void()> onDone)
 {
 	processingTitle = title;
@@ -254,10 +254,10 @@ void State::runProcessing(
 	processingDone = std::move(onDone);
 
 	if (!steps.empty())
-		Logger::log(LogLevel::Info, "PACKAGEWINDOW", "%s", steps.front().c_str());
+		Logger::Log(LogLevel::Info, "PACKAGEWINDOW", "%s", steps.front().c_str());
 
 	modelHandle.DirtyVariable("processing_title");
 	modelHandle.DirtyVariable("processing_width");
 
-	openDialog("processing");
+	OpenDialog("processing");
 }

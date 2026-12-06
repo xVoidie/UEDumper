@@ -179,7 +179,7 @@ namespace
 	std::vector<std::vector<Hop>> foundPaths;
 	std::vector<PathView> pathViews;
 
-	Inspector* activeInspector()
+	Inspector* ActiveInspector()
 	{
 		if (activeIndex < 0 || activeIndex >= static_cast<int>(inspectors.size()))
 			return nullptr;
@@ -187,12 +187,12 @@ namespace
 		return &inspectors[static_cast<size_t>(activeIndex)];
 	}
 
-	Rml::String indentStyle(const int depth)
+	Rml::String IndentStyle(const int depth)
 	{
 		return std::format("{}dp", depth * indentStep);
 	}
 
-	std::string formatNumber(const double value, const std::string& typeName)
+	std::string FormatNumber(const double value, const std::string& typeName)
 	{
 		if (typeName != "float" && typeName != "double")
 			return std::to_string(static_cast<int64_t>(value));
@@ -208,10 +208,10 @@ namespace
 		return text == "-0" || text.empty() ? "0" : text;
 	}
 
-	std::vector<double> initialValue(const std::string& key, const SampleData::Member& member, const std::string& typeName)
+	std::vector<double> InitialValue(const std::string& key, const SampleData::Member& member, const std::string& typeName)
 	{
-		const auto& live = SampleData::live();
-		const auto seed = SampleData::hashString(key);
+		const auto& live = SampleData::Live();
+		const auto seed = SampleData::HashString(key);
 
 		if (typeName == "FVector")
 		{
@@ -273,30 +273,30 @@ namespace
 		return { 0 };
 	}
 
-	std::vector<double>& liveValue(const std::string& key, const SampleData::Member& member, const std::string& typeName)
+	std::vector<double>& LiveValue(const std::string& key, const SampleData::Member& member, const std::string& typeName)
 	{
 		auto found = values.find(key);
 
 		if (found == values.end())
-			found = values.emplace(key, initialValue(key, member, typeName)).first;
+			found = values.emplace(key, InitialValue(key, member, typeName)).first;
 
 		return found->second;
 	}
 
-	const SampleData::Enum* enumForType(const std::string& type)
+	const SampleData::Enum* EnumForType(const std::string& type)
 	{
 		if (type.starts_with("TEnumAsByte<"))
-			return SampleData::findEnum(SampleData::templateArgument(type).value_or(type));
+			return SampleData::FindEnum(SampleData::TemplateArgument(type).value_or(type));
 
-		return SampleData::findEnum(type);
+		return SampleData::FindEnum(type);
 	}
 
-	std::string resolvedPointerClass(const std::string& declaredClass, const SampleData::Member& member, const int elementIndex)
+	std::string ResolvedPointerClass(const std::string& declaredClass, const SampleData::Member& member, const int elementIndex)
 	{
 		if (!guessSuperClass)
 			return declaredClass;
 
-		const auto& live = SampleData::live();
+		const auto& live = SampleData::Live();
 
 		if (elementIndex >= 0 && member.name == "Actors")
 			return live.actorPool[static_cast<size_t>(elementIndex) % live.actorPool.size()];
@@ -306,7 +306,7 @@ namespace
 		return found == live.realClasses.end() ? declaredClass : found->second;
 	}
 
-	Rml::String colorCss(const std::vector<double>& color)
+	Rml::String ColorCss(const std::vector<double>& color)
 	{
 		const auto toByte = [](const double channel)
 		{ return static_cast<int>(std::round(std::clamp(channel, 0.0, 1.0) * 255.0)); };
@@ -314,19 +314,19 @@ namespace
 		return std::format("#{:02x}{:02x}{:02x}{:02x}", toByte(color[0]), toByte(color[1]), toByte(color[2]), toByte(color[3]));
 	}
 
-	void fillValueCell(LiveRow& row, const std::string& key, const SampleData::Member& member, const std::string& typeName, const std::string& ownerName)
+	void FillValueCell(LiveRow& row, const std::string& key, const SampleData::Member& member, const std::string& typeName, const std::string& ownerName)
 	{
-		const auto kind = SampleData::memberKind(member);
-		const auto addressText = SampleData::shortHex(SampleData::fakeAddress(key));
+		const auto kind = SampleData::MemberKind(member);
+		const auto addressText = SampleData::ShortHex(SampleData::FakeAddress(key));
 
 		if (kind == "bitfield" || typeName == "bool")
 		{
 			row.valueKind = "bool";
-			row.value = liveValue(key, member, "bool")[0] != 0.0 ? "true" : "false";
+			row.value = LiveValue(key, member, "bool")[0] != 0.0 ? "true" : "false";
 			return;
 		}
 
-		if (const auto* enumEntry = enumForType(member.type))
+		if (const auto* enumEntry = EnumForType(member.type))
 		{
 			static const std::unordered_map<std::string, int64_t> preferred{
 				{ "Role", 2 },
@@ -358,12 +358,12 @@ namespace
 		if (typeName == "FVector" || typeName == "FRotator")
 		{
 			const std::array<const char*, 3> labels = typeName == "FVector" ? std::array{ "X", "Y", "Z" } : std::array{ "P", "Y", "R" };
-			const auto& vector = liveValue(key, member, typeName);
+			const auto& vector = LiveValue(key, member, typeName);
 
 			row.valueKind = "vector";
 
 			for (size_t index = 0; index < labels.size(); index++)
-				row.fields.push_back({ labels[index], key + "#" + std::to_string(index), formatNumber(vector[index], "double") });
+				row.fields.push_back({ labels[index], key + "#" + std::to_string(index), FormatNumber(vector[index], "double") });
 
 			if (animatedMembers.contains(member.name))
 				animatedKeys.emplace_back(key, member.name);
@@ -373,24 +373,24 @@ namespace
 
 		if (typeName == "FLinearColor")
 		{
-			const auto& color = liveValue(key, member, typeName);
+			const auto& color = LiveValue(key, member, typeName);
 
 			row.valueKind = "color";
-			row.color = colorCss(color);
+			row.color = ColorCss(color);
 			row.value = std::format("{:.2f}, {:.2f}, {:.2f}, {:.2f}", color[0], color[1], color[2], color[3]);
 			return;
 		}
 
 		if (typeName == "FName")
 		{
-			const auto& live = SampleData::live();
+			const auto& live = SampleData::Live();
 
 			std::string text = "None";
 
 			if (const auto found = live.nameValues.find(member.name); found != live.nameValues.end())
 				text = found->second;
 			else if (member.name == "NamePrivate")
-				text = SampleData::stripPrefix(ownerName) + "_" + std::to_string(SampleData::hashString(key) % 3000);
+				text = SampleData::StripPrefix(ownerName) + "_" + std::to_string(SampleData::HashString(key) % 3000);
 
 			row.valueKind = "string";
 			row.value = "\"" + text + "\"";
@@ -408,7 +408,7 @@ namespace
 		{
 			row.valueKind = "number";
 			row.numberType = typeName;
-			row.value = formatNumber(liveValue(key, member, typeName)[0], typeName);
+			row.value = FormatNumber(LiveValue(key, member, typeName)[0], typeName);
 
 			if (animatedMembers.contains(member.name))
 				animatedKeys.emplace_back(key, member.name);
@@ -419,19 +419,19 @@ namespace
 		row.valueKind = "pointer";
 
 		if (member.type.starts_with("TSet<"))
-			row.value = std::format("Count: {} · {}", SampleData::hashString(key) % 16, addressText);
+			row.value = std::format("Count: {} · {}", SampleData::HashString(key) % 16, addressText);
 		else if (member.type.starts_with("TWeakObjectPtr<"))
-			row.value = std::format("ObjectIndex {} · Serial {}", SampleData::hashString(key) % 182334, SampleData::hashString(key) % 9);
+			row.value = std::format("ObjectIndex {} · Serial {}", SampleData::HashString(key) % 182334, SampleData::HashString(key) % 9);
 		else if (member.type.starts_with("TSubclassOf<") || member.type == "void*" || member.type == "void**")
 			row.value = addressText;
 		else if (member.type.ends_with('*'))
 		{
-			const bool isNull = SampleData::live().nullPointers.contains(member.name);
+			const bool isNull = SampleData::Live().nullPointers.contains(member.name);
 
 			row.valueKind = isNull ? "null" : "pointer";
 			row.value = isNull ? "nullptr" : addressText;
 		}
-		else if (SampleData::hasObject(typeName))
+		else if (SampleData::HasObject(typeName))
 		{
 			row.valueKind = "faint";
 			row.value = "—";
@@ -443,64 +443,64 @@ namespace
 		}
 	}
 
-	void buildStructRows(const std::string& structName, const std::string& keyPrefix, int depth);
+	void BuildStructRows(const std::string& structName, const std::string& keyPrefix, int depth);
 
-	void buildMemberRows(const SampleData::Member& member, const std::string& key, const int depth, const std::string& ownerName, const int elementIndex = -1)
+	void BuildMemberRows(const SampleData::Member& member, const std::string& key, const int depth, const std::string& ownerName, const int elementIndex = -1)
 	{
-		const auto kind = SampleData::memberKind(member);
+		const auto kind = SampleData::MemberKind(member);
 		const bool isElement = elementIndex >= 0;
 
 		LiveRow row{
 			.type = "member",
 			.key = key,
-			.indent = indentStyle(depth),
-			.offset = isElement ? std::format("[{}]", elementIndex) : "+" + SampleData::hex(member.offset) + (member.bit >= 0 ? ":" + std::to_string(member.bit) : ""),
+			.indent = IndentStyle(depth),
+			.offset = isElement ? std::format("[{}]", elementIndex) : "+" + SampleData::Hex(member.offset) + (member.bit >= 0 ? ":" + std::to_string(member.bit) : ""),
 			.name = member.name,
 			.nameFaint = isElement,
 		};
 
 		const auto pointeeName = member.type.ends_with('*') ? member.type.substr(0, member.type.size() - 1) : std::string();
 
-		if (kind == "pointer" && !pointeeName.empty() && SampleData::hasObject(pointeeName))
+		if (kind == "pointer" && !pointeeName.empty() && SampleData::HasObject(pointeeName))
 		{
-			const bool isNull = !isElement && SampleData::live().nullPointers.contains(member.name);
-			const auto realClass = resolvedPointerClass(pointeeName, member, elementIndex);
+			const bool isNull = !isElement && SampleData::Live().nullPointers.contains(member.name);
+			const auto realClass = ResolvedPointerClass(pointeeName, member, elementIndex);
 			const bool isExpanded = !isNull && expanded.contains(key);
 
 			row.hasTwisty = !isNull;
 			row.expanded = isExpanded;
-			row.tokens = SampleData::typeTokens(member.type);
+			row.tokens = SampleData::TypeTokens(member.type);
 			row.realClass = realClass != pointeeName ? "→ " + realClass : "";
 			row.valueKind = isNull ? "null" : "address";
-			row.value = isNull ? "nullptr" : SampleData::shortHex(SampleData::fakeAddress(key));
+			row.value = isNull ? "nullptr" : SampleData::ShortHex(SampleData::FakeAddress(key));
 
 			liveRows.push_back(std::move(row));
 
 			if (isExpanded)
-				buildStructRows(realClass, key, depth + 1);
+				BuildStructRows(realClass, key, depth + 1);
 
 			return;
 		}
 
 		if (member.type.starts_with("TArray<"))
 		{
-			const auto& counts = SampleData::live().arrayCounts;
+			const auto& counts = SampleData::Live().arrayCounts;
 			const auto countEntry = counts.find(member.name);
-			const int count = countEntry != counts.end() ? countEntry->second : static_cast<int>(SampleData::hashString(key) % 5);
+			const int count = countEntry != counts.end() ? countEntry->second : static_cast<int>(SampleData::HashString(key) % 5);
 			const bool isExpanded = count > 0 && expanded.contains(key);
 
 			row.hasTwisty = count > 0;
 			row.expanded = isExpanded;
-			row.tokens = SampleData::typeTokens(member.type);
+			row.tokens = SampleData::TypeTokens(member.type);
 			row.valueKind = "pointer";
-			row.value = std::format("Count: {} · {}", count, count ? SampleData::shortHex(SampleData::fakeAddress(key + "/data")) : "nullptr");
+			row.value = std::format("Count: {} · {}", count, count ? SampleData::ShortHex(SampleData::FakeAddress(key + "/data")) : "nullptr");
 
 			liveRows.push_back(std::move(row));
 
 			if (!isExpanded)
 				return;
 
-			const auto elementType = SampleData::templateArgument(member.type).value_or(member.type);
+			const auto elementType = SampleData::TemplateArgument(member.type).value_or(member.type);
 			const int shownCount = std::min(count, expanded.contains(key + ":all") ? count : shownArrayElements);
 
 			for (int index = 0; index < shownCount; index++)
@@ -510,7 +510,7 @@ namespace
 				element.offset = 0;
 				element.bit = -1;
 
-				buildMemberRows(element, key + "[" + std::to_string(index) + "]", depth + 1, ownerName, index);
+				BuildMemberRows(element, key + "[" + std::to_string(index) + "]", depth + 1, ownerName, index);
 			}
 
 			if (shownCount < count)
@@ -518,7 +518,7 @@ namespace
 				liveRows.push_back({
 				    .type = "more",
 				    .key = key + ":all",
-				    .indent = indentStyle(depth + 1),
+				    .indent = IndentStyle(depth + 1),
 				    .label = std::format("Show {} more elements", count - shownCount),
 				});
 			}
@@ -527,7 +527,7 @@ namespace
 		}
 
 		const auto& typeName = member.type;
-		const auto* nestedStruct = SampleData::findStruct(typeName);
+		const auto* nestedStruct = SampleData::FindStruct(typeName);
 
 		if (nestedStruct && !nestedStruct->isClass && !inlineStructs.contains(typeName))
 		{
@@ -537,37 +537,37 @@ namespace
 
 			row.hasTwisty = true;
 			row.expanded = isExpanded;
-			row.tokens = SampleData::typeTokens(typeName);
+			row.tokens = SampleData::TypeTokens(typeName);
 			row.valueKind = "faint";
 			row.value = std::format("{} members", definedCount);
 
 			liveRows.push_back(std::move(row));
 
 			if (isExpanded)
-				buildStructRows(typeName, key, depth + 1);
+				BuildStructRows(typeName, key, depth + 1);
 
 			return;
 		}
 
-		row.tokens = SampleData::typeTokens(member.bit >= 0 ? "bool" : typeName);
+		row.tokens = SampleData::TypeTokens(member.bit >= 0 ? "bool" : typeName);
 		row.bitSuffix = member.bit >= 0 ? " : 1" : "";
 
-		fillValueCell(row, key, member, typeName, ownerName);
+		FillValueCell(row, key, member, typeName, ownerName);
 		valueKinds[key] = row.valueKind;
 		liveRows.push_back(std::move(row));
 	}
 
-	void buildStructRows(const std::string& structName, const std::string& keyPrefix, const int depth)
+	void BuildStructRows(const std::string& structName, const std::string& keyPrefix, const int depth)
 	{
-		const auto* structEntry = SampleData::findStruct(structName);
+		const auto* structEntry = SampleData::FindStruct(structName);
 
 		if (!structEntry || depth > maximumDepth)
 		{
-			liveRows.push_back({ .type = "message", .indent = indentStyle(depth), .label = structEntry ? "Max recursion depth reached" : "Struct not found!" });
+			liveRows.push_back({ .type = "message", .indent = IndentStyle(depth), .label = structEntry ? "Max recursion depth reached" : "Struct not found!" });
 			return;
 		}
 
-		const auto chain = SampleData::superChain(*structEntry);
+		const auto chain = SampleData::SuperChain(*structEntry);
 
 		for (const auto* chainStruct : chain)
 		{
@@ -583,12 +583,12 @@ namespace
 				liveRows.push_back({
 				    .type = "super",
 				    .key = ownStruct ? groupKey + ":closed" : groupKey,
-				    .indent = indentStyle(depth),
+				    .indent = IndentStyle(depth),
 				    .hasTwisty = true,
 				    .expanded = isExpanded,
 				    .label = chainStruct->name,
 				    .summary = std::format(
-				        "{} members · {} – {}", definedCount, SampleData::shortHex(SampleData::inheritedSize(*chainStruct)), SampleData::shortHex(chainStruct->size)),
+				        "{} members · {} – {}", definedCount, SampleData::ShortHex(SampleData::InheritedSize(*chainStruct)), SampleData::ShortHex(chainStruct->size)),
 				});
 
 				if (!isExpanded)
@@ -600,33 +600,33 @@ namespace
 				if (member.missed)
 					continue;
 
-				const auto key = keyPrefix + "/" + SampleData::hex(member.offset) + (member.bit >= 0 ? ":" + std::to_string(member.bit) : "");
+				const auto key = keyPrefix + "/" + SampleData::Hex(member.offset) + (member.bit >= 0 ? ":" + std::to_string(member.bit) : "");
 
-				buildMemberRows(member, key, chain.size() > 1 ? depth + 1 : depth, structEntry->name);
+				BuildMemberRows(member, key, chain.size() > 1 ? depth + 1 : depth, structEntry->name);
 			}
 		}
 	}
 
-	void refreshInspectors()
+	void RefreshInspectors()
 	{
 		inspectorViews.clear();
 
 		for (size_t index = 0; index < inspectors.size(); index++)
 		{
 			const auto& inspector = inspectors[index];
-			const auto where = inspector.origin.empty() ? SampleData::shortHex(inspector.address) : inspector.origin;
+			const auto where = inspector.origin.empty() ? SampleData::ShortHex(inspector.address) : inspector.origin;
 
 			inspectorViews.push_back({ inspector.name, inspector.className + " · " + where, static_cast<int>(index) == activeIndex });
 		}
 	}
 
-	void refreshRows()
+	void RefreshRows()
 	{
 		liveRows.clear();
 		animatedKeys.clear();
 		valueKinds.clear();
 
-		const auto* inspector = activeInspector();
+		const auto* inspector = ActiveInspector();
 		if (!inspector)
 			return;
 
@@ -634,29 +634,29 @@ namespace
 		inspectorClass = inspector->className;
 		inspectorKind = inspector->origin.empty() ? "address" : "offset";
 		inspectorOrigin = inspector->origin;
-		inspectorAddress = SampleData::shortHex(inspector->address);
+		inspectorAddress = SampleData::ShortHex(inspector->address);
 
-		buildStructRows(inspector->className, inspector->id, 0);
+		BuildStructRows(inspector->className, inspector->id, 0);
 	}
 
-	void refreshAll()
+	void RefreshAll()
 	{
-		refreshInspectors();
-		refreshRows();
+		RefreshInspectors();
+		RefreshRows();
 
-		State::model().DirtyAllVariables();
+		State::Model().DirtyAllVariables();
 	}
 
-	std::vector<GraphEdge> graphEdges(const std::string& structName)
+	std::vector<GraphEdge> GraphEdges(const std::string& structName)
 	{
-		const auto* structEntry = SampleData::findStruct(structName);
+		const auto* structEntry = SampleData::FindStruct(structName);
 		if (!structEntry)
 			return {};
 
-		const auto& realClasses = SampleData::live().realClasses;
+		const auto& realClasses = SampleData::Live().realClasses;
 		std::vector<GraphEdge> edges;
 
-		for (const auto* chainStruct : SampleData::superChain(*structEntry))
+		for (const auto* chainStruct : SampleData::SuperChain(*structEntry))
 		{
 			for (const auto& member : chainStruct->members)
 			{
@@ -671,7 +671,7 @@ namespace
 
 				if (member.type.starts_with("TArray<") && member.type.ends_with("*>"))
 				{
-					target = SampleData::templateArgument(member.type).value_or("");
+					target = SampleData::TemplateArgument(member.type).value_or("");
 
 					if (!target.empty())
 						target.pop_back();
@@ -679,12 +679,12 @@ namespace
 					viaArray = true;
 				}
 
-				const auto* memberStruct = SampleData::findStruct(member.type);
+				const auto* memberStruct = SampleData::FindStruct(member.type);
 
 				if (target.empty() && memberStruct && !memberStruct->isClass && !inlineStructs.contains(member.type))
 					target = member.type;
 
-				if (target.empty() || genericGraphTargets.contains(target) || !SampleData::findStruct(target))
+				if (target.empty() || genericGraphTargets.contains(target) || !SampleData::FindStruct(target))
 					continue;
 
 				edges.push_back({ &member, target, viaArray });
@@ -697,17 +697,17 @@ namespace
 		return edges;
 	}
 
-	bool structIsA(const std::string& structName, const std::string& targetName)
+	bool StructIsA(const std::string& structName, const std::string& targetName)
 	{
-		const auto* structEntry = SampleData::findStruct(structName);
+		const auto* structEntry = SampleData::FindStruct(structName);
 		if (!structEntry)
 			return false;
 
-		return std::ranges::any_of(SampleData::superChain(*structEntry), [&targetName](const SampleData::Struct* chainStruct)
+		return std::ranges::any_of(SampleData::SuperChain(*structEntry), [&targetName](const SampleData::Struct* chainStruct)
 		                           { return chainStruct->name == targetName; });
 	}
 
-	std::vector<std::vector<Hop>> findPaths(const std::string& rootName, const std::string& targetName)
+	std::vector<std::vector<Hop>> FindPaths(const std::string& rootName, const std::string& targetName)
 	{
 		constexpr size_t maximumPaths = 8;
 		constexpr size_t maximumHops = 6;
@@ -729,7 +729,7 @@ namespace
 			auto current = std::move(queue.front());
 			queue.pop_front();
 
-			if (!current.hops.empty() && structIsA(current.structName, targetName))
+			if (!current.hops.empty() && StructIsA(current.structName, targetName))
 			{
 				std::string pathKey;
 
@@ -745,7 +745,7 @@ namespace
 			if (current.hops.size() >= maximumHops)
 				continue;
 
-			for (const auto& edge : graphEdges(current.structName))
+			for (const auto& edge : GraphEdges(current.structName))
 			{
 				const bool alreadyVisited = std::ranges::any_of(current.hops, [&edge](const Hop& hop)
 				                                                { return hop.structName == edge.target; });
@@ -766,21 +766,21 @@ namespace
 			}
 		}
 
-		if (structIsA(rootName, targetName))
+		if (StructIsA(rootName, targetName))
 			paths.insert(paths.begin(), std::vector<Hop>{});
 
 		std::ranges::stable_sort(paths, {}, &std::vector<Hop>::size);
 		return paths;
 	}
 
-	std::vector<const SampleData::Struct*> reachableStructs(const std::string& rootName)
+	std::vector<const SampleData::Struct*> ReachableStructs(const std::string& rootName)
 	{
 		std::vector<std::string> order{ rootName };
 		std::set<std::string> seen{ rootName };
 
 		for (size_t index = 0; index < order.size(); index++)
 		{
-			for (const auto& edge : graphEdges(order[index]))
+			for (const auto& edge : GraphEdges(order[index]))
 			{
 				if (seen.insert(edge.target).second)
 					order.push_back(edge.target);
@@ -791,26 +791,26 @@ namespace
 
 		for (const auto& name : order)
 		{
-			if (const auto* structEntry = SampleData::findStruct(name))
+			if (const auto* structEntry = SampleData::FindStruct(name))
 				structs.push_back(structEntry);
 		}
 
 		return structs;
 	}
 
-	void refreshSearchResults()
+	void RefreshSearchResults()
 	{
 		constexpr size_t maximumGroups = 40;
 
 		resultGroups.clear();
 
-		const auto* inspector = activeInspector();
+		const auto* inspector = ActiveInspector();
 		const auto query = Rml::StringUtilities::ToLower(Rml::StringUtilities::StripWhitespace(searchQuery));
 
 		if (!inspector || query.empty())
 			return;
 
-		for (const auto* structEntry : reachableStructs(inspector->className))
+		for (const auto* structEntry : ReachableStructs(inspector->className))
 		{
 			ResultGroup group{
 				.structName = structEntry->name,
@@ -825,8 +825,8 @@ namespace
 
 				group.members.push_back({
 				    .name = member.name,
-				    .offset = "+" + SampleData::hex(member.offset),
-				    .kind = SampleData::memberKind(member),
+				    .offset = "+" + SampleData::Hex(member.offset),
+				    .kind = SampleData::MemberKind(member),
 				    .type = member.type,
 				    .selected = searchTargetStruct == structEntry->name && searchTargetMember == member.name,
 				});
@@ -842,11 +842,11 @@ namespace
 		}
 	}
 
-	void refreshPaths()
+	void RefreshPaths()
 	{
 		pathViews.clear();
 
-		const auto* inspector = activeInspector();
+		const auto* inspector = ActiveInspector();
 		if (!inspector || !searchHasPaths)
 			return;
 
@@ -854,7 +854,7 @@ namespace
 
 		if (!searchTargetMember.empty())
 		{
-			if (const auto* targetStruct = SampleData::findStruct(searchTargetStruct))
+			if (const auto* targetStruct = SampleData::FindStruct(searchTargetStruct))
 			{
 				const auto found = std::ranges::find(targetStruct->members, searchTargetMember, &SampleData::Member::name);
 
@@ -887,9 +887,9 @@ namespace
 
 				view.hops.push_back({
 				    .depth = static_cast<int>(hopIndex) + 1,
-				    .tokens = SampleData::typeTokens(hop.member->type),
+				    .tokens = SampleData::TypeTokens(hop.member->type),
 				    .member = hop.member->name,
-				    .offset = "+" + SampleData::hex(hop.member->offset),
+				    .offset = "+" + SampleData::Hex(hop.member->offset),
 				    .className = hop.structName,
 				    .inspectable = hop.member->type.ends_with('*') || hop.viaArray,
 				    .last = hopIndex + 1 == hops.size() && !targetMember,
@@ -900,9 +900,9 @@ namespace
 			{
 				view.hops.push_back({
 				    .depth = static_cast<int>(hops.size()) + 1,
-				    .tokens = SampleData::typeTokens(targetMember->type),
+				    .tokens = SampleData::TypeTokens(targetMember->type),
 				    .member = targetMember->name,
-				    .offset = "+" + SampleData::hex(targetMember->offset),
+				    .offset = "+" + SampleData::Hex(targetMember->offset),
 				    .last = true,
 				});
 			}
@@ -911,11 +911,11 @@ namespace
 		}
 	}
 
-	std::vector<const SampleData::Offset*> liveOffsets()
+	std::vector<const SampleData::Offset*> LiveOffsets()
 	{
 		std::vector<const SampleData::Offset*> offsets;
 
-		for (const auto& offset : SampleData::offsets())
+		for (const auto& offset : SampleData::Offsets())
 		{
 			if (std::ranges::find(offset.flags, "OFFSET_LIVE_EDITOR") != offset.flags.end())
 				offsets.push_back(&offset);
@@ -924,18 +924,18 @@ namespace
 		return offsets;
 	}
 
-	void addInspector(Inspector inspector)
+	void AddInspector(Inspector inspector)
 	{
 		inspector.id = "inspector" + std::to_string(++inspectorCounter);
 
 		inspectors.push_back(std::move(inspector));
 		activeIndex = static_cast<int>(inspectors.size()) - 1;
 
-		State::closeDialog();
-		refreshAll();
+		State::CloseDialog();
+		RefreshAll();
 	}
 
-	void openAddInspector(const Rml::String& tab, const Rml::String& address, const Rml::String& name, const Rml::String& className)
+	void OpenAddInspector(const Rml::String& tab, const Rml::String& address, const Rml::String& name, const Rml::String& className)
 	{
 		addTab = tab;
 		addAddress = address;
@@ -947,16 +947,16 @@ namespace
 
 		offsetOptions.clear();
 
-		const auto offsets = liveOffsets();
+		const auto offsets = LiveOffsets();
 
 		for (size_t index = 0; index < offsets.size(); index++)
 			offsetOptions.push_back({ offsets[index]->name, std::to_string(index) });
 
-		State::openDialog("add-inspector");
-		State::model().DirtyAllVariables();
+		State::OpenDialog("add-inspector");
+		State::Model().DirtyAllVariables();
 	}
 
-	void confirmInspector()
+	void ConfirmInspector()
 	{
 		if (addTab == "address")
 		{
@@ -971,36 +971,36 @@ namespace
 			if (!isHex)
 			{
 				addError = "Only hexadecimal characters are supported.";
-				State::dirty("add_error");
+				State::Dirty("add_error");
 				return;
 			}
 
-			Logger::log(LogLevel::Info, "LIVE", "Looking for %s...", addName.c_str());
+			Logger::Log(LogLevel::Info, "LIVE", "Looking for %s...", addName.c_str());
 
 			static const std::array guessedClasses{ "AShooterCharacter", "AShooterPlayerController", "UWorld" };
 
 			const auto lastDigit = std::stoi(std::string(1, digits.back()), nullptr, 16);
 			const auto className = addClassName.empty() ? std::string(guessedClasses[static_cast<size_t>(lastDigit) % guessedClasses.size()]) : addClassName;
 
-			addInspector({ .name = addName, .className = className, .address = std::stoull(digits.substr(0, 15), nullptr, 16) });
+			AddInspector({ .name = addName, .className = className, .address = std::stoull(digits.substr(0, 15), nullptr, 16) });
 			return;
 		}
 
-		const auto offsets = liveOffsets();
+		const auto offsets = LiveOffsets();
 		if (addOffsetIndex < 0 || addOffsetIndex >= static_cast<int>(offsets.size()))
 			return;
 
 		const auto* offset = offsets[static_cast<size_t>(addOffsetIndex)];
 
-		addInspector({
+		AddInspector({
 		    .name = addDisplayName.empty() ? "UWorld" : addDisplayName,
 		    .className = "UWorld",
-		    .address = SampleData::fakeAddress(offset->name),
+		    .address = SampleData::FakeAddress(offset->name),
 		    .origin = offset->name + "->",
 		});
 	}
 
-	void tickValues()
+	void TickValues()
 	{
 		tickCount++;
 
@@ -1034,34 +1034,34 @@ namespace
 		if (!changed)
 			return;
 
-		refreshRows();
-		State::dirty("live_rows");
+		RefreshRows();
+		State::Dirty("live_rows");
 	}
 
-	Rml::String argumentString(const Rml::VariantList& arguments, const size_t index)
+	Rml::String ArgumentString(const Rml::VariantList& arguments, const size_t index)
 	{
 		return index < arguments.size() ? arguments[index].Get<Rml::String>() : Rml::String();
 	}
 
-	int argumentInt(const Rml::VariantList& arguments, const size_t index)
+	int ArgumentInt(const Rml::VariantList& arguments, const size_t index)
 	{
 		return index < arguments.size() ? arguments[index].Get<int>() : -1;
 	}
 
-	bool hasValueKind(const std::string& key, const std::string_view valueKind)
+	bool HasValueKind(const std::string& key, const std::string_view valueKind)
 	{
 		const auto found = valueKinds.find(key);
 
 		return found != valueKinds.end() && found->second == valueKind;
 	}
 
-	void storeEditedValue(const std::string& key, const std::string& text)
+	void StoreEditedValue(const std::string& key, const std::string& text)
 	{
 		const auto separator = key.rfind('#');
 		const auto valueKey = separator == std::string::npos ? key : key.substr(0, separator);
 		const size_t valueIndex = separator == std::string::npos ? 0 : std::stoul(key.substr(separator + 1));
 
-		if (!hasValueKind(valueKey, separator == std::string::npos ? "number" : "vector"))
+		if (!HasValueKind(valueKey, separator == std::string::npos ? "number" : "vector"))
 			return;
 
 		const auto found = values.find(valueKey);
@@ -1075,84 +1075,84 @@ namespace
 			found->second[valueIndex] = parsed;
 	}
 
-	void liveAction(Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& arguments)
+	void LiveAction(Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& arguments)
 	{
-		const auto action = argumentString(arguments, 0);
+		const auto action = ArgumentString(arguments, 0);
 
 		if (action == "toggle")
 		{
-			const auto key = argumentString(arguments, 1);
+			const auto key = ArgumentString(arguments, 1);
 
 			if (!expanded.erase(key))
 				expanded.insert(key);
 
-			refreshRows();
-			State::dirty("live_rows");
+			RefreshRows();
+			State::Dirty("live_rows");
 		}
 		else if (action == "select_inspector")
 		{
-			activeIndex = argumentInt(arguments, 1);
-			refreshAll();
+			activeIndex = ArgumentInt(arguments, 1);
+			RefreshAll();
 		}
 		else if (action == "remove_inspector")
 		{
 			event.StopPropagation();
 
-			const int index = argumentInt(arguments, 1);
+			const int index = ArgumentInt(arguments, 1);
 			if (index < 0 || index >= static_cast<int>(inspectors.size()))
 				return;
 
 			inspectors.erase(inspectors.begin() + index);
 			activeIndex = std::min(activeIndex, static_cast<int>(inspectors.size()) - 1);
 
-			refreshAll();
+			RefreshAll();
 		}
 		else if (action == "open_in_sdk")
 		{
 			const auto className = inspectorClass;
 
-			State::setScreen("editor");
-			EditorWindow::openObject(className);
+			State::SetScreen("editor");
+			EditorWindow::OpenObject(className);
 		}
 		else if (action == "set_value")
-			storeEditedValue(argumentString(arguments, 1), argumentString(arguments, 2));
+			StoreEditedValue(ArgumentString(arguments, 1), ArgumentString(arguments, 2));
 		else if (action == "set_bool")
 		{
-			const auto key = argumentString(arguments, 1);
-			const double checkedValue = argumentString(arguments, 2).empty() ? 0.0 : 1.0;
+			const auto key = ArgumentString(arguments, 1);
+			const double checkedValue = ArgumentString(arguments, 2).empty() ? 0.0 : 1.0;
 
 			auto found = values.find(key);
-			if (!hasValueKind(key, "bool") || found == values.end() || found->second[0] == checkedValue)
+			if (!HasValueKind(key, "bool") || found == values.end() || found->second[0] == checkedValue)
 				return;
 
 			found->second[0] = checkedValue;
 
-			refreshRows();
-			State::dirty("live_rows");
+			RefreshRows();
+			State::Dirty("live_rows");
 		}
 		else if (action == "set_enum")
 		{
-			const auto key = argumentString(arguments, 1);
-			const auto selectedValue = argumentString(arguments, 2);
+			const auto key = ArgumentString(arguments, 1);
+			const auto selectedValue = ArgumentString(arguments, 2);
 
-			if (!hasValueKind(key, "enum") || selectedValue.empty())
+			if (!HasValueKind(key, "enum") || selectedValue.empty())
 				return;
 
 			if (auto found = values.find(key); found != values.end())
 				found->second[0] = std::strtod(selectedValue.c_str(), nullptr);
 		}
 		else if (action == "add_inspector")
-			openAddInspector("offset", {}, {}, {});
+			OpenAddInspector("offset", {}, {}, {});
 		else if (action == "inspector_tab")
 		{
-			addTab = argumentString(arguments, 1);
+			addTab = ArgumentString(arguments, 1);
 			addError.clear();
 
-			State::dirty("add_tab");
-			State::dirty("add_error");
+			State::Dirty("add_tab");
+			State::Dirty("add_error");
 		}
 		else if (action == "confirm_inspector")
-			confirmInspector();
+			ConfirmInspector();
 		else if (action == "open_search")
 		{
 			if (inspectors.empty())
@@ -1165,43 +1165,43 @@ namespace
 			expandedPath = 0;
 			foundPaths.clear();
 
-			refreshSearchResults();
-			refreshPaths();
+			RefreshSearchResults();
+			RefreshPaths();
 
-			State::openDialog("live-search");
-			State::model().DirtyAllVariables();
+			State::OpenDialog("live-search");
+			State::Model().DirtyAllVariables();
 		}
 		else if (action == "pick_target")
 		{
-			searchTargetStruct = argumentString(arguments, 1);
-			searchTargetMember = argumentString(arguments, 2);
+			searchTargetStruct = ArgumentString(arguments, 1);
+			searchTargetMember = ArgumentString(arguments, 2);
 			expandedPath = 0;
-			foundPaths = findPaths(activeInspector()->className, searchTargetStruct);
+			foundPaths = FindPaths(ActiveInspector()->className, searchTargetStruct);
 			searchHasPaths = true;
 
-			refreshSearchResults();
-			refreshPaths();
-			State::model().DirtyAllVariables();
+			RefreshSearchResults();
+			RefreshPaths();
+			State::Model().DirtyAllVariables();
 		}
 		else if (action == "toggle_path")
 		{
-			const int index = argumentInt(arguments, 1);
+			const int index = ArgumentInt(arguments, 1);
 
 			expandedPath = expandedPath == index ? -1 : index;
 
-			refreshPaths();
-			State::dirty("path_views");
+			RefreshPaths();
+			State::Dirty("path_views");
 		}
 		else if (action == "inspect_hop")
 		{
-			const auto name = argumentString(arguments, 1);
-			const auto address = SampleData::shortHex(SampleData::fakeAddress(activeInspector()->id + "/" + name));
+			const auto name = ArgumentString(arguments, 1);
+			const auto address = SampleData::ShortHex(SampleData::FakeAddress(ActiveInspector()->id + "/" + name));
 
-			openAddInspector("address", address, name, argumentString(arguments, 2));
+			OpenAddInspector("address", address, name, ArgumentString(arguments, 2));
 		}
 	}
 
-	void registerTypes(Rml::DataModelConstructor& constructor)
+	void RegisterTypes(Rml::DataModelConstructor& constructor)
 	{
 		if (auto handle = constructor.RegisterStruct<InspectorView>())
 		{
@@ -1297,15 +1297,15 @@ namespace
 	}
 }
 
-void LiveWindow::bind(Rml::DataModelConstructor& constructor)
+void LiveWindow::Bind(Rml::DataModelConstructor& constructor)
 {
-	registerTypes(constructor);
+	RegisterTypes(constructor);
 
 	constructor.Bind("inspectors", &inspectorViews);
 	constructor.Bind("live_rows", &liveRows);
 	constructor.Bind("guess_super_class", &guessSuperClass);
 	constructor.BindFunc("has_inspector", [](Rml::Variant& value)
-	                     { value = activeInspector() != nullptr; });
+	                     { value = ActiveInspector() != nullptr; });
 	constructor.BindFunc("inspector_count", [](Rml::Variant& value)
 	                     { value = static_cast<int>(inspectors.size()); });
 	constructor.Bind("inspector_name", &inspectorName);
@@ -1324,30 +1324,30 @@ void LiveWindow::bind(Rml::DataModelConstructor& constructor)
 	constructor.BindFunc(
 	    "can_add_inspector",
 	    [](Rml::Variant& value)
-	    { value = addTab == "address" ? addAddress.size() >= 4 && addName.size() >= 4 : !liveOffsets().empty(); });
+	    { value = addTab == "address" ? addAddress.size() >= 4 && addName.size() >= 4 : !LiveOffsets().empty(); });
 
 	constructor.BindFunc(
 	    "offset_leads_to",
 	    [](Rml::Variant& value)
 	    {
-		    const auto offsets = liveOffsets();
+		    const auto offsets = LiveOffsets();
 		    if (addOffsetIndex < 0 || addOffsetIndex >= static_cast<int>(offsets.size()))
 			    return;
 
-		    const auto baseAddress = std::stoull(SampleData::project().baseAddress, nullptr, 16);
+		    const auto baseAddress = std::stoull(SampleData::GetProject().baseAddress, nullptr, 16);
 
-		    value = SampleData::shortHex(baseAddress + offsets[static_cast<size_t>(addOffsetIndex)]->value);
+		    value = SampleData::ShortHex(baseAddress + offsets[static_cast<size_t>(addOffsetIndex)]->value);
 	    });
 
 	constructor.BindFunc(
 	    "offset_points_to",
 	    [](Rml::Variant& value)
 	    {
-		    const auto offsets = liveOffsets();
+		    const auto offsets = LiveOffsets();
 		    if (addOffsetIndex < 0 || addOffsetIndex >= static_cast<int>(offsets.size()))
 			    return;
 
-		    value = SampleData::shortHex(SampleData::fakeAddress(offsets[static_cast<size_t>(addOffsetIndex)]->name));
+		    value = SampleData::ShortHex(SampleData::FakeAddress(offsets[static_cast<size_t>(addOffsetIndex)]->name));
 	    });
 
 	constructor.Bind("search_query", &searchQuery);
@@ -1356,14 +1356,14 @@ void LiveWindow::bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("search_target", &searchTargetStruct);
 	constructor.Bind("path_views", &pathViews);
 
-	constructor.BindEventCallback("live", &liveAction);
+	constructor.BindEventCallback("live", &LiveAction);
 }
 
-void LiveWindow::update(Rml::DataModelHandle model)
+void LiveWindow::Update(Rml::DataModelHandle model)
 {
 	if (model.IsVariableDirty("search_query"))
 	{
-		refreshSearchResults();
+		RefreshSearchResults();
 		model.DirtyVariable("result_groups");
 	}
 
@@ -1385,17 +1385,17 @@ void LiveWindow::update(Rml::DataModelHandle model)
 		return;
 
 	nextTickTime = now + tickInterval;
-	tickValues();
+	TickValues();
 }
 
-void LiveWindow::refresh()
+void LiveWindow::Refresh()
 {
-	refreshAll();
+	RefreshAll();
 }
 
-void LiveWindow::toggleGuessClass()
+void LiveWindow::ToggleGuessClass()
 {
 	guessSuperClass = !guessSuperClass;
 
-	refreshAll();
+	RefreshAll();
 }
