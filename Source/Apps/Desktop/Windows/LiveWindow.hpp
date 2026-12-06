@@ -8,7 +8,11 @@ namespace LiveWindow
 
 	void Update(Rml::DataModelHandle model);
 
-	void Refresh();
+	bool Start();
+
+	void Stop();
 
 	void ToggleGuessClass();
+
+	void ClearClassCache();
 }

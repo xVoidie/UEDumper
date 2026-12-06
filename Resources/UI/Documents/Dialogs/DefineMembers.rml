@@ -10,7 +10,7 @@
 				<div class="callout callout-neutral">
 					<span class="icon icon-15">&#xf303;</span>
 					<div class="callout-body">
-						<p>Replace these unknown bytes with real members. Editing <code>StructDefinitions.h</code> is the better fix, and it shows what goes in each column.</p>
+						<p>Replace these unknown bytes with real members. Editing <code>StructDefinitions.txt</code> is the better fix, and it shows what goes in each column.</p>
 						<ul>
 							<li><span class="bullet">•</span>Don't add padding: unknown bytes are filled in automatically.</li>
 							<li><span class="bullet">•</span>Offset and size are hexadecimal. Leave subtype columns empty if you don't use them.</li>

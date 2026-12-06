@@ -4,7 +4,6 @@
 #include <cctype>
 #include <format>
 #include <ranges>
-#include <set>
 
 namespace
 {
@@ -12,8 +11,6 @@ namespace
 
 	Workspace::Project project;
 	std::vector<Workspace::Package> packages;
-	std::vector<Workspace::Offset> offsets;
-	Workspace::LiveSettings liveSettings;
 
 	const std::unordered_set<std::string> primitiveWords{
 		"bool",
@@ -31,21 +28,6 @@ namespace
 		"uint32_t",
 		"int64_t",
 		"uint64_t",
-	};
-
-	const std::unordered_set<std::string> templateWords{
-		"TArray",
-		"TSet",
-		"TMap",
-		"TPair",
-		"TEnumAsByte",
-		"TWeakObjectPtr",
-		"TSubclassOf",
-		"TSoftObjectPtr",
-		"TSoftClassPtr",
-		"TLazyObjectPtr",
-		"TScriptInterface",
-		"TFieldPath",
 	};
 
 	const std::unordered_set<std::string> builtinTypes{
@@ -207,29 +189,6 @@ namespace
 		       std::isupper(static_cast<unsigned char>(word[1]));
 	}
 
-	std::vector<std::string> IdentifierWords(const std::string& type)
-	{
-		std::vector<std::string> words;
-		size_t position = 0;
-
-		while (position < type.size())
-		{
-			if (!IsIdentifierStart(type[position]))
-			{
-				position++;
-				continue;
-			}
-
-			const size_t start = position;
-
-			while (position < type.size() && IsIdentifierCharacter(type[position]))
-				position++;
-
-			words.push_back(type.substr(start, position - start));
-		}
-
-		return words;
-	}
 }
 
 void Workspace::Populate(const Reflection::Database& database)
@@ -277,11 +236,6 @@ void Workspace::SetProject(Project newProject)
 	project = std::move(newProject);
 }
 
-void Workspace::SetOffsets(std::vector<Offset> newOffsets)
-{
-	offsets = std::move(newOffsets);
-}
-
 const Workspace::Project& Workspace::GetProject()
 {
 	return project;
@@ -290,16 +244,6 @@ const Workspace::Project& Workspace::GetProject()
 const std::vector<Workspace::Package>& Workspace::Packages()
 {
 	return packages;
-}
-
-const std::vector<Workspace::Offset>& Workspace::Offsets()
-{
-	return offsets;
-}
-
-const Workspace::LiveSettings& Workspace::Live()
-{
-	return liveSettings;
 }
 
 const Workspace::Package* Workspace::FindPackage(const std::string_view name)
@@ -373,27 +317,6 @@ uint32_t Workspace::InheritedSize(const Struct& structEntry)
 	return superStruct ? superStruct->size : 0;
 }
 
-std::optional<std::string> Workspace::TemplateArgument(const std::string& type)
-{
-	const size_t open = type.find('<');
-
-	if (open == std::string::npos || type.empty() || type.back() != '>')
-		return std::nullopt;
-
-	for (size_t index = 0; index < open; index++)
-	{
-		if (!std::isalpha(static_cast<unsigned char>(type[index])))
-			return std::nullopt;
-	}
-
-	auto argument = type.substr(open + 1, type.size() - open - 2);
-
-	const auto first = argument.find_first_not_of(' ');
-	const auto last = argument.find_last_not_of(' ');
-
-	return first == std::string::npos ? std::string() : argument.substr(first, last - first + 1);
-}
-
 std::string Workspace::MemberKind(const Member& member)
 {
 	if (member.missed) return "missing";
@@ -450,48 +373,6 @@ std::vector<Workspace::TypeToken> Workspace::TypeTokens(const std::string& type)
 	return tokens;
 }
 
-std::vector<std::string> Workspace::UndefinedTypes()
-{
-	std::set<std::string> names;
-
-	for (const auto& [name, structEntry] : structsByName)
-	{
-		for (const auto& member : structEntry->members)
-		{
-			for (auto& word : IdentifierWords(member.type))
-			{
-				if (primitiveWords.contains(word) || templateWords.contains(word) || builtinTypes.contains(word))
-					continue;
-
-				if (!StartsWithEngineTypePrefix(word, "AUFE") || HasObject(word))
-					continue;
-
-				names.insert(std::move(word));
-			}
-		}
-	}
-
-	return { names.begin(), names.end() };
-}
-
-uint32_t Workspace::HashString(const std::string_view text)
-{
-	uint32_t hash = 2166136261u;
-
-	for (const char character : text)
-	{
-		hash ^= static_cast<unsigned char>(character);
-		hash *= 16777619u;
-	}
-
-	return hash;
-}
-
-uint64_t Workspace::FakeAddress(const std::string_view seed)
-{
-	return 0x1f4c0000000ull + static_cast<uint64_t>(HashString(seed) % 0x3ffffffu) * 0x10;
-}
-
 std::string Workspace::Hex(const uint64_t value, const int width)
 {
 	return std::format("0x{:0{}X}", value, width);
@@ -510,12 +391,4 @@ std::string Workspace::FormatCount(const int64_t value)
 		digits.insert(static_cast<size_t>(position), ",");
 
 	return value < 0 ? "-" + digits : digits;
-}
-
-std::string Workspace::StripPrefix(const std::string& name)
-{
-	if (name.find('_') != std::string::npos)
-		return name;
-
-	return StartsWithEngineTypePrefix(name, "AUF") ? name.substr(1) : name;
 }

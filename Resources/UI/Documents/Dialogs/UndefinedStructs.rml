@@ -7,7 +7,7 @@
 				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
 			</div>
 			<div class="dialog-body">
-				<p>These types show up in members but have no definition, so they can't be opened. Add them to <code>StructDefinitions.h</code> to fix that.</p>
+				<p>These types show up in members but have no definition, so they can't be opened. Add them to <code>StructDefinitions.txt</code> to fix that.</p>
 				<div class="mono-list">
 					<div class="mono-list-item" data-for="typeName : undefined_types">{{typeName}}</div>
 				</div>

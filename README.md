@@ -2,21 +2,20 @@
 
 The new UEDumper interface, built with [RmlUi](https://github.com/mikke89/RmlUi) instead of ImGui. The look follows the HTML design in `Dumpspace-Designs/uedumper-tool`: the same colours, Inter and JetBrains Mono, and a dark and a light theme.
 
-The app runs the same flow as the final program. It attaches to a real process, but the dump, the editor and the live editor still use sample data. The rest of the dumper (engine, SDK generation) still lives in the CMake remake and gets ported over step by step.
+The app attaches to a running Unreal Engine game, dumps its packages, and writes the SDK, MDK and Dumpspace files from them. Everything it needs about a game lives in one engine config file per game.
 
-## Testing
-1. **Project name:** any name with at least 5 characters creates the project.
-2. **Running game:** *Find* attaches to a running process by executable name, or by PID in hex or decimal. The list button next to it shows the running processes (name, PID, threads and, on Linux, the main thread name); it can be filtered and sorted, and picking one attaches to it. The step then shows the process and the base address of its main module. On Linux, attaching to another user's process needs root or `CAP_SYS_PTRACE`, and with `kernel.yama.ptrace_scope` above 0 also to processes UEDumper didn't start; on Windows, protected processes need administrator rights.
-3. **Dump game:** runs through the four dump stages with sample log lines, then opens the SDK editor.
-4. **Live editor:** starts from the title bar. Add an inspector for `OFFSET_GWORLD` or for any address.
+## Using it
+1. **Project name:** any name with at least 5 characters creates `Projects/<name>` next to the executable. Generated files and the saved project go there.
+2. **Running game:** *Find* attaches to a running process by executable name, or by PID in hex or decimal. The list button next to it shows the running processes (name, PID, threads and, on Linux, the main thread name); it can be filtered and sorted, and picking one attaches to it. The step then shows the process and the base address of its main module. On Linux, attaching to another user's process needs root or `CAP_SYS_PTRACE`, and with `kernel.yama.ptrace_scope` above 0 also to processes UEDumper didn't start; on Windows, protected processes need administrator rights. Games running under Wine or Proton work; the main module is the game's `.exe`.
+3. **Engine config:** after attaching, UEDumper loads `Configs/<executable>.toml`. Without one, *Set up* opens the engine config dialog: pick the engine version and enter GObjects and GNames as RVAs (`0x4B08490`) or byte signatures (`48 8B 05 ? ? ? ?`). Saving writes the file, so the next run of the same game starts ready. See [Engine config](#engine-config) for everything the file can hold.
+4. **Dump game:** sets up the engine (resolves the offsets and auto-detects the object array, name pool and FName layout), checks the names, groups the objects into packages and generates them, then opens the editor. If a step fails, the error is shown and *Back* returns to the start screen.
+5. **Project menu:** *Save project* writes `<name>.uedproj`; *Generate SDK*, *Generate internal SDK*, *Generate MDK*, *Generate Dumpspace files* and *Generate FName dump* write into the project folder. Right-clicking a package saves just that package as a header.
 
-*Load project…* loads the sample project in offline mode, without the live editor.
+6. **Live editor:** starts from the title bar while the game is attached. Add an inspector for a UObject address or for an engine config offset that points to a UObject (such as `GWorld`). Values refresh every 0.5 s; numbers, bools, bitfields and enums can be edited (numbers on Enter) and are written to the game right away. *Find path* searches the dumped structs for member chains from the inspected class to a member name.
 
-In the editor, packages and type names open objects, *Define* and *Name* edit unknown bytes, **Ctrl K** searches every object, right-clicking a package opens its menu, **Alt ←/→** moves through a tab's history, and the *Project* menu runs the generators. Escape or a click outside closes menus and dialogs.
+*Load project…* lists the saved projects under `Projects/` (or takes a path) and opens one in offline mode, without the live editor.
 
-The "isn't set up for this game yet" card and the *Dump failed* screen are there for the real dumper; the sample dump never triggers them.
-
-The sample data is `Resources/UI/SampleData.json`, exported from the design's `data.js`, and is read by `Source/Apps/Desktop/SampleData`.
+In the editor, packages and type names open objects, *Define* and *Name* edit unknown bytes, **Ctrl K** searches every object, right-clicking a package opens its menu, **Alt ←/→** moves through a tab's history. Escape or a click outside closes menus and dialogs.
 
 **F8** toggles the RmlUi debugger, which shows the element tree and the computed styles.
 
@@ -117,11 +116,11 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | `Source/Core/Project` | `ProjectFile`: saves and loads `.uedproj` projects with the engine config, names and packages |
 | `Source/Script` | `ScriptEngine`: Lua state, the `Process` bindings and the time limit |
 | `Source/Mcp` | `McpServer` (JSON-RPC over HTTP, tool registry, main-thread queue) and `McpTools` (the tools above) |
-| `Source/Apps/Desktop` | The RmlUi app, built as `UEDumper`: `Main.cpp`, `Interface.*`, `State.*`, `Settings.*`, `Automation.*` (script engine and MCP server), `SampleData.*` |
+| `Source/Apps/Desktop` | The RmlUi app, built as `UEDumper`: `Main.cpp`, `Interface.*`, `State.*`, `Session.*` (engine config, engine, database and background jobs), `Workspace.*` (the view of the dumped packages), `Settings.*`, `Automation.*` (script engine and MCP server) |
 | `Source/Apps/Desktop/Platform` | SDL3 window, OpenGL 3 context and the RmlUi system and render interfaces |
-| `Source/Apps/Desktop/Windows` | One file per part of the screen: `MenuBar`, `HelloWindow`, `DumpWindow`, `EditorWindow`, `LiveWindow`, `Palette`, `ProcessPicker`, `LogWindow` |
+| `Source/Apps/Desktop/Windows` | One file per part of the screen: `MenuBar`, `HelloWindow`, `DumpWindow`, `EditorWindow`, `LiveWindow`, `Palette`, `ProcessPicker`, `ProjectPicker`, `EngineConfigDialog`, `LogWindow` |
 
-In the desktop app, `Interface.*` holds the RmlUi context, fonts, the `app` data model, the main document and global keys and clicks. `State.*` is shared by the screens: current screen, open dialog, project, the attached process, toast and the progress dialog. `SampleData.*` holds the packages, offsets and log lines that stand in for a dumped game.
+In the desktop app, `Interface.*` holds the RmlUi context, fonts, the `app` data model, the main document and global keys and clicks. `State.*` is shared by the screens: current screen, open dialog, project, the attached process, toast and the progress dialog. `Session.*` runs dumps, exports and project loads on a worker thread and hands the result back on the UI thread; `Workspace.*` turns the dumped database into the rows the editor shows.
 
 ## Engine config
 Each game gets one `.toml` file describing its engine. Everything except `Offsets` is optional and falls back to the defaults for the version; `EngineConfig::Save` writes all values out.
@@ -159,7 +158,7 @@ Planned folders, each created when its first code lands:
 | Folder | Contents |
 |---|---|
 | `Source/Apps/Cli` | Command-line front end |
-| `Data/Layouts` | Shipped layout `.toml` files per engine version |
+| `Data/Configs` | Example engine configs |
 | `Data/Scripts` | Example Lua scripts, such as decryption callbacks |
 
 Desktop-only assets stay in `Resources`:

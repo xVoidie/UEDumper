@@ -35,7 +35,7 @@
 					<button class="menu-item" data-event-click="menu_action('undefined_structs')"><span>Undefined structs…</span></button>
 					<button class="menu-item" data-event-click="menu_action('copy_package_names')"><span>Copy package names</span></button>
 					<button class="menu-item" data-event-click="menu_action('save_changes')">
-						<span>Save changes</span><span class="hint">StructDefinitions.h</span>
+						<span>Save changes</span><span class="hint">StructDefinitions.txt</span>
 					</button>
 				</div>
 				<div data-if="screen == 'live'" class="menu-group">

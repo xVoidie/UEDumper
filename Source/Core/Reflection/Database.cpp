@@ -192,6 +192,7 @@ namespace Reflection
 	void Database::Cook(Struct& structure)
 	{
 		structure.cookedMembers.clear();
+		structure.undefinedMembers.clear();
 
 		const auto applyRealMemberSize = [this](Member& member)
 		{

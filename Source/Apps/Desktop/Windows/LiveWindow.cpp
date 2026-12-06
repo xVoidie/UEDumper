@@ -1,25 +1,34 @@
 #include "Apps/Desktop/Windows/LiveWindow.hpp"
 
-#include "Core/Base/Logger.hpp"
-#include "Apps/Desktop/Workspace.hpp"
+#include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
+#include "Apps/Desktop/Workspace.hpp"
+#include "Core/Base/Logger.hpp"
+#include "Core/Live/LiveMemory.hpp"
+#include "Core/Live/StructGraph.hpp"
+#include "Core/Live/Values.hpp"
+#include "Core/Objects/UClass.hpp"
 
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/StringUtilities.h>
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
-#include <cmath>
+#include <cstring>
 #include <deque>
 #include <format>
+#include <memory>
 #include <set>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace
 {
 	using Workspace::TypeToken;
 	using Clock = std::chrono::steady_clock;
+	using Block = Live::LiveMemory::MemoryBlock;
 
 	struct Inspector
 	{
@@ -28,6 +37,7 @@ namespace
 		std::string className;
 		uint64_t address = 0;
 		std::string origin;
+		uint64_t pointerLocation = 0;
 	};
 
 	struct InspectorView
@@ -67,6 +77,7 @@ namespace
 		Rml::String summary;
 		Rml::String valueKind;
 		Rml::String value;
+		Rml::String detail;
 		Rml::String numberType;
 		std::vector<OptionView> options;
 		std::vector<VectorField> fields;
@@ -92,9 +103,8 @@ namespace
 
 	struct Hop
 	{
-		const Workspace::Member* member = nullptr;
-		std::string structName;
-		bool viaArray = false;
+		const Reflection::Member* member = nullptr;
+		Reflection::Struct* target = nullptr;
 	};
 
 	struct HopView
@@ -117,40 +127,54 @@ namespace
 		std::vector<HopView> hops;
 	};
 
-	struct GraphEdge
+	struct EditTarget
 	{
-		const Workspace::Member* member = nullptr;
-		std::string target;
-		bool viaArray = false;
+		uint64_t address = 0;
+		PropertyKind kind = PropertyKind::Unknown;
+		int size = 0;
+		bool isBit = false;
+		int bitOffset = 0;
+		Block* block = nullptr;
+		int blockOffset = 0;
+		std::string shownValue;
+	};
+
+	struct OffsetChoice
+	{
+		std::string name;
+		uint64_t location = 0;
 	};
 
 	constexpr int indentStep = 18;
 	constexpr int maximumDepth = 12;
-	constexpr int shownArrayElements = 20;
+	constexpr int maximumSuperDepth = 64;
+	constexpr int maximumBlockSize = 0x100000;
+	constexpr int shownContainerElements = 20;
+	constexpr int moreContainerElements = 100;
+	constexpr int maximumBuildPasses = 6;
 	constexpr auto tickInterval = std::chrono::milliseconds(500);
 
 	const std::set<std::string> genericGraphTargets{ "UObject", "UClass", "UStruct", "UField", "UFunction", "UEnum" };
-	const std::set<std::string> inlineStructs{ "FVector", "FVector2D", "FRotator", "FLinearColor", "FQuat", "FGuid" };
-	const std::set<std::string> numberTypes{ "float", "double", "int8_t", "uint8_t", "int16_t", "uint16_t", "int32_t", "uint32_t", "int64_t", "uint64_t" };
-	const std::set<std::string> animatedMembers{
-		"RelativeLocation",
-		"ComponentVelocity",
-		"RelativeRotation",
-		"ControlRotation",
-		"ReplicatedWorldTimeSeconds",
-		"ReplicatedWorldTimeSecondsDouble",
-		"RemainingTime",
-	};
+	const std::set<std::string> vectorStructs{ "FVector", "FVector2D", "FVector4", "FRotator", "FQuat", "FIntPoint", "FIntVector" };
+
+	std::unique_ptr<Live::ValueReader> reader;
+	std::unique_ptr<Live::LiveMemory> liveMemory;
+	Engine* liveEngine = nullptr;
+	std::unordered_map<std::string, const Reflection::Struct*> structsByPath;
+	std::unordered_map<uint64_t, std::string> runtimeClassCache;
+	std::set<uint64_t> heldBlocks;
+	std::set<uint64_t> usedBlocks;
+	bool blocksPending = false;
+	std::unordered_map<std::string, EditTarget> editTargets;
 
 	std::vector<Inspector> inspectors;
 	int activeIndex = -1;
 	int inspectorCounter = 0;
 	std::set<std::string> expanded;
-	std::unordered_map<std::string, std::vector<double>> values;
-	std::vector<std::pair<std::string, std::string>> animatedKeys;
-	std::unordered_map<std::string, std::string> valueKinds;
+	std::unordered_map<std::string, int> containerLimits;
 	bool guessSuperClass = false;
-	int tickCount = 0;
+	bool editingValue = false;
+	bool rowsStale = false;
 	Clock::time_point nextTickTime;
 
 	std::vector<InspectorView> inspectorViews;
@@ -161,15 +185,20 @@ namespace
 	Rml::String inspectorOrigin;
 	Rml::String inspectorAddress;
 
-	Rml::String addTab = "offset";
+	Rml::String addTab = "address";
 	Rml::String addAddress;
 	Rml::String addName;
-	Rml::String addClassName;
 	int addOffsetIndex = 0;
 	Rml::String addDisplayName;
 	Rml::String addError;
 	std::vector<OptionView> offsetOptions;
+	std::vector<OffsetChoice> offsetChoices;
+	Rml::String offsetLeadsTo;
+	Rml::String offsetPointsTo;
+	Rml::String offsetObjectClass;
+	Rml::String addressObjectClass;
 
+	Live::StructGraph structGraph;
 	Rml::String searchQuery;
 	std::vector<ResultGroup> resultGroups;
 	Rml::String searchTargetStruct;
@@ -192,393 +221,750 @@ namespace
 		return std::format("{}dp", depth * indentStep);
 	}
 
-	std::string FormatNumber(const double value, const std::string& typeName)
+	Reflection::Struct* FindStruct(const std::string& cppName)
 	{
-		if (typeName != "float" && typeName != "double")
-			return std::to_string(static_cast<int64_t>(value));
-
-		auto text = std::format("{:.3f}", value);
-
-		while (!text.empty() && text.back() == '0')
-			text.pop_back();
-
-		if (!text.empty() && text.back() == '.')
-			text.pop_back();
-
-		return text == "-0" || text.empty() ? "0" : text;
+		return reader ? reader->GetLayout().FindStruct(cppName) : nullptr;
 	}
 
-	std::vector<double> InitialValue(const std::string& key, const Workspace::Member& member, const std::string& typeName)
+	int StructSize(const Reflection::Struct& structure)
 	{
-		const auto& live = Workspace::Live();
-		const auto seed = Workspace::HashString(key);
-
-		if (typeName == "FVector")
-		{
-			if (member.name == "RelativeLocation") return { -1240.5, 3180.25, 92.15 };
-
-			if (member.name == "ComponentVelocity") return { 312.4, -48.2, 0 };
-
-			if (member.name == "RelativeScale3D") return { 1, 1, 1 };
-
-			return { 0, 0, 0 };
-		}
-
-		if (typeName == "FRotator")
-		{
-			if (member.name == "ControlRotation" || member.name == "TargetViewRotation") return { -6.2, 87.5, 0 };
-
-			if (member.name == "RelativeRotation") return { 0, 87.5, 0 };
-
-			return { 0, 0, 0 };
-		}
-
-		if (typeName == "FLinearColor") return { 0.9, 0.18, 0.12, 1 };
-
-		if (member.bit >= 0 || typeName == "bool")
-		{
-			static const std::unordered_map<std::string, bool> knownFlags{
-				{ "bHidden", false },
-				{ "bCanBeDamaged", true },
-				{ "bVisible", true },
-				{ "bIsTargeting", false },
-				{ "bReplicateMovement", true },
-				{ "bIsEquipped", true },
-				{ "bShowHUD", true },
-			};
-
-			const auto found = knownFlags.find(member.name);
-
-			return { found != knownFlags.end() ? (found->second ? 1.0 : 0.0) : (seed % 3 == 0 ? 1.0 : 0.0) };
-		}
-
-		if (typeName == "float" || typeName == "double")
-		{
-			const auto found = live.floats.find(member.name);
-
-			return { found != live.floats.end() ? found->second : (seed % 1000) / 10.0 };
-		}
-
-		if (typeName.find("int") != std::string::npos)
-		{
-			if (const auto found = live.integers.find(member.name); found != live.integers.end())
-				return { static_cast<double>(found->second) };
-
-			if (member.name == "InternalIndex")
-				return { static_cast<double>(seed % 182334) };
-
-			return { static_cast<double>(seed % 64) };
-		}
-
-		return { 0 };
+		return structure.maxSize > 0 ? structure.maxSize : structure.size;
 	}
 
-	std::vector<double>& LiveValue(const std::string& key, const Workspace::Member& member, const std::string& typeName)
+	std::vector<Reflection::Struct*> SuperChain(Reflection::Struct* structure)
 	{
-		auto found = values.find(key);
+		std::vector<Reflection::Struct*> chain(structure->supers.rbegin(), structure->supers.rend());
+		chain.push_back(structure);
 
-		if (found == values.end())
-			found = values.emplace(key, InitialValue(key, member, typeName)).first;
-
-		return found->second;
+		return chain;
 	}
 
-	const Workspace::Enum* EnumForType(const std::string& type)
+	size_t DefinedMemberCount(const Reflection::Struct& structure)
 	{
-		if (type.starts_with("TEnumAsByte<"))
-			return Workspace::FindEnum(Workspace::TemplateArgument(type).value_or(type));
-
-		return Workspace::FindEnum(type);
+		return static_cast<size_t>(std::ranges::count_if(structure.definedMembers, [](const Reflection::Member& member)
+		                                                 { return !member.missed; }));
 	}
 
-	std::string ResolvedPointerClass(const std::string& declaredClass, const Workspace::Member& member, const int elementIndex)
+	void IndexStructs()
 	{
-		if (!guessSuperClass)
-			return declaredClass;
+		structsByPath.clear();
 
-		const auto& live = Workspace::Live();
-
-		if (elementIndex >= 0 && member.name == "Actors")
-			return live.actorPool[static_cast<size_t>(elementIndex) % live.actorPool.size()];
-
-		const auto found = live.realClasses.find(declaredClass);
-
-		return found == live.realClasses.end() ? declaredClass : found->second;
-	}
-
-	Rml::String ColorCss(const std::vector<double>& color)
-	{
-		const auto toByte = [](const double channel)
-		{ return static_cast<int>(std::round(std::clamp(channel, 0.0, 1.0) * 255.0)); };
-
-		return std::format("#{:02x}{:02x}{:02x}{:02x}", toByte(color[0]), toByte(color[1]), toByte(color[2]), toByte(color[3]));
-	}
-
-	void FillValueCell(LiveRow& row, const std::string& key, const Workspace::Member& member, const std::string& typeName, const std::string& ownerName)
-	{
-		const auto kind = Workspace::MemberKind(member);
-		const auto addressText = Workspace::ShortHex(Workspace::FakeAddress(key));
-
-		if (kind == "bitfield" || typeName == "bool")
+		for (const auto& package : Session::Database().Packages())
 		{
-			row.valueKind = "bool";
-			row.value = LiveValue(key, member, "bool")[0] != 0.0 ? "true" : "false";
-			return;
+			for (const auto& structure : package.structs)
+				structsByPath.emplace(structure.fullName, &structure);
+
+			for (const auto& structure : package.classes)
+				structsByPath.emplace(structure.fullName, &structure);
 		}
+	}
 
-		if (const auto* enumEntry = EnumForType(member.type))
+	std::string RuntimeClassName(const uint64_t objectAddress)
+	{
+		if (!liveEngine || !objectAddress)
+			return {};
+
+		const auto objectClass = UObject(liveEngine, objectAddress).Class();
+		if (!objectClass)
+			return {};
+
+		const auto [cached, inserted] = runtimeClassCache.try_emplace(objectClass.Address());
+		if (!inserted)
+			return cached->second;
+
+		UStruct current = objectClass;
+
+		for (int depth = 0; current && depth < maximumSuperDepth; depth++)
 		{
-			static const std::unordered_map<std::string, int64_t> preferred{
-				{ "Role", 2 },
-				{ "RemoteRole", 3 },
-				{ "MovementMode", 1 },
-				{ "CurrentState", 0 },
-				{ "Team", 1 },
-				{ "NetDormancy", 1 },
-			};
-
-			if (!values.contains(key))
+			if (const auto found = structsByPath.find(current.PathName()); found != structsByPath.end())
 			{
-				const auto found = preferred.find(member.name);
-				values[key] = { static_cast<double>(found != preferred.end() ? found->second : 0) };
+				cached->second = found->second->cppName;
+				break;
 			}
 
-			row.valueKind = "enum";
-			row.value = std::to_string(static_cast<int64_t>(values[key][0]));
+			current = current.Super();
+		}
 
-			for (const auto& item : enumEntry->items)
-			{
-				if (!item.name.ends_with("_MAX"))
-					row.options.push_back({ item.name, std::to_string(item.value) });
-			}
+		return cached->second;
+	}
 
+	std::string ObjectName(const uint64_t objectAddress)
+	{
+		return UObject(liveEngine, objectAddress).NameString();
+	}
+
+	Block* UseBlock(const uint64_t address, const int size)
+	{
+		if (!address || size <= 0 || size > maximumBlockSize)
+			return nullptr;
+
+		auto* block = liveMemory->AddBlock(address, size);
+		if (!block)
+			return nullptr;
+
+		usedBlocks.insert(address);
+
+		if (!block->IsValid())
+			blocksPending = true;
+
+		return block;
+	}
+
+	bool IsNumber(const PropertyKind kind)
+	{
+		switch (kind)
+		{
+		case PropertyKind::FloatProperty:
+		case PropertyKind::DoubleProperty:
+		case PropertyKind::ByteProperty:
+		case PropertyKind::Int8Property:
+		case PropertyKind::Int16Property:
+		case PropertyKind::IntProperty:
+		case PropertyKind::Int64Property:
+		case PropertyKind::UInt16Property:
+		case PropertyKind::UInt32Property:
+		case PropertyKind::UInt64Property: return true;
+		default: return false;
+		}
+	}
+
+	int NumberSize(const PropertyKind kind)
+	{
+		switch (kind)
+		{
+		case PropertyKind::ByteProperty:
+		case PropertyKind::Int8Property: return 1;
+		case PropertyKind::Int16Property:
+		case PropertyKind::UInt16Property: return 2;
+		case PropertyKind::FloatProperty:
+		case PropertyKind::IntProperty:
+		case PropertyKind::UInt32Property: return 4;
+		case PropertyKind::DoubleProperty:
+		case PropertyKind::Int64Property:
+		case PropertyKind::UInt64Property: return 8;
+		default: return 0;
+		}
+	}
+
+	std::string NumberTypeName(const PropertyKind kind)
+	{
+		switch (kind)
+		{
+		case PropertyKind::FloatProperty: return "float";
+		case PropertyKind::DoubleProperty: return "double";
+		case PropertyKind::ByteProperty: return "uint8_t";
+		case PropertyKind::Int8Property: return "int8_t";
+		case PropertyKind::Int16Property: return "int16_t";
+		case PropertyKind::UInt16Property: return "uint16_t";
+		case PropertyKind::IntProperty: return "int32_t";
+		case PropertyKind::UInt32Property: return "uint32_t";
+		case PropertyKind::Int64Property: return "int64_t";
+		case PropertyKind::UInt64Property: return "uint64_t";
+		default: return {};
+		}
+	}
+
+	std::string NumberText(const Block& block, const int offset, const PropertyKind kind)
+	{
+		switch (kind)
+		{
+		case PropertyKind::FloatProperty: return std::format("{}", block.Read<float>(offset));
+		case PropertyKind::DoubleProperty: return std::format("{}", block.Read<double>(offset));
+		case PropertyKind::ByteProperty: return std::to_string(block.Read<uint8_t>(offset));
+		case PropertyKind::Int8Property: return std::to_string(block.Read<int8_t>(offset));
+		case PropertyKind::Int16Property: return std::to_string(block.Read<int16_t>(offset));
+		case PropertyKind::UInt16Property: return std::to_string(block.Read<uint16_t>(offset));
+		case PropertyKind::IntProperty: return std::to_string(block.Read<int32_t>(offset));
+		case PropertyKind::UInt32Property: return std::to_string(block.Read<uint32_t>(offset));
+		case PropertyKind::Int64Property: return std::to_string(block.Read<int64_t>(offset));
+		case PropertyKind::UInt64Property: return std::to_string(block.Read<uint64_t>(offset));
+		default: return {};
+		}
+	}
+
+	std::string TrimNulls(std::string text)
+	{
+		while (!text.empty() && text.back() == '\0')
+			text.pop_back();
+
+		return text;
+	}
+
+	std::string Quoted(const std::string& text)
+	{
+		return "\"" + text + "\"";
+	}
+
+	void AddEditTarget(const std::string& key, const Reflection::Member& member, Block* block, const int offset, const PropertyKind kind, const int size,
+	                   std::string shownValue)
+	{
+		editTargets[key] = {
+			.address = block->gameAddress + static_cast<uint64_t>(offset),
+			.kind = kind,
+			.size = size,
+			.isBit = member.isBit,
+			.bitOffset = member.bitOffset,
+			.block = block,
+			.blockOffset = offset,
+			.shownValue = std::move(shownValue),
+		};
+	}
+
+	bool WriteBytes(const EditTarget& target, const void* data, const size_t size)
+	{
+		if (!State::process || !State::process->Write(target.address, data, size))
+		{
+			Logger::Log(LogLevel::Error, "LIVE", "Couldn't write %zu bytes to 0x%llX", size, static_cast<unsigned long long>(target.address));
+			State::ShowToast("Couldn't write to the game");
+			return false;
+		}
+
+		if (target.block && target.blockOffset >= 0 && static_cast<size_t>(target.blockOffset) + size <= target.block->buffer.size())
+			std::memcpy(target.block->buffer.data() + target.blockOffset, data, size);
+
+		Logger::Log(LogLevel::Info, "LIVE", "Wrote %zu bytes to 0x%llX", size, static_cast<unsigned long long>(target.address));
+		return true;
+	}
+
+	template <typename T>
+	bool WriteParsed(const EditTarget& target, const std::string_view text)
+	{
+		T value{};
+		const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+
+		if (error != std::errc() || end != text.data() + text.size())
+		{
+			State::ShowToast("\"" + std::string(text) + "\" isn't a valid " + NumberTypeName(target.kind));
+			return false;
+		}
+
+		return WriteBytes(target, &value, sizeof(T));
+	}
+
+	bool WriteNumber(const EditTarget& target, const std::string& text)
+	{
+		const auto trimmed = Rml::StringUtilities::StripWhitespace(text);
+
+		switch (target.kind)
+		{
+		case PropertyKind::FloatProperty: return WriteParsed<float>(target, trimmed);
+		case PropertyKind::DoubleProperty: return WriteParsed<double>(target, trimmed);
+		case PropertyKind::ByteProperty: return WriteParsed<uint8_t>(target, trimmed);
+		case PropertyKind::Int8Property: return WriteParsed<int8_t>(target, trimmed);
+		case PropertyKind::Int16Property: return WriteParsed<int16_t>(target, trimmed);
+		case PropertyKind::UInt16Property: return WriteParsed<uint16_t>(target, trimmed);
+		case PropertyKind::IntProperty: return WriteParsed<int32_t>(target, trimmed);
+		case PropertyKind::UInt32Property: return WriteParsed<uint32_t>(target, trimmed);
+		case PropertyKind::Int64Property: return WriteParsed<int64_t>(target, trimmed);
+		case PropertyKind::UInt64Property: return WriteParsed<uint64_t>(target, trimmed);
+		default: return false;
+		}
+	}
+
+	bool WriteBool(const EditTarget& target, const bool checked)
+	{
+		if (!target.isBit)
+		{
+			const uint8_t value = checked ? 1 : 0;
+			return WriteBytes(target, &value, sizeof(value));
+		}
+
+		if (!State::process)
+			return false;
+
+		const auto mask = static_cast<uint8_t>(1u << target.bitOffset);
+		const auto current = State::process->Read<uint8_t>(target.address);
+		const auto value = static_cast<uint8_t>(checked ? current | mask : current & ~mask);
+
+		return WriteBytes(target, &value, sizeof(value));
+	}
+
+	bool WriteEnum(const EditTarget& target, const std::string& text)
+	{
+		int64_t value = 0;
+		const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+
+		if (error != std::errc() || target.size <= 0 || target.size > static_cast<int>(sizeof(value)))
+			return false;
+
+		return WriteBytes(target, &value, static_cast<size_t>(target.size));
+	}
+
+	void BuildStructRows(Reflection::Struct* structure, Block* block, int baseOffset, const std::string& key, int depth);
+
+	void BuildObjectRows(Reflection::Struct* structure, const uint64_t objectAddress, const std::string& key, const int depth)
+	{
+		auto* block = UseBlock(objectAddress, StructSize(*structure));
+
+		if (!block)
+		{
+			liveRows.push_back({ .type = "message", .indent = IndentStyle(depth), .label = "Could not load memory block for " + structure->cppName });
 			return;
 		}
 
-		if (typeName == "FVector" || typeName == "FRotator")
+		BuildStructRows(structure, block, 0, key, depth);
+	}
+
+	int ContainerLimit(const std::string& key)
+	{
+		const auto found = containerLimits.find(key);
+
+		return found == containerLimits.end() ? shownContainerElements : found->second;
+	}
+
+	void AddMoreRow(const std::string& key, const int depth, const int shown, const int count)
+	{
+		if (shown >= count)
+			return;
+
+		liveRows.push_back({
+		    .type = "more",
+		    .key = key + ":more",
+		    .indent = IndentStyle(depth),
+		    .label = std::format("Show {} more ({} of {} shown)", std::min(moreContainerElements, count - shown), shown, count),
+		});
+	}
+
+	void BuildMemberRows(const Reflection::Member& member, Block* block, int baseOffset, const std::string& key, int depth, int elementIndex = -1);
+
+	void FillPointerRow(LiveRow& row, const Reflection::Member& member, const Block& block, const int offset, const int depth)
+	{
+		const auto pointer = block.Read<uint64_t>(offset);
+
+		if (!pointer)
 		{
-			const std::array<const char*, 3> labels = typeName == "FVector" ? std::array{ "X", "Y", "Z" } : std::array{ "P", "Y", "R" };
-			const auto& vector = LiveValue(key, member, typeName);
-
-			row.valueKind = "vector";
-
-			for (size_t index = 0; index < labels.size(); index++)
-				row.fields.push_back({ labels[index], key + "#" + std::to_string(index), FormatNumber(vector[index], "double") });
-
-			if (animatedMembers.contains(member.name))
-				animatedKeys.emplace_back(key, member.name);
-
+			row.valueKind = "null";
+			row.value = "nullptr";
+			liveRows.push_back(std::move(row));
 			return;
 		}
 
-		if (typeName == "FLinearColor")
+		std::string declaredName = member.type.name;
+
+		if (member.type.kind == PropertyKind::ClassProperty)
+			declaredName = "UClass";
+		else if (member.type.kind == PropertyKind::InterfaceProperty)
+			declaredName = member.type.subTypes.empty() ? "UObject" : member.type.subTypes[0].name;
+
+		const auto runtimeName = RuntimeClassName(pointer);
+		auto* structure = FindStruct(guessSuperClass && !runtimeName.empty() ? runtimeName : declaredName);
+		const auto key = row.key;
+		const bool isExpanded = structure && expanded.contains(key);
+
+		row.hasTwisty = structure != nullptr;
+		row.expanded = isExpanded;
+		row.realClass = !runtimeName.empty() && runtimeName != declaredName ? "→ " + runtimeName : "";
+		row.valueKind = "address";
+		row.value = Workspace::ShortHex(pointer);
+		row.detail = ObjectName(pointer);
+
+		liveRows.push_back(std::move(row));
+
+		if (isExpanded)
+			BuildObjectRows(structure, pointer, key, depth + 1);
+	}
+
+	void FillArrayRows(LiveRow& row, const Reflection::Member& member, const Block& block, const int offset, const int depth)
+	{
+		const auto header = Live::ParseArrayHeader(block.Bytes(offset, Live::arrayHeaderSize));
+
+		if (!header || member.type.subTypes.size() != 1)
 		{
-			const auto& color = LiveValue(key, member, typeName);
+			row.valueKind = "error";
+			row.value = "Invalid array header";
+			liveRows.push_back(std::move(row));
+			return;
+		}
+
+		const auto key = row.key;
+		const bool isExpanded = header->count > 0 && expanded.contains(key);
+
+		row.hasTwisty = header->count > 0;
+		row.expanded = isExpanded;
+		row.valueKind = "pointer";
+		row.value = header->count ? std::format("Count: {} · {}", header->count, Workspace::ShortHex(header->data)) : "Count: 0";
+
+		liveRows.push_back(std::move(row));
+
+		if (!isExpanded)
+			return;
+
+		const auto& elementType = member.type.subTypes[0];
+		const auto stride = reader->GetLayout().TypeSize(elementType);
+
+		if (stride <= 0 || stride > Live::maxContainerElementSize)
+		{
+			liveRows.push_back({ .type = "message", .indent = IndentStyle(depth + 1), .label = "Unknown element size for " + elementType.name });
+			return;
+		}
+
+		const auto shown = std::min(header->count, ContainerLimit(key));
+		auto* elements = UseBlock(header->data, shown * stride);
+
+		if (!elements)
+		{
+			liveRows.push_back({ .type = "message", .indent = IndentStyle(depth + 1), .label = "Could not load memory block for the array" });
+			return;
+		}
+
+		for (int index = 0; index < shown; index++)
+		{
+			Reflection::Member element;
+			element.type = elementType;
+			element.name = member.name;
+			element.offset = index * stride;
+			element.size = stride;
+			element.arrayDim = 1;
+
+			BuildMemberRows(element, elements, 0, key + "[" + std::to_string(index) + "]", depth + 1, index);
+		}
+
+		AddMoreRow(key, depth + 1, shown, header->count);
+	}
+
+	void FillSparseRows(LiveRow& row, const Reflection::Member& member, const Block& block, const int offset, const int depth)
+	{
+		const auto header = Live::ParseSparseHeader(block.Bytes(offset, Live::sparseHeaderSize), block.gameAddress + static_cast<uint64_t>(offset));
+		const auto layout = Live::ComputeSparseLayout(reader->GetLayout(), member.type);
+		const bool isMap = member.type.kind == PropertyKind::MapProperty;
+
+		if (!header || !layout || member.type.subTypes.size() != (isMap ? 2u : 1u))
+		{
+			row.valueKind = "error";
+			row.value = header ? "Unknown element layout" : "Invalid container header";
+			liveRows.push_back(std::move(row));
+			return;
+		}
+
+		const auto key = row.key;
+		const bool isExpanded = header->count > 0 && expanded.contains(key);
+
+		row.hasTwisty = header->count > 0;
+		row.expanded = isExpanded;
+		row.valueKind = "pointer";
+		row.value = std::format("Count: {}", header->count);
+
+		liveRows.push_back(std::move(row));
+
+		if (!isExpanded)
+			return;
+
+		const auto slotCount = header->slots.count;
+		const auto shownSlots = std::min(slotCount, ContainerLimit(key));
+		const auto flagsSize = Live::AllocationFlagsSize(slotCount);
+		auto* flags = UseBlock(header->allocationFlags, flagsSize);
+		auto* slots = UseBlock(header->slots.data, shownSlots * layout->stride);
+
+		if (!flags || !slots)
+		{
+			liveRows.push_back({ .type = "message", .indent = IndentStyle(depth + 1), .label = "Could not load memory block for the container" });
+			return;
+		}
+
+		if (!flags->IsValid() || !slots->IsValid())
+			return;
+
+		const auto flagBytes = flags->Bytes(0, flagsSize);
+
+		for (int slot = 0; slot < shownSlots; slot++)
+		{
+			if (!Live::IsSlotAllocated(flagBytes, slot))
+				continue;
+
+			const auto slotKey = key + "[" + std::to_string(slot) + "]";
+
+			Reflection::Member element;
+			element.type = member.type.subTypes[0];
+			element.name = isMap ? "Key" : member.name;
+			element.offset = slot * layout->stride;
+			element.size = reader->GetLayout().TypeSize(element.type);
+			element.arrayDim = 1;
+
+			BuildMemberRows(element, slots, 0, slotKey, depth + 1, slot);
+
+			if (!isMap)
+				continue;
+
+			Reflection::Member value;
+			value.type = member.type.subTypes[1];
+			value.name = "Value";
+			value.offset = slot * layout->stride + layout->valueOffset;
+			value.size = reader->GetLayout().TypeSize(value.type);
+			value.arrayDim = 1;
+
+			BuildMemberRows(value, slots, 0, slotKey + "v", depth + 1, slot);
+		}
+
+		AddMoreRow(key, depth + 1, shownSlots, slotCount);
+	}
+
+	bool FillVectorRow(LiveRow& row, Reflection::Struct* structure, Block* block, const int offset)
+	{
+		if (!vectorStructs.contains(structure->cppName))
+			return false;
+
+		std::vector<const Reflection::Member*> components;
+
+		for (const auto& component : structure->definedMembers)
+		{
+			if (component.missed)
+				continue;
+
+			if (!IsNumber(component.type.kind))
+				return false;
+
+			components.push_back(&component);
+		}
+
+		row.valueKind = "vector";
+
+		for (size_t index = 0; index < components.size(); index++)
+		{
+			const auto& component = *components[index];
+			const auto fieldKey = row.key + "#" + std::to_string(index);
+			const auto fieldOffset = offset + component.offset;
+
+			auto value = NumberText(*block, fieldOffset, component.type.kind);
+
+			AddEditTarget(fieldKey, component, block, fieldOffset, component.type.kind, NumberSize(component.type.kind), value);
+			row.fields.push_back({ component.name, fieldKey, std::move(value) });
+		}
+
+		return true;
+	}
+
+	void FillStructRows(LiveRow& row, const Reflection::Member& member, Block* block, const int offset, const int depth)
+	{
+		auto* structure = FindStruct(member.type.name);
+
+		if (!structure)
+		{
+			row.valueKind = "error";
+			row.value = "Struct not found in the SDK";
+			liveRows.push_back(std::move(row));
+			return;
+		}
+
+		if (FillVectorRow(row, structure, block, offset))
+		{
+			liveRows.push_back(std::move(row));
+			return;
+		}
+
+		if (structure->cppName == "FLinearColor")
+		{
+			const auto toByte = [](const float channel)
+			{ return static_cast<int>(std::clamp(channel, 0.0f, 1.0f) * 255.0f + 0.5f); };
+
+			const auto red = block->Read<float>(offset);
+			const auto green = block->Read<float>(offset + 4);
+			const auto blue = block->Read<float>(offset + 8);
+			const auto alpha = block->Read<float>(offset + 12);
 
 			row.valueKind = "color";
-			row.color = ColorCss(color);
-			row.value = std::format("{:.2f}, {:.2f}, {:.2f}, {:.2f}", color[0], color[1], color[2], color[3]);
+			row.color = std::format("#{:02x}{:02x}{:02x}{:02x}", toByte(red), toByte(green), toByte(blue), toByte(alpha));
+			row.value = std::format("{:.2f}, {:.2f}, {:.2f}, {:.2f}", red, green, blue, alpha);
+			liveRows.push_back(std::move(row));
 			return;
 		}
 
-		if (typeName == "FName")
-		{
-			const auto& live = Workspace::Live();
+		const auto key = row.key;
+		const bool isExpanded = expanded.contains(key);
 
-			std::string text = "None";
+		row.hasTwisty = true;
+		row.expanded = isExpanded;
+		row.valueKind = "faint";
+		row.value = std::format("{} members", DefinedMemberCount(*structure));
 
-			if (const auto found = live.nameValues.find(member.name); found != live.nameValues.end())
-				text = found->second;
-			else if (member.name == "NamePrivate")
-				text = Workspace::StripPrefix(ownerName) + "_" + std::to_string(Workspace::HashString(key) % 3000);
+		liveRows.push_back(std::move(row));
 
-			row.valueKind = "string";
-			row.value = "\"" + text + "\"";
-			return;
-		}
+		if (isExpanded)
+			BuildStructRows(structure, block, offset, key, depth + 1);
+	}
 
-		if (typeName == "FString")
-		{
-			row.valueKind = "string";
-			row.value = member.name == "PlayerNamePrivate" ? "\"Voidie\"" : "\"\"";
-			return;
-		}
+	void FillEnumRow(LiveRow& row, const Reflection::Member& member, Block* block, const int offset, const Reflection::Enum& enumInfo)
+	{
+		const auto size = std::clamp(reader->GetLayout().MemberElementSize(member), 1, static_cast<int>(sizeof(uint64_t)));
 
-		if (numberTypes.contains(typeName))
-		{
-			row.valueKind = "number";
-			row.numberType = typeName;
-			row.value = FormatNumber(LiveValue(key, member, typeName)[0], typeName);
+		uint64_t rawValue = 0;
+		std::memcpy(&rawValue, block->Bytes(offset, size).data(), static_cast<size_t>(size));
 
-			if (animatedMembers.contains(member.name))
-				animatedKeys.emplace_back(key, member.name);
+		const Live::EnumValue enumValue(*reader, enumInfo.cppName, rawValue, size, block->gameAddress + static_cast<uint64_t>(offset));
+		const auto current = std::to_string(enumValue.GetValue());
 
-			return;
-		}
+		row.valueKind = "enum";
+		row.value = current;
+
+		for (const auto& [entryName, entryValue] : enumInfo.members)
+			row.options.push_back({ entryName, std::to_string(entryValue) });
+
+		if (std::ranges::find(row.options, current, &OptionView::value) == row.options.end())
+			row.options.push_back({ enumValue.ToString(), current });
+
+		AddEditTarget(row.key, member, block, offset, PropertyKind::EnumProperty, size, current);
+	}
+
+	void FillWeakRow(LiveRow& row, const Reflection::Member& member, const Block& block, const int offset)
+	{
+		const auto reference = block.Read<Live::WeakObjectReference>(offset);
 
 		row.valueKind = "pointer";
+		row.value = std::format("ObjectIndex {} · Serial {}", reference.objectIndex, reference.serialNumber);
 
-		if (member.type.starts_with("TSet<"))
-			row.value = std::format("Count: {} · {}", Workspace::HashString(key) % 16, addressText);
-		else if (member.type.starts_with("TWeakObjectPtr<"))
-			row.value = std::format("ObjectIndex {} · Serial {}", Workspace::HashString(key) % 182334, Workspace::HashString(key) % 9);
-		else if (member.type.starts_with("TSubclassOf<") || member.type == "void*" || member.type == "void**")
-			row.value = addressText;
-		else if (member.type.ends_with('*'))
+		if (member.type.kind == PropertyKind::WeakObjectProperty && reference.objectIndex > 0 && reference.objectIndex < liveEngine->Objects().Count())
 		{
-			const bool isNull = Workspace::Live().nullPointers.contains(member.name);
-
-			row.valueKind = isNull ? "null" : "pointer";
-			row.value = isNull ? "nullptr" : addressText;
-		}
-		else if (Workspace::HasObject(typeName))
-		{
-			row.valueKind = "faint";
-			row.value = "—";
-		}
-		else
-		{
-			row.valueKind = "faint";
-			row.value = "not defined";
+			if (const auto object = liveEngine->ObjectAt(reference.objectIndex))
+				row.detail = object.NameString();
 		}
 	}
 
-	void BuildStructRows(const std::string& structName, const std::string& keyPrefix, int depth);
-
-	void BuildMemberRows(const Workspace::Member& member, const std::string& key, const int depth, const std::string& ownerName, const int elementIndex = -1)
+	void BuildMemberRows(const Reflection::Member& member, Block* block, const int baseOffset, const std::string& key, const int depth, const int elementIndex)
 	{
-		const auto kind = Workspace::MemberKind(member);
-		const bool isElement = elementIndex >= 0;
+		const int offset = baseOffset + member.offset;
+		const auto& type = member.type;
 
 		LiveRow row{
 			.type = "member",
 			.key = key,
 			.indent = IndentStyle(depth),
-			.offset = isElement ? std::format("[{}]", elementIndex) : "+" + Workspace::Hex(member.offset) + (member.bit >= 0 ? ":" + std::to_string(member.bit) : ""),
+			.offset = elementIndex >= 0 ? std::format("[{}]", elementIndex) : "+" + Workspace::Hex(static_cast<uint64_t>(member.offset)) + (member.isBit ? ":" + std::to_string(member.bitOffset) : ""),
+			.tokens = Workspace::TypeTokens(member.isBit ? "bool" : type.ToCpp(false)),
+			.bitSuffix = member.isBit ? " : 1" : "",
 			.name = member.name,
-			.nameFaint = isElement,
+			.nameFaint = elementIndex >= 0,
 		};
 
-		const auto pointeeName = member.type.ends_with('*') ? member.type.substr(0, member.type.size() - 1) : std::string();
-
-		if (kind == "pointer" && !pointeeName.empty() && Workspace::HasObject(pointeeName))
+		if (member.arrayDim > 1)
 		{
-			const bool isNull = !isElement && Workspace::Live().nullPointers.contains(member.name);
-			const auto realClass = ResolvedPointerClass(pointeeName, member, elementIndex);
-			const bool isExpanded = !isNull && expanded.contains(key);
+			const bool isExpanded = expanded.contains(key);
+			const auto elementSize = reader->GetLayout().MemberElementSize(member);
 
-			row.hasTwisty = !isNull;
+			row.name = std::format("{}[{}]", member.name, member.arrayDim);
+			row.hasTwisty = true;
 			row.expanded = isExpanded;
-			row.tokens = Workspace::TypeTokens(member.type);
-			row.realClass = realClass != pointeeName ? "→ " + realClass : "";
-			row.valueKind = isNull ? "null" : "address";
-			row.value = isNull ? "nullptr" : Workspace::ShortHex(Workspace::FakeAddress(key));
-
-			liveRows.push_back(std::move(row));
-
-			if (isExpanded)
-				BuildStructRows(realClass, key, depth + 1);
-
-			return;
-		}
-
-		if (member.type.starts_with("TArray<"))
-		{
-			const auto& counts = Workspace::Live().arrayCounts;
-			const auto countEntry = counts.find(member.name);
-			const int count = countEntry != counts.end() ? countEntry->second : static_cast<int>(Workspace::HashString(key) % 5);
-			const bool isExpanded = count > 0 && expanded.contains(key);
-
-			row.hasTwisty = count > 0;
-			row.expanded = isExpanded;
-			row.tokens = Workspace::TypeTokens(member.type);
-			row.valueKind = "pointer";
-			row.value = std::format("Count: {} · {}", count, count ? Workspace::ShortHex(Workspace::FakeAddress(key + "/data")) : "nullptr");
+			row.valueKind = "faint";
+			row.value = std::format("{} elements", member.arrayDim);
 
 			liveRows.push_back(std::move(row));
 
 			if (!isExpanded)
 				return;
 
-			const auto elementType = Workspace::TemplateArgument(member.type).value_or(member.type);
-			const int shownCount = std::min(count, expanded.contains(key + ":all") ? count : shownArrayElements);
-
-			for (int index = 0; index < shownCount; index++)
+			for (int index = 0; index < member.arrayDim; index++)
 			{
 				auto element = member;
-				element.type = elementType;
-				element.offset = 0;
-				element.bit = -1;
+				element.offset = member.offset + index * elementSize;
+				element.size = elementSize;
+				element.arrayDim = 1;
 
-				BuildMemberRows(element, key + "[" + std::to_string(index) + "]", depth + 1, ownerName, index);
-			}
-
-			if (shownCount < count)
-			{
-				liveRows.push_back({
-				    .type = "more",
-				    .key = key + ":all",
-				    .indent = IndentStyle(depth + 1),
-				    .label = std::format("Show {} more elements", count - shownCount),
-				});
+				BuildMemberRows(element, block, baseOffset, key + "[" + std::to_string(index) + "]", depth + 1, index);
 			}
 
 			return;
 		}
 
-		const auto& typeName = member.type;
-		const auto* nestedStruct = Workspace::FindStruct(typeName);
-
-		if (nestedStruct && !nestedStruct->isClass && !inlineStructs.contains(typeName))
+		if (!block->IsValid())
 		{
-			const bool isExpanded = expanded.contains(key);
-			const auto definedCount = std::ranges::count_if(nestedStruct->members, [](const Workspace::Member& nested)
-			                                                { return !nested.missed; });
-
-			row.hasTwisty = true;
-			row.expanded = isExpanded;
-			row.tokens = Workspace::TypeTokens(typeName);
 			row.valueKind = "faint";
-			row.value = std::format("{} members", definedCount);
-
+			row.value = "…";
 			liveRows.push_back(std::move(row));
-
-			if (isExpanded)
-				BuildStructRows(typeName, key, depth + 1);
-
 			return;
 		}
 
-		row.tokens = Workspace::TypeTokens(member.bit >= 0 ? "bool" : typeName);
-		row.bitSuffix = member.bit >= 0 ? " : 1" : "";
+		if (member.isBit || type.kind == PropertyKind::BoolProperty)
+		{
+			const auto byte = block->Read<uint8_t>(offset);
+			const bool value = member.isBit ? (byte & (1u << member.bitOffset)) != 0 : byte != 0;
 
-		FillValueCell(row, key, member, typeName, ownerName);
-		valueKinds[key] = row.valueKind;
+			row.valueKind = "bool";
+			row.value = value ? "true" : "false";
+
+			AddEditTarget(key, member, block, offset, PropertyKind::BoolProperty, 1, row.value);
+			liveRows.push_back(std::move(row));
+			return;
+		}
+
+		switch (type.kind)
+		{
+		case PropertyKind::ObjectProperty:
+		case PropertyKind::ClassProperty:
+		case PropertyKind::InterfaceProperty: FillPointerRow(row, member, *block, offset, depth); return;
+
+		case PropertyKind::ArrayProperty: FillArrayRows(row, member, *block, offset, depth); return;
+
+		case PropertyKind::SetProperty:
+		case PropertyKind::MapProperty: FillSparseRows(row, member, *block, offset, depth); return;
+
+		case PropertyKind::StructProperty: FillStructRows(row, member, block, offset, depth); return;
+
+		case PropertyKind::NameProperty:
+			row.valueKind = "string";
+			row.value = Quoted(reader->DecodeFName(block->Bytes(offset, reader->GetLayout().NameSize())));
+			break;
+
+		case PropertyKind::StrProperty:
+		case PropertyKind::TextProperty:
+		{
+			std::string text;
+
+			if (type.name == "FText")
+				text = reader->ReadFText(block->gameAddress + static_cast<uint64_t>(offset));
+			else if (const auto header = Live::ParseArrayHeader(block->Bytes(offset, Live::arrayHeaderSize)))
+				text = reader->ReadUtf16(header->data, std::min(header->count, Live::maxStringLength));
+
+			row.valueKind = "string";
+			row.value = Quoted(TrimNulls(std::move(text)));
+			break;
+		}
+
+		case PropertyKind::WeakObjectProperty:
+		case PropertyKind::SoftObjectProperty:
+		case PropertyKind::SoftClassProperty:
+		case PropertyKind::LazyObjectProperty: FillWeakRow(row, member, *block, offset); break;
+
+		default:
+			if (const auto* enumInfo = reader->GetLayout().FindEnum(Live::EnumNameOf(type)))
+			{
+				FillEnumRow(row, member, block, offset, *enumInfo);
+				break;
+			}
+
+			if (IsNumber(type.kind))
+			{
+				row.valueKind = "number";
+				row.numberType = NumberTypeName(type.kind);
+				row.value = NumberText(*block, offset, type.kind);
+
+				AddEditTarget(key, member, block, offset, type.kind, NumberSize(type.kind), row.value);
+				break;
+			}
+
+			row.valueKind = "faint";
+			row.value = "—";
+			break;
+		}
+
 		liveRows.push_back(std::move(row));
 	}
 
-	void BuildStructRows(const std::string& structName, const std::string& keyPrefix, const int depth)
+	void BuildStructRows(Reflection::Struct* structure, Block* block, const int baseOffset, const std::string& key, const int depth)
 	{
-		const auto* structEntry = Workspace::FindStruct(structName);
-
-		if (!structEntry || depth > maximumDepth)
+		if (depth > maximumDepth)
 		{
-			liveRows.push_back({ .type = "message", .indent = IndentStyle(depth), .label = structEntry ? "Max recursion depth reached" : "Struct not found!" });
+			liveRows.push_back({ .type = "message", .indent = IndentStyle(depth), .label = "Max recursion depth reached" });
 			return;
 		}
 
-		const auto chain = Workspace::SuperChain(*structEntry);
+		const auto chain = SuperChain(structure);
 
-		for (const auto* chainStruct : chain)
+		for (auto* chainStruct : chain)
 		{
-			const bool ownStruct = chainStruct == structEntry;
-			const auto groupKey = keyPrefix + "/@" + chainStruct->name;
+			const bool ownStruct = chainStruct == structure;
+			const auto groupKey = key + "/@" + chainStruct->cppName;
 
 			if (chain.size() > 1)
 			{
 				const bool isExpanded = ownStruct ? !expanded.contains(groupKey + ":closed") : expanded.contains(groupKey);
-				const auto definedCount = std::ranges::count_if(chainStruct->members, [](const Workspace::Member& member)
-				                                                { return !member.missed; });
 
 				liveRows.push_back({
 				    .type = "super",
@@ -586,25 +972,36 @@ namespace
 				    .indent = IndentStyle(depth),
 				    .hasTwisty = true,
 				    .expanded = isExpanded,
-				    .label = chainStruct->name,
-				    .summary = std::format(
-				        "{} members · {} – {}", definedCount, Workspace::ShortHex(Workspace::InheritedSize(*chainStruct)), Workspace::ShortHex(chainStruct->size)),
+				    .label = chainStruct->cppName,
+				    .summary = std::format("{} members · {} – {}", DefinedMemberCount(*chainStruct), Workspace::ShortHex(static_cast<uint64_t>(chainStruct->InheritedSize())),
+					                       Workspace::ShortHex(static_cast<uint64_t>(StructSize(*chainStruct)))),
 				});
 
 				if (!isExpanded)
 					continue;
 			}
 
-			for (const auto& member : chainStruct->members)
+			for (const auto& member : chainStruct->definedMembers)
 			{
-				if (member.missed)
-					continue;
-
-				const auto key = keyPrefix + "/" + Workspace::Hex(member.offset) + (member.bit >= 0 ? ":" + std::to_string(member.bit) : "");
-
-				BuildMemberRows(member, key, chain.size() > 1 ? depth + 1 : depth, structEntry->name);
+				if (!member.missed)
+					BuildMemberRows(member, block, baseOffset, key + "/" + member.name, chain.size() > 1 ? depth + 1 : depth);
 			}
 		}
+	}
+
+	void FollowInspector(Inspector& inspector)
+	{
+		if (!inspector.pointerLocation)
+			return;
+
+		const auto pointer = liveEngine->GetProcess().Read<uint64_t>(inspector.pointerLocation);
+		if (pointer == inspector.address)
+			return;
+
+		inspector.address = pointer;
+
+		if (auto className = RuntimeClassName(pointer); !className.empty())
+			inspector.className = std::move(className);
 	}
 
 	void RefreshInspectors()
@@ -620,94 +1017,167 @@ namespace
 		}
 	}
 
-	void RefreshRows()
+	void BuildRowsOnce()
 	{
 		liveRows.clear();
-		animatedKeys.clear();
-		valueKinds.clear();
+		editTargets.clear();
+		usedBlocks.clear();
+		blocksPending = false;
 
-		const auto* inspector = ActiveInspector();
-		if (!inspector)
+		auto* inspector = ActiveInspector();
+
+		if (inspector && reader)
+		{
+			FollowInspector(*inspector);
+
+			inspectorName = inspector->name;
+			inspectorClass = inspector->className;
+			inspectorKind = inspector->origin.empty() ? "address" : "offset";
+			inspectorOrigin = inspector->origin;
+			inspectorAddress = Workspace::ShortHex(inspector->address);
+
+			if (auto* structure = FindStruct(inspector->className); !structure)
+				liveRows.push_back({ .type = "message", .indent = IndentStyle(0), .label = inspector->className + " isn't in the SDK" });
+			else if (!inspector->address)
+				liveRows.push_back({ .type = "message", .indent = IndentStyle(0), .label = "The pointer is null right now" });
+			else
+				BuildObjectRows(structure, inspector->address, inspector->id, 0);
+		}
+		else if (inspector)
+		{
+			liveRows.push_back({ .type = "message", .indent = IndentStyle(0), .label = "The live editor isn't running" });
+		}
+
+		if (!liveMemory)
 			return;
 
-		inspectorName = inspector->name;
-		inspectorClass = inspector->className;
-		inspectorKind = inspector->origin.empty() ? "address" : "offset";
-		inspectorOrigin = inspector->origin;
-		inspectorAddress = Workspace::ShortHex(inspector->address);
+		for (const auto address : heldBlocks)
+		{
+			if (!usedBlocks.contains(address))
+				liveMemory->FreeBlock(address);
+		}
 
-		BuildStructRows(inspector->className, inspector->id, 0);
+		heldBlocks = usedBlocks;
+	}
+
+	void RefreshRows()
+	{
+		BuildRowsOnce();
+
+		for (int pass = 1; blocksPending && liveMemory && pass < maximumBuildPasses; pass++)
+		{
+			liveMemory->Refresh();
+			BuildRowsOnce();
+		}
+	}
+
+	void DirtyRows()
+	{
+		for (const auto* name : { "live_rows", "inspector_name", "inspector_class", "inspector_kind", "inspector_origin", "inspector_address" })
+			State::Dirty(name);
+	}
+
+	bool SameRows(const std::vector<LiveRow>& first, const std::vector<LiveRow>& second)
+	{
+		const auto sameRow = [](const LiveRow& left, const LiveRow& right)
+		{
+			const auto sameField = [](const VectorField& leftField, const VectorField& rightField)
+			{ return leftField.key == rightField.key && leftField.value == rightField.value; };
+
+			return left.key == right.key && left.type == right.type && left.expanded == right.expanded && left.value == right.value &&
+			       left.valueKind == right.valueKind && left.detail == right.detail && left.realClass == right.realClass && left.label == right.label &&
+			       left.options.size() == right.options.size() && std::ranges::equal(left.fields, right.fields, sameField);
+		};
+
+		return std::ranges::equal(first, second, sameRow);
 	}
 
 	void RefreshAll()
 	{
-		RefreshInspectors();
 		RefreshRows();
+		RefreshInspectors();
 
 		State::Model().DirtyAllVariables();
 	}
 
-	std::vector<GraphEdge> GraphEdges(const std::string& structName)
+	void StopLive()
 	{
-		const auto* structEntry = Workspace::FindStruct(structName);
-		if (!structEntry)
-			return {};
+		if (liveMemory)
+			liveMemory->Stop();
 
-		const auto& realClasses = Workspace::Live().realClasses;
-		std::vector<GraphEdge> edges;
+		editingValue = false;
+		rowsStale = false;
+		liveRows.clear();
+		editTargets.clear();
+		heldBlocks.clear();
+		usedBlocks.clear();
+		liveMemory.reset();
+		reader.reset();
+		liveEngine = nullptr;
+		structsByPath.clear();
+		runtimeClassCache.clear();
+		structGraph.Clear();
+		foundPaths.clear();
+	}
 
-		for (const auto* chainStruct : Workspace::SuperChain(*structEntry))
+	Reflection::Struct* EdgeTarget(const Reflection::Member& member)
+	{
+		const auto* type = &member.type;
+
+		if (type->kind == PropertyKind::ArrayProperty && type->subTypes.size() == 1)
+			type = &type->subTypes[0];
+
+		if (type->kind != PropertyKind::ObjectProperty && type->kind != PropertyKind::StructProperty)
+			return nullptr;
+
+		auto* target = FindStruct(type->name);
+		if (!target || genericGraphTargets.contains(target->cppName))
+			return nullptr;
+
+		return target;
+	}
+
+	void BuildGraph(Reflection::Struct* root)
+	{
+		structGraph.Clear();
+		structGraph.AddNode(root);
+
+		std::deque<Reflection::Struct*> queue{ root };
+		std::unordered_set<const Reflection::Struct*> visited{ root };
+
+		while (!queue.empty())
 		{
-			for (const auto& member : chainStruct->members)
+			auto* node = queue.front();
+			queue.pop_front();
+
+			for (auto* owner : SuperChain(node))
 			{
-				if (member.missed)
-					continue;
-
-				std::string target;
-				bool viaArray = false;
-
-				if (member.type.ends_with('*'))
-					target = member.type.substr(0, member.type.size() - 1);
-
-				if (member.type.starts_with("TArray<") && member.type.ends_with("*>"))
+				for (const auto& member : owner->definedMembers)
 				{
-					target = Workspace::TemplateArgument(member.type).value_or("");
+					if (member.missed)
+						continue;
 
-					if (!target.empty())
-						target.pop_back();
+					auto* target = EdgeTarget(member);
+					if (!target)
+						continue;
 
-					viaArray = true;
+					structGraph.AddEdge({ owner, member.name }, target);
+
+					if (visited.insert(target).second)
+						queue.push_back(target);
 				}
-
-				const auto* memberStruct = Workspace::FindStruct(member.type);
-
-				if (target.empty() && memberStruct && !memberStruct->isClass && !inlineStructs.contains(member.type))
-					target = member.type;
-
-				if (target.empty() || genericGraphTargets.contains(target) || !Workspace::FindStruct(target))
-					continue;
-
-				edges.push_back({ &member, target, viaArray });
-
-				if (const auto realClass = realClasses.find(target); realClass != realClasses.end())
-					edges.push_back({ &member, realClass->second, viaArray });
 			}
 		}
-
-		return edges;
 	}
 
-	bool StructIsA(const std::string& structName, const std::string& targetName)
+	bool ReachesTarget(Reflection::Struct* structure, const Reflection::Struct* target)
 	{
-		const auto* structEntry = Workspace::FindStruct(structName);
-		if (!structEntry)
-			return false;
+		const auto chain = SuperChain(structure);
 
-		return std::ranges::any_of(Workspace::SuperChain(*structEntry), [&targetName](const Workspace::Struct* chainStruct)
-		                           { return chainStruct->name == targetName; });
+		return std::ranges::find(chain, target) != chain.end();
 	}
 
-	std::vector<std::vector<Hop>> FindPaths(const std::string& rootName, const std::string& targetName)
+	std::vector<std::vector<Hop>> FindPaths(Reflection::Struct* root, const Reflection::Struct* target)
 	{
 		constexpr size_t maximumPaths = 8;
 		constexpr size_t maximumHops = 6;
@@ -715,87 +1185,77 @@ namespace
 
 		struct QueueEntry
 		{
-			std::string structName;
+			Reflection::Struct* node = nullptr;
 			std::vector<Hop> hops;
 		};
 
 		std::vector<std::vector<Hop>> paths;
-		std::set<std::string> pathKeys;
-		std::deque<QueueEntry> queue{ { rootName, {} } };
-		std::unordered_map<std::string, int> visits;
+
+		if (ReachesTarget(root, target))
+			paths.emplace_back();
+
+		const auto& edges = structGraph.Edges();
+		std::deque<QueueEntry> queue{ { root, {} } };
+		std::unordered_map<const Reflection::Struct*, int> visits;
 
 		while (!queue.empty() && paths.size() < maximumPaths)
 		{
 			auto current = std::move(queue.front());
 			queue.pop_front();
 
-			if (!current.hops.empty() && StructIsA(current.structName, targetName))
+			if (!current.hops.empty() && ReachesTarget(current.node, target))
 			{
-				std::string pathKey;
-
-				for (const auto& hop : current.hops)
-					pathKey += hop.member->name + (hop.viaArray ? "[]" : "") + ">";
-
-				if (pathKeys.insert(pathKey).second)
-					paths.push_back(std::move(current.hops));
-
+				paths.push_back(std::move(current.hops));
 				continue;
 			}
 
 			if (current.hops.size() >= maximumHops)
 				continue;
 
-			for (const auto& edge : GraphEdges(current.structName))
+			for (auto* owner : SuperChain(current.node))
 			{
-				const bool alreadyVisited = std::ranges::any_of(current.hops, [&edge](const Hop& hop)
-				                                                { return hop.structName == edge.target; });
+				for (const auto& member : owner->definedMembers)
+				{
+					const auto destinations = edges.find({ owner, member.name });
+					if (destinations == edges.end())
+						continue;
 
-				if (alreadyVisited || edge.target == rootName)
-					continue;
+					for (auto* next : destinations->second)
+					{
+						const bool alreadyVisited = next == root || std::ranges::any_of(current.hops, [next](const Hop& hop)
+						                                                                { return hop.target == next; });
 
-				auto& visitCount = visits[edge.target];
-				if (visitCount >= maximumVisits)
-					continue;
+						if (alreadyVisited)
+							continue;
 
-				visitCount++;
+						auto& visitCount = visits[next];
+						if (visitCount >= maximumVisits)
+							continue;
 
-				auto hops = current.hops;
-				hops.push_back({ edge.member, edge.target, edge.viaArray });
+						visitCount++;
 
-				queue.push_back({ edge.target, std::move(hops) });
+						auto hops = current.hops;
+						hops.push_back({ &member, next });
+
+						queue.push_back({ next, std::move(hops) });
+					}
+				}
 			}
 		}
 
-		if (StructIsA(rootName, targetName))
-			paths.insert(paths.begin(), std::vector<Hop>{});
-
-		std::ranges::stable_sort(paths, {}, &std::vector<Hop>::size);
 		return paths;
 	}
 
-	std::vector<const Workspace::Struct*> ReachableStructs(const std::string& rootName)
+	Workspace::Member ViewMember(const Reflection::Member& member)
 	{
-		std::vector<std::string> order{ rootName };
-		std::set<std::string> seen{ rootName };
-
-		for (size_t index = 0; index < order.size(); index++)
-		{
-			for (const auto& edge : GraphEdges(order[index]))
-			{
-				if (seen.insert(edge.target).second)
-					order.push_back(edge.target);
-			}
-		}
-
-		std::vector<const Workspace::Struct*> structs;
-
-		for (const auto& name : order)
-		{
-			if (const auto* structEntry = Workspace::FindStruct(name))
-				structs.push_back(structEntry);
-		}
-
-		return structs;
+		return {
+			.offset = static_cast<uint32_t>(member.offset),
+			.bit = member.isBit ? member.bitOffset : -1,
+			.type = member.type.ToCpp(false),
+			.name = member.name,
+			.size = static_cast<uint32_t>(member.size),
+			.missed = member.missed,
+		};
 	}
 
 	void RefreshSearchResults()
@@ -804,35 +1264,36 @@ namespace
 
 		resultGroups.clear();
 
-		const auto* inspector = ActiveInspector();
 		const auto query = Rml::StringUtilities::ToLower(Rml::StringUtilities::StripWhitespace(searchQuery));
 
-		if (!inspector || query.empty())
+		if (!ActiveInspector() || query.empty())
 			return;
 
-		for (const auto* structEntry : ReachableStructs(inspector->className))
+		for (const auto* structure : structGraph.Nodes())
 		{
 			ResultGroup group{
-				.structName = structEntry->name,
-				.kind = structEntry->isClass ? "class" : "struct",
-				.selected = searchTargetStruct == structEntry->name && searchTargetMember.empty(),
+				.structName = structure->cppName,
+				.kind = structure->isClass ? "class" : "struct",
+				.selected = searchTargetStruct == structure->cppName && searchTargetMember.empty(),
 			};
 
-			for (const auto& member : structEntry->members)
+			for (const auto& member : structure->definedMembers)
 			{
 				if (member.missed || Rml::StringUtilities::ToLower(member.name).find(query) == std::string::npos)
 					continue;
 
+				const auto view = ViewMember(member);
+
 				group.members.push_back({
 				    .name = member.name,
-				    .offset = "+" + Workspace::Hex(member.offset),
-				    .kind = Workspace::MemberKind(member),
-				    .type = member.type,
-				    .selected = searchTargetStruct == structEntry->name && searchTargetMember == member.name,
+				    .offset = "+" + Workspace::Hex(view.offset),
+				    .kind = Workspace::MemberKind(view),
+				    .type = view.type,
+				    .selected = searchTargetStruct == structure->cppName && searchTargetMember == member.name,
 				});
 			}
 
-			const bool nameMatches = Rml::StringUtilities::ToLower(structEntry->name).find(query) != std::string::npos;
+			const bool nameMatches = Rml::StringUtilities::ToLower(structure->cppName).find(query) != std::string::npos;
 
 			if (nameMatches || !group.members.empty())
 				resultGroups.push_back(std::move(group));
@@ -840,6 +1301,13 @@ namespace
 			if (resultGroups.size() >= maximumGroups)
 				break;
 		}
+	}
+
+	bool IsPointerHop(const Reflection::Member& member)
+	{
+		const auto& type = member.type.kind == PropertyKind::ArrayProperty && member.type.subTypes.size() == 1 ? member.type.subTypes[0] : member.type;
+
+		return type.kind == PropertyKind::ObjectProperty;
 	}
 
 	void RefreshPaths()
@@ -850,17 +1318,14 @@ namespace
 		if (!inspector || !searchHasPaths)
 			return;
 
-		const Workspace::Member* targetMember = nullptr;
+		const Reflection::Member* targetMember = nullptr;
 
-		if (!searchTargetMember.empty())
+		if (const auto* targetStruct = FindStruct(searchTargetStruct); targetStruct && !searchTargetMember.empty())
 		{
-			if (const auto* targetStruct = Workspace::FindStruct(searchTargetStruct))
-			{
-				const auto found = std::ranges::find(targetStruct->members, searchTargetMember, &Workspace::Member::name);
+			const auto found = std::ranges::find(targetStruct->definedMembers, searchTargetMember, &Reflection::Member::name);
 
-				if (found != targetStruct->members.end())
-					targetMember = &*found;
-			}
+			if (found != targetStruct->definedMembers.end())
+				targetMember = &*found;
 		}
 
 		for (size_t pathIndex = 0; pathIndex < foundPaths.size(); pathIndex++)
@@ -869,14 +1334,13 @@ namespace
 
 			PathView view{
 				.title = std::format("Path {}", pathIndex + 1),
+				.via = inspector->name,
 				.levels = std::format("{} {}", hops.size(), hops.size() == 1 ? "level" : "levels"),
 				.expanded = expandedPath == static_cast<int>(pathIndex),
 			};
 
-			view.via = inspector->name;
-
 			for (const auto& hop : hops)
-				view.via += " → " + hop.member->name + (hop.viaArray ? "[i]" : "");
+				view.via += " → " + hop.member->name + (hop.member->type.kind == PropertyKind::ArrayProperty ? "[i]" : "");
 
 			if (targetMember)
 				view.via += " → " + targetMember->name;
@@ -887,11 +1351,11 @@ namespace
 
 				view.hops.push_back({
 				    .depth = static_cast<int>(hopIndex) + 1,
-				    .tokens = Workspace::TypeTokens(hop.member->type),
+				    .tokens = Workspace::TypeTokens(hop.member->type.ToCpp(false)),
 				    .member = hop.member->name,
-				    .offset = "+" + Workspace::Hex(hop.member->offset),
-				    .className = hop.structName,
-				    .inspectable = hop.member->type.ends_with('*') || hop.viaArray,
+				    .offset = "+" + Workspace::Hex(static_cast<uint64_t>(hop.member->offset)),
+				    .className = hop.target->cppName,
+				    .inspectable = IsPointerHop(*hop.member),
 				    .last = hopIndex + 1 == hops.size() && !targetMember,
 				});
 			}
@@ -900,9 +1364,9 @@ namespace
 			{
 				view.hops.push_back({
 				    .depth = static_cast<int>(hops.size()) + 1,
-				    .tokens = Workspace::TypeTokens(targetMember->type),
+				    .tokens = Workspace::TypeTokens(targetMember->type.ToCpp(false)),
 				    .member = targetMember->name,
-				    .offset = "+" + Workspace::Hex(targetMember->offset),
+				    .offset = "+" + Workspace::Hex(static_cast<uint64_t>(targetMember->offset)),
 				    .last = true,
 				});
 			}
@@ -911,17 +1375,35 @@ namespace
 		}
 	}
 
-	std::vector<const Workspace::Offset*> LiveOffsets()
+	uint64_t ResolveHopAddress(const std::vector<Hop>& hops, const size_t hopIndex)
 	{
-		std::vector<const Workspace::Offset*> offsets;
+		const auto* inspector = ActiveInspector();
+		if (!inspector || !liveEngine)
+			return 0;
 
-		for (const auto& offset : Workspace::Offsets())
+		const auto& process = liveEngine->GetProcess();
+		auto address = inspector->address;
+
+		for (size_t index = 0; index <= hopIndex && index < hops.size() && address; index++)
 		{
-			if (std::ranges::find(offset.flags, "OFFSET_LIVE_EDITOR") != offset.flags.end())
-				offsets.push_back(&offset);
+			const auto& member = *hops[index].member;
+			auto fieldAddress = address + static_cast<uint64_t>(member.offset);
+			const auto* type = &member.type;
+
+			if (type->kind == PropertyKind::ArrayProperty && type->subTypes.size() == 1)
+			{
+				const auto header = Live::ReadArrayHeader(process, fieldAddress);
+				if (!header || header->count <= 0)
+					return 0;
+
+				fieldAddress = header->data;
+				type = &type->subTypes[0];
+			}
+
+			address = type->kind == PropertyKind::StructProperty ? fieldAddress : process.Read<uint64_t>(fieldAddress);
 		}
 
-		return offsets;
+		return address;
 	}
 
 	void AddInspector(Inspector inspector)
@@ -935,104 +1417,237 @@ namespace
 		RefreshAll();
 	}
 
-	void OpenAddInspector(const Rml::String& tab, const Rml::String& address, const Rml::String& name, const Rml::String& className)
+	std::optional<uint64_t> ParseAddress(const Rml::String& text)
 	{
+		auto digits = Rml::StringUtilities::StripWhitespace(text);
+
+		if (digits.starts_with("0x") || digits.starts_with("0X"))
+			digits = digits.substr(2);
+
+		uint64_t address = 0;
+		const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), address, 16);
+
+		if (digits.empty() || error != std::errc() || end != digits.data() + digits.size())
+			return std::nullopt;
+
+		return address;
+	}
+
+	Rml::String DescribeObject(const uint64_t address)
+	{
+		if (!address)
+			return "nullptr";
+
+		const auto className = RuntimeClassName(address);
+
+		return className.empty() ? Rml::String("not a known UObject") : className + " · " + ObjectName(address);
+	}
+
+	void RefreshAddressPreview()
+	{
+		const auto address = ParseAddress(addAddress);
+
+		addressObjectClass = address && liveEngine ? DescribeObject(*address) : Rml::String("—");
+	}
+
+	void RefreshOffsetPreview()
+	{
+		offsetLeadsTo = "—";
+		offsetPointsTo = "—";
+		offsetObjectClass = "—";
+
+		if (addOffsetIndex < 0 || addOffsetIndex >= static_cast<int>(offsetChoices.size()) || !liveEngine)
+			return;
+
+		const auto location = offsetChoices[static_cast<size_t>(addOffsetIndex)].location;
+		if (!location)
+		{
+			offsetLeadsTo = "couldn't resolve";
+			return;
+		}
+
+		const auto pointer = liveEngine->GetProcess().Read<uint64_t>(location);
+
+		offsetLeadsTo = Workspace::ShortHex(location);
+		offsetPointsTo = Workspace::ShortHex(pointer);
+		offsetObjectClass = DescribeObject(pointer);
+	}
+
+	void OpenAddInspector(const Rml::String& tab, const Rml::String& address, const Rml::String& name)
+	{
+		if (!liveEngine)
+		{
+			State::ShowToast("Start the live editor first");
+			return;
+		}
+
 		addTab = tab;
 		addAddress = address;
 		addName = name;
-		addClassName = className;
 		addOffsetIndex = 0;
 		addDisplayName.clear();
 		addError.clear();
 
 		offsetOptions.clear();
+		offsetChoices.clear();
 
-		const auto offsets = LiveOffsets();
+		for (const auto& offset : Session::Config().offsets)
+		{
+			offsetOptions.push_back({ offset.name, std::to_string(offsetChoices.size()) });
+			offsetChoices.push_back({ offset.name, Engine::ResolveOffset(liveEngine->GetProcess(), offset).value_or(0) });
+		}
 
-		for (size_t index = 0; index < offsets.size(); index++)
-			offsetOptions.push_back({ offsets[index]->name, std::to_string(index) });
+		RefreshAddressPreview();
+		RefreshOffsetPreview();
 
 		State::OpenDialog("add-inspector");
 		State::Model().DirtyAllVariables();
 	}
 
+	void ShowAddError(const Rml::String& message)
+	{
+		addError = message;
+		State::Dirty("add_error");
+	}
+
 	void ConfirmInspector()
 	{
+		if (!liveEngine)
+			return;
+
 		if (addTab == "address")
 		{
-			auto digits = Rml::StringUtilities::StripWhitespace(addAddress);
+			const auto address = ParseAddress(addAddress);
 
-			if (digits.starts_with("0x") || digits.starts_with("0X"))
-				digits = digits.substr(2);
-
-			const bool isHex = !digits.empty() && std::ranges::all_of(digits, [](const char character)
-			                                                          { return std::isxdigit(static_cast<unsigned char>(character)); });
-
-			if (!isHex)
+			if (!address)
 			{
-				addError = "Only hexadecimal characters are supported.";
-				State::Dirty("add_error");
+				ShowAddError("Only hexadecimal characters are supported.");
 				return;
 			}
 
-			Logger::Log(LogLevel::Info, "LIVE", "Looking for %s...", addName.c_str());
+			auto className = RuntimeClassName(*address);
 
-			static const std::array guessedClasses{ "AShooterCharacter", "AShooterPlayerController", "UWorld" };
+			if (className.empty())
+			{
+				ShowAddError(Workspace::ShortHex(*address) + " doesn't point to a UObject the SDK knows.");
+				return;
+			}
 
-			const auto lastDigit = std::stoi(std::string(1, digits.back()), nullptr, 16);
-			const auto className = addClassName.empty() ? std::string(guessedClasses[static_cast<size_t>(lastDigit) % guessedClasses.size()]) : addClassName;
+			const auto name = Rml::StringUtilities::StripWhitespace(addName);
 
-			AddInspector({ .name = addName, .className = className, .address = std::stoull(digits.substr(0, 15), nullptr, 16) });
+			Logger::Log(LogLevel::Info, "LIVE", "Added inspector for %s at 0x%llX", className.c_str(), static_cast<unsigned long long>(*address));
+
+			AddInspector({ .name = name.empty() ? ObjectName(*address) : name, .className = std::move(className), .address = *address });
 			return;
 		}
 
-		const auto offsets = LiveOffsets();
-		if (addOffsetIndex < 0 || addOffsetIndex >= static_cast<int>(offsets.size()))
+		if (addOffsetIndex < 0 || addOffsetIndex >= static_cast<int>(offsetChoices.size()))
 			return;
 
-		const auto* offset = offsets[static_cast<size_t>(addOffsetIndex)];
+		const auto& offset = offsetChoices[static_cast<size_t>(addOffsetIndex)];
+
+		if (!offset.location)
+		{
+			ShowAddError(offset.name + " couldn't be resolved.");
+			return;
+		}
+
+		const auto pointer = liveEngine->GetProcess().Read<uint64_t>(offset.location);
+		auto className = RuntimeClassName(pointer);
+
+		if (className.empty())
+		{
+			ShowAddError(offset.name + " doesn't lead to a pointer to a UObject.");
+			return;
+		}
+
+		const auto name = Rml::StringUtilities::StripWhitespace(addDisplayName);
+
+		Logger::Log(LogLevel::Info, "LIVE", "Added inspector for %s through %s", className.c_str(), offset.name.c_str());
 
 		AddInspector({
-		    .name = addDisplayName.empty() ? "UWorld" : addDisplayName,
-		    .className = "UWorld",
-		    .address = Workspace::FakeAddress(offset->name),
-		    .origin = offset->name + "->",
+		    .name = name.empty() ? offset.name : name,
+		    .className = std::move(className),
+		    .address = pointer,
+		    .origin = offset.name + "->",
+		    .pointerLocation = offset.location,
 		});
 	}
 
-	void TickValues()
+	void OpenSearch()
 	{
-		tickCount++;
+		const auto* inspector = ActiveInspector();
+		auto* root = inspector ? FindStruct(inspector->className) : nullptr;
 
-		bool changed = false;
-		const double tick = tickCount;
+		if (!root)
+			return;
 
-		for (const auto& [key, memberName] : animatedKeys)
+		BuildGraph(root);
+
+		searchQuery.clear();
+		searchTargetStruct.clear();
+		searchTargetMember.clear();
+		searchHasPaths = false;
+		expandedPath = 0;
+		foundPaths.clear();
+
+		RefreshSearchResults();
+		RefreshPaths();
+
+		State::OpenDialog("live-search");
+		State::Model().DirtyAllVariables();
+	}
+
+	void PickTarget(const Rml::String& structName, const Rml::String& memberName)
+	{
+		const auto* inspector = ActiveInspector();
+		auto* root = inspector ? FindStruct(inspector->className) : nullptr;
+		const auto* target = FindStruct(structName);
+
+		if (!root || !target)
+			return;
+
+		searchTargetStruct = structName;
+		searchTargetMember = memberName;
+		expandedPath = 0;
+		foundPaths = FindPaths(root, target);
+		searchHasPaths = true;
+
+		RefreshSearchResults();
+		RefreshPaths();
+		State::Model().DirtyAllVariables();
+	}
+
+	void InspectHop(const int pathIndex, const int hopIndex)
+	{
+		if (pathIndex < 0 || pathIndex >= static_cast<int>(foundPaths.size()))
+			return;
+
+		const auto& hops = foundPaths[static_cast<size_t>(pathIndex)];
+		if (hopIndex < 0 || hopIndex >= static_cast<int>(hops.size()))
+			return;
+
+		const auto address = ResolveHopAddress(hops, static_cast<size_t>(hopIndex));
+		const auto& memberName = hops[static_cast<size_t>(hopIndex)].member->name;
+
+		if (!address)
 		{
-			auto found = values.find(key);
-			if (found == values.end())
-				continue;
-
-			auto& value = found->second;
-
-			if (memberName == "RelativeLocation")
-				value = { value[0] + std::sin(tick / 3.0) * 18.0, value[1] + std::cos(tick / 4.0) * 14.0, value[2] };
-			else if (memberName == "ComponentVelocity")
-				value = { std::sin(tick / 3.0) * 340.0, std::cos(tick / 4.0) * 260.0, 0.0 };
-			else if (memberName == "RelativeRotation" || memberName == "ControlRotation")
-				value[1] = std::fmod(value[1] + 3.5, 360.0);
-			else if (memberName == "ReplicatedWorldTimeSeconds" || memberName == "ReplicatedWorldTimeSecondsDouble")
-				value[0] += 0.5;
-			else if (memberName == "RemainingTime" && tickCount % 2 == 0)
-				value[0] = std::max(0.0, value[0] - 1.0);
-			else
-				continue;
-
-			changed = true;
+			State::ShowToast(memberName + " is null right now");
+			return;
 		}
 
-		if (!changed)
-			return;
+		OpenAddInspector("address", Workspace::ShortHex(address), memberName);
+	}
+
+	void ToggleKey(const std::string& key)
+	{
+		if (key.ends_with(":more"))
+		{
+			const auto containerKey = key.substr(0, key.size() - 5);
+			containerLimits[containerKey] = ContainerLimit(containerKey) + moreContainerElements;
+		}
+		else if (!expanded.erase(key))
+			expanded.insert(key);
 
 		RefreshRows();
 		State::Dirty("live_rows");
@@ -1048,31 +1663,29 @@ namespace
 		return index < arguments.size() ? arguments[index].Get<int>() : -1;
 	}
 
-	bool HasValueKind(const std::string& key, const std::string_view valueKind)
+	const EditTarget* FindEditTarget(const std::string& key, const PropertyKind kind, const std::string& requestedValue)
 	{
-		const auto found = valueKinds.find(key);
+		const auto found = editTargets.find(key);
+		if (found == editTargets.end() || found->second.shownValue == requestedValue)
+			return nullptr;
 
-		return found != valueKinds.end() && found->second == valueKind;
+		const bool isBool = found->second.kind == PropertyKind::BoolProperty;
+		const bool isEnum = found->second.kind == PropertyKind::EnumProperty;
+
+		if (kind == PropertyKind::BoolProperty ? !isBool : kind == PropertyKind::EnumProperty ? !isEnum
+		                                                                                      : isBool || isEnum)
+			return nullptr;
+
+		return &found->second;
 	}
 
-	void StoreEditedValue(const std::string& key, const std::string& text)
+	void ApplyEdit(const bool written)
 	{
-		const auto separator = key.rfind('#');
-		const auto valueKey = separator == std::string::npos ? key : key.substr(0, separator);
-		const size_t valueIndex = separator == std::string::npos ? 0 : std::stoul(key.substr(separator + 1));
-
-		if (!HasValueKind(valueKey, separator == std::string::npos ? "number" : "vector"))
+		if (!written)
 			return;
 
-		const auto found = values.find(valueKey);
-		if (found == values.end() || valueIndex >= found->second.size())
-			return;
-
-		char* parseEnd = nullptr;
-		const double parsed = std::strtod(text.c_str(), &parseEnd);
-
-		if (parseEnd != text.c_str())
-			found->second[valueIndex] = parsed;
+		RefreshRows();
+		State::Dirty("live_rows");
 	}
 
 	void LiveAction(Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& arguments)
@@ -1080,15 +1693,7 @@ namespace
 		const auto action = ArgumentString(arguments, 0);
 
 		if (action == "toggle")
-		{
-			const auto key = ArgumentString(arguments, 1);
-
-			if (!expanded.erase(key))
-				expanded.insert(key);
-
-			RefreshRows();
-			State::Dirty("live_rows");
-		}
+			ToggleKey(ArgumentString(arguments, 1));
 		else if (action == "select_inspector")
 		{
 			activeIndex = ArgumentInt(arguments, 1);
@@ -1115,34 +1720,32 @@ namespace
 			EditorWindow::OpenObject(className);
 		}
 		else if (action == "set_value")
-			StoreEditedValue(ArgumentString(arguments, 1), ArgumentString(arguments, 2));
-		else if (action == "set_bool")
 		{
-			const auto key = ArgumentString(arguments, 1);
-			const double checkedValue = ArgumentString(arguments, 2).empty() ? 0.0 : 1.0;
+			const bool committed = arguments.size() > 3 && arguments[3].Get<bool>();
+			const auto text = Rml::StringUtilities::StripWhitespace(ArgumentString(arguments, 2));
 
-			auto found = values.find(key);
-			if (!HasValueKind(key, "bool") || found == values.end() || found->second[0] == checkedValue)
+			if (!committed)
 				return;
 
-			found->second[0] = checkedValue;
+			if (const auto* target = FindEditTarget(ArgumentString(arguments, 1), PropertyKind::Unknown, text))
+				ApplyEdit(WriteNumber(*target, text));
+		}
+		else if (action == "set_bool")
+		{
+			const bool checked = !ArgumentString(arguments, 2).empty();
 
-			RefreshRows();
-			State::Dirty("live_rows");
+			if (const auto* target = FindEditTarget(ArgumentString(arguments, 1), PropertyKind::BoolProperty, checked ? "true" : "false"))
+				ApplyEdit(WriteBool(*target, checked));
 		}
 		else if (action == "set_enum")
 		{
-			const auto key = ArgumentString(arguments, 1);
-			const auto selectedValue = ArgumentString(arguments, 2);
+			const auto value = ArgumentString(arguments, 2);
 
-			if (!HasValueKind(key, "enum") || selectedValue.empty())
-				return;
-
-			if (auto found = values.find(key); found != values.end())
-				found->second[0] = std::strtod(selectedValue.c_str(), nullptr);
+			if (const auto* target = FindEditTarget(ArgumentString(arguments, 1), PropertyKind::EnumProperty, value))
+				ApplyEdit(WriteEnum(*target, value));
 		}
 		else if (action == "add_inspector")
-			OpenAddInspector("offset", {}, {}, {});
+			OpenAddInspector("address", {}, {});
 		else if (action == "inspector_tab")
 		{
 			addTab = ArgumentString(arguments, 1);
@@ -1154,35 +1757,9 @@ namespace
 		else if (action == "confirm_inspector")
 			ConfirmInspector();
 		else if (action == "open_search")
-		{
-			if (inspectors.empty())
-				return;
-
-			searchQuery.clear();
-			searchTargetStruct.clear();
-			searchTargetMember.clear();
-			searchHasPaths = false;
-			expandedPath = 0;
-			foundPaths.clear();
-
-			RefreshSearchResults();
-			RefreshPaths();
-
-			State::OpenDialog("live-search");
-			State::Model().DirtyAllVariables();
-		}
+			OpenSearch();
 		else if (action == "pick_target")
-		{
-			searchTargetStruct = ArgumentString(arguments, 1);
-			searchTargetMember = ArgumentString(arguments, 2);
-			expandedPath = 0;
-			foundPaths = FindPaths(ActiveInspector()->className, searchTargetStruct);
-			searchHasPaths = true;
-
-			RefreshSearchResults();
-			RefreshPaths();
-			State::Model().DirtyAllVariables();
-		}
+			PickTarget(ArgumentString(arguments, 1), ArgumentString(arguments, 2));
 		else if (action == "toggle_path")
 		{
 			const int index = ArgumentInt(arguments, 1);
@@ -1193,12 +1770,9 @@ namespace
 			State::Dirty("path_views");
 		}
 		else if (action == "inspect_hop")
-		{
-			const auto name = ArgumentString(arguments, 1);
-			const auto address = Workspace::ShortHex(Workspace::FakeAddress(ActiveInspector()->id + "/" + name));
-
-			OpenAddInspector("address", address, name, ArgumentString(arguments, 2));
-		}
+			InspectHop(ArgumentInt(arguments, 1), ArgumentInt(arguments, 2));
+		else if (action == "editing")
+			editingValue = arguments.size() > 1 && arguments[1].Get<bool>();
 	}
 
 	void RegisterTypes(Rml::DataModelConstructor& constructor)
@@ -1243,6 +1817,7 @@ namespace
 			handle.RegisterMember("summary", &LiveRow::summary);
 			handle.RegisterMember("value_kind", &LiveRow::valueKind);
 			handle.RegisterMember("value", &LiveRow::value);
+			handle.RegisterMember("detail", &LiveRow::detail);
 			handle.RegisterMember("number_type", &LiveRow::numberType);
 			handle.RegisterMember("options", &LiveRow::options);
 			handle.RegisterMember("fields", &LiveRow::fields);
@@ -1321,34 +1896,12 @@ void LiveWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("add_display_name", &addDisplayName);
 	constructor.Bind("add_error", &addError);
 	constructor.Bind("offset_options", &offsetOptions);
-	constructor.BindFunc(
-	    "can_add_inspector",
-	    [](Rml::Variant& value)
-	    { value = addTab == "address" ? addAddress.size() >= 4 && addName.size() >= 4 : !LiveOffsets().empty(); });
-
-	constructor.BindFunc(
-	    "offset_leads_to",
-	    [](Rml::Variant& value)
-	    {
-		    const auto offsets = LiveOffsets();
-		    if (addOffsetIndex < 0 || addOffsetIndex >= static_cast<int>(offsets.size()))
-			    return;
-
-		    const auto baseAddress = std::stoull(Workspace::GetProject().baseAddress, nullptr, 16);
-
-		    value = Workspace::ShortHex(baseAddress + offsets[static_cast<size_t>(addOffsetIndex)]->value);
-	    });
-
-	constructor.BindFunc(
-	    "offset_points_to",
-	    [](Rml::Variant& value)
-	    {
-		    const auto offsets = LiveOffsets();
-		    if (addOffsetIndex < 0 || addOffsetIndex >= static_cast<int>(offsets.size()))
-			    return;
-
-		    value = Workspace::ShortHex(Workspace::FakeAddress(offsets[static_cast<size_t>(addOffsetIndex)]->name));
-	    });
+	constructor.Bind("offset_leads_to", &offsetLeadsTo);
+	constructor.Bind("offset_points_to", &offsetPointsTo);
+	constructor.Bind("offset_object_class", &offsetObjectClass);
+	constructor.Bind("address_object_class", &addressObjectClass);
+	constructor.BindFunc("can_add_inspector", [](Rml::Variant& value)
+	                     { value = addTab == "address" ? !Rml::StringUtilities::StripWhitespace(addAddress).empty() : !offsetChoices.empty(); });
 
 	constructor.Bind("search_query", &searchQuery);
 	constructor.Bind("result_groups", &resultGroups);
@@ -1369,14 +1922,33 @@ void LiveWindow::Update(Rml::DataModelHandle model)
 
 	if (model.IsVariableDirty("add_offset_index"))
 	{
+		RefreshOffsetPreview();
 		model.DirtyVariable("offset_leads_to");
 		model.DirtyVariable("offset_points_to");
+		model.DirtyVariable("offset_object_class");
 	}
 
-	if (model.IsVariableDirty("add_address") || model.IsVariableDirty("add_name") || model.IsVariableDirty("add_tab"))
+	if (model.IsVariableDirty("add_address"))
+	{
+		RefreshAddressPreview();
+		model.DirtyVariable("address_object_class");
+	}
+
+	if (model.IsVariableDirty("add_address") || model.IsVariableDirty("add_tab"))
 		model.DirtyVariable("can_add_inspector");
 
-	if (State::screen != "live")
+	if (!liveMemory)
+		return;
+
+	if (Session::GetEngine() != liveEngine)
+	{
+		Logger::Log(LogLevel::Warning, "LIVE", "The engine went away, stopping the live editor");
+		StopLive();
+		RefreshAll();
+		return;
+	}
+
+	if (State::screen != "live" || !ActiveInspector())
 		return;
 
 	const auto now = Clock::now();
@@ -1385,17 +1957,74 @@ void LiveWindow::Update(Rml::DataModelHandle model)
 		return;
 
 	nextTickTime = now + tickInterval;
-	TickValues();
+
+	const auto* inspector = ActiveInspector();
+	const auto previousAddress = inspector->address;
+
+	const auto previousRows = std::move(liveRows);
+
+	BuildRowsOnce();
+
+	rowsStale = rowsStale || !SameRows(previousRows, liveRows);
+
+	if (rowsStale && !editingValue)
+	{
+		rowsStale = false;
+		DirtyRows();
+	}
+
+	if (inspector->address != previousAddress)
+	{
+		RefreshInspectors();
+		State::Dirty("inspectors");
+	}
 }
 
-void LiveWindow::Refresh()
+bool LiveWindow::Start()
 {
+	auto* engine = Session::GetEngine();
+
+	if (!engine)
+	{
+		State::ShowToast("The live editor needs an attached game");
+		return false;
+	}
+
+	if (engine != liveEngine)
+	{
+		StopLive();
+
+		reader = std::make_unique<Live::ValueReader>(*engine, Session::Database());
+		liveMemory = std::make_unique<Live::LiveMemory>(engine->GetProcess());
+		liveEngine = engine;
+
+		IndexStructs();
+	}
+
+	liveMemory->Start();
+	RefreshAll();
+
+	return true;
+}
+
+void LiveWindow::Stop()
+{
+	StopLive();
 	RefreshAll();
 }
 
 void LiveWindow::ToggleGuessClass()
 {
 	guessSuperClass = !guessSuperClass;
+
+	RefreshAll();
+}
+
+void LiveWindow::ClearClassCache()
+{
+	runtimeClassCache.clear();
+
+	Logger::Log(LogLevel::Info, "LIVE", "Cleared superclass cache!");
 
 	RefreshAll();
 }

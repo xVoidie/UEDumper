@@ -3,7 +3,6 @@
 #include "Core/Reflection/Database.hpp"
 
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -84,13 +83,6 @@ namespace Workspace
 		[[nodiscard]] size_t ItemCount() const { return classes.size() + structs.size() + enums.size() + functions.size(); }
 	};
 
-	struct Offset
-	{
-		std::string name;
-		uint64_t value = 0;
-		std::vector<std::string> flags;
-	};
-
 	struct Project
 	{
 		std::string dumperVersion;
@@ -98,17 +90,6 @@ namespace Workspace
 		std::string projectName;
 		std::string baseAddress;
 		std::string workingDirectory;
-	};
-
-	struct LiveSettings
-	{
-		std::unordered_map<std::string, double> floats;
-		std::unordered_map<std::string, int64_t> integers;
-		std::unordered_map<std::string, int> arrayCounts;
-		std::unordered_set<std::string> nullPointers;
-		std::unordered_map<std::string, std::string> realClasses;
-		std::vector<std::string> actorPool;
-		std::unordered_map<std::string, std::string> nameValues;
 	};
 
 	struct TypeToken
@@ -123,15 +104,9 @@ namespace Workspace
 
 	void SetProject(Project project);
 
-	void SetOffsets(std::vector<Offset> offsets);
-
 	const Project& GetProject();
 
 	const std::vector<Package>& Packages();
-
-	const std::vector<Offset>& Offsets();
-
-	const LiveSettings& Live();
 
 	const Package* FindPackage(std::string_view name);
 
@@ -151,23 +126,13 @@ namespace Workspace
 
 	uint32_t InheritedSize(const Struct& structEntry);
 
-	std::optional<std::string> TemplateArgument(const std::string& type);
-
 	std::string MemberKind(const Member& member);
 
 	std::vector<TypeToken> TypeTokens(const std::string& type);
-
-	std::vector<std::string> UndefinedTypes();
-
-	uint32_t HashString(std::string_view text);
-
-	uint64_t FakeAddress(std::string_view seed);
 
 	std::string Hex(uint64_t value, int width = 4);
 
 	std::string ShortHex(uint64_t value);
 
 	std::string FormatCount(int64_t value);
-
-	std::string StripPrefix(const std::string& name);
 }

@@ -155,14 +155,38 @@ namespace
 		Logger::Log(LogLevel::Info, "PACKAGE", "Copied Package names to clipboard!");
 	}
 
+	void RequestLiveEditor()
+	{
+		if (!Session::GetEngine())
+		{
+			State::ShowToast("The live editor needs an attached game, this project was loaded offline");
+			return;
+		}
+
+		State::OpenDialog("live-launch");
+	}
+
 	void StartLiveEditor()
 	{
 		State::CloseDialog();
 
+		if (!LiveWindow::Start())
+			return;
+
 		Logger::Log(LogLevel::Info, "LIVE", "Live editor started");
 
-		LiveWindow::Refresh();
 		State::SetScreen("live");
+	}
+
+	void ExitLiveEditor()
+	{
+		State::CloseDialog();
+
+		LiveWindow::Stop();
+
+		Logger::Log(LogLevel::Info, "LIVE", "Live editor stopped");
+
+		State::SetScreen("editor");
 	}
 
 	void RunMenuAction(const Rml::String& action)
@@ -203,18 +227,15 @@ namespace
 		else if (action == "toggle_guess_class")
 			LiveWindow::ToggleGuessClass();
 		else if (action == "clear_superclass_cache")
-			Logger::Log(LogLevel::Info, "LIVE", "Cleared superclass cache!");
+			LiveWindow::ClearClassCache();
 		else if (action == "request_live")
-			State::OpenDialog("live-launch");
+			RequestLiveEditor();
 		else if (action == "request_exit_live")
 			State::OpenDialog("live-quit");
 		else if (action == "confirm_live")
 			StartLiveEditor();
 		else if (action == "confirm_exit_live")
-		{
-			State::CloseDialog();
-			State::SetScreen("editor");
-		}
+			ExitLiveEditor();
 		else if (action == "follow")
 			State::ShowToast("Opens twitter.com/Spuckwaffel");
 		else if (action == "open_settings")

@@ -339,13 +339,6 @@ void Session::PublishDump()
 {
 	Workspace::Populate(database);
 
-	std::vector<Workspace::Offset> offsets;
-
-	for (const auto& offset : config.offsets)
-		offsets.push_back({ .name = offset.name, .value = offset.rva, .flags = { offset.signature.empty() ? "RVA" : "SIGNATURE" } });
-
-	Workspace::SetOffsets(std::move(offsets));
-
 	Workspace::SetProject({
 	    .dumperVersion = "Version " UEDUMPER_VERSION,
 	    .engineVersion = EngineVersionText(),

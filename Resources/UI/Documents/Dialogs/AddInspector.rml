@@ -18,35 +18,38 @@
 						<input type="text" class="input mono" placeholder="0x1F4C2A10040" autofocus="" data-value="add_address"/>
 					</div>
 					<div class="field">
-						<span class="field-label">Name</span>
+						<div class="field-label field-label-row"><span>Name</span><span class="faint">optional, defaults to the object name</span></div>
 						<input type="text" class="input" placeholder="World" data-value="add_name"/>
+					</div>
+					<div class="facts">
+						<div class="fact"><span class="fact-label wide">Object</span><span class="mono">{{address_object_class}}</span></div>
 					</div>
 				</div>
 
 				<div class="dialog-section" data-if="add_tab == 'offset' &amp;&amp; offset_options.size > 0">
 					<p>The offset has to lead to a pointer to a UObject. When the pointer changes, the inspector follows it.</p>
 					<div class="field">
-						<div class="field-label field-label-row"><span>Offset</span><span class="faint">flagged OFFSET_LIVE_EDITOR in Offsets.h</span></div>
+						<div class="field-label field-label-row"><span>Offset</span><span class="faint">from the engine config</span></div>
 						<select class="select-block mono" data-value="add_offset_index">
 							<option data-for="option : offset_options" data-attr-value="option.value">{{option.name}}</option>
 						</select>
 					</div>
 					<div class="field">
-						<span class="field-label">Name</span>
+						<div class="field-label field-label-row"><span>Name</span><span class="faint">optional, defaults to the offset name</span></div>
 						<input type="text" class="input" placeholder="UWorld" autofocus="" data-value="add_display_name"/>
 					</div>
 					<div class="facts">
 						<div class="fact"><span class="fact-label wide">Offset leads to</span><span class="mono">{{offset_leads_to}}</span></div>
 						<div class="fact"><span class="fact-label wide">Pointer points to</span><span class="mono">{{offset_points_to}}</span></div>
-						<div class="fact"><span class="fact-label wide">Object class</span><span class="mono">UWorld</span></div>
+						<div class="fact"><span class="fact-label wide">Object</span><span class="mono">{{offset_object_class}}</span></div>
 					</div>
 				</div>
 
 				<div class="callout callout-error" data-if="add_tab == 'offset' &amp;&amp; offset_options.size == 0">
 					<span class="icon icon-16">&#xf071;</span>
 					<div class="callout-body">
-						<h2>No live editor offsets</h2>
-						<p>None of your offsets have the <code>OFFSET_LIVE_EDITOR</code> flag.</p>
+						<h2>No offsets</h2>
+						<p>The engine config doesn't have any offsets yet.</p>
 					</div>
 				</div>
 

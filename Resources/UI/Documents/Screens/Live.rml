@@ -32,7 +32,7 @@
 							<div class="brand-mark"><span></span><span></span><span></span><span class="accent"></span></div>
 						</div>
 						<h2>Nothing to inspect yet</h2>
-						<p>Add an inspector for a UObject address, or for an offset from <code>Offsets.h</code> that is flagged <code>OFFSET_LIVE_EDITOR</code>.</p>
+						<p>Add an inspector for a UObject address, or for an offset from the engine config that leads to a UObject pointer.</p>
 						<button class="button" data-event-click="live('add_inspector')">
 							<span class="icon icon-13">&#x2b;</span><span>Add inspector</span>
 						</button>
@@ -106,7 +106,6 @@
 								<span class="twisty-spacer" data-if="!row.has_twisty"></span>
 								<span data-for="token : row.tokens" data-attr-class="'token-' + token.style">{{token.text}}</span>
 								<span class="faint" data-if="row.bit_suffix != ''">{{row.bit_suffix}}</span>
-								<span class="faint" data-if="row.real_class != ''">{{row.real_class}}</span>
 							</div>
 							<span class="cell col-name" data-class-faint="row.name_faint">{{row.name}}</span>
 							<div class="cell col-value value-cell">
@@ -114,10 +113,13 @@
 								<button class="icon-button icon-button-small" data-if="row.value_kind == 'address'" data-event-click="copy_text(row.value, 'Copied address')">
 									<span class="icon icon-11">&#xf0c5;</span>
 								</button>
+								<span class="faint" data-if="row.detail != ''">{{row.detail}}</span>
+								<span class="mono faint" data-if="row.real_class != ''">{{row.real_class}}</span>
 								<span class="pointer-value null" data-if="row.value_kind == 'null'">{{row.value}}</span>
+								<span class="error-text" data-if="row.value_kind == 'error'">{{row.value}}</span>
 								<span class="faint" data-if="row.value_kind == 'faint'">{{row.value}}</span>
 								<span class="mono token-st" data-if="row.value_kind == 'string'">{{row.value}}</span>
-								<input type="text" class="value-input" data-if="row.value_kind == 'number'" data-attr-value="row.value" data-event-change="live('set_value', row.key, ev.value)"/>
+								<input type="text" class="value-input" data-if="row.value_kind == 'number'" data-attr-value="row.value" data-event-focus="live('editing', true)" data-event-blur="live('editing', false)" data-event-change="live('set_value', row.key, ev.value, ev.linebreak)"/>
 								<label class="checkbox" data-if="row.value_kind == 'bool'">
 									<input type="checkbox" data-attrif-checked="row.value == 'true'" data-event-change="live('set_bool', row.key, ev.value)"/>
 									<span class="mono faint">{{row.value}}</span>
@@ -128,7 +130,7 @@
 								<div class="vector" data-if="row.value_kind == 'vector'">
 									<div class="vector-field" data-for="field : row.fields">
 										<span>{{field.label}}</span>
-										<input type="text" class="value-input" data-attr-value="field.value" data-event-change="live('set_value', field.key, ev.value)"/>
+										<input type="text" class="value-input" data-attr-value="field.value" data-event-focus="live('editing', true)" data-event-blur="live('editing', false)" data-event-change="live('set_value', field.key, ev.value, ev.linebreak)"/>
 									</div>
 								</div>
 								<div class="color-trigger" data-if="row.value_kind == 'color'">

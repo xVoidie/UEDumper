@@ -732,11 +732,6 @@ namespace
 		return index < arguments.size() ? arguments[index].Get<int>() : -1;
 	}
 
-	Workspace::Struct* EditableStruct(const std::string& name)
-	{
-		return const_cast<Workspace::Struct*>(Workspace::FindStruct(name));
-	}
-
 	OverrideRow NewOverrideRow(const Workspace::Member& member)
 	{
 		return { .offset = std::format("{:X}", member.offset) };
@@ -796,13 +791,57 @@ namespace
 		return static_cast<uint32_t>(std::stoul(trimmed, nullptr, 16));
 	}
 
+	Reflection::Struct* DatabaseStruct(const std::string& name)
+	{
+		const auto* structEntry = Workspace::FindStruct(name);
+		if (!structEntry || editMemberIndex < 0 || editMemberIndex >= static_cast<int>(structEntry->members.size()))
+			return nullptr;
+
+		auto* structure = Session::Database().FindStruct(structEntry->fullName);
+		if (!structure || editMemberIndex >= static_cast<int>(structure->cookedMembers.size()))
+			return nullptr;
+
+		return structure;
+	}
+
+	void RecordStructEdit(Reflection::Struct& structure)
+	{
+		auto& database = Session::Database();
+
+		database.OverridingStructMembers().erase(structure.fullName);
+		database.OverrideStructMembers(structure);
+
+		Workspace::Populate(database);
+		RefreshAll();
+	}
+
+	void AddMembers(Reflection::Struct& structure, const std::vector<Reflection::Member>& members)
+	{
+		Session::Database().AddMembersAndCook(structure, members);
+	}
+
+	std::optional<Reflection::FieldType> MakeFieldType(const bool clickable, const Rml::String& propertyType, const Rml::String& propertyName)
+	{
+		const auto kind = PropertyKindFromClassName(Rml::StringUtilities::StripWhitespace(propertyType));
+		if (kind == PropertyKind::Unknown)
+			return std::nullopt;
+
+		const auto name = Rml::StringUtilities::StripWhitespace(propertyName);
+		const auto* info = Session::Database().FindType(name);
+		const bool isPointer = kind == PropertyKind::ObjectProperty || kind == PropertyKind::ClassProperty;
+
+		Reflection::FieldType type(clickable || info || isPointer, kind, name);
+		type.info = info;
+
+		return type;
+	}
+
 	void ApplyBitName()
 	{
-		auto* structEntry = EditableStruct(editStructName);
-		if (!structEntry)
+		auto* structure = DatabaseStruct(editStructName);
+		if (!structure)
 			return;
 
-		auto& member = structEntry->members[static_cast<size_t>(editMemberIndex)];
 		const auto name = Rml::StringUtilities::StripWhitespace(bitName);
 
 		if (!IsValidIdentifier(name))
@@ -812,35 +851,34 @@ namespace
 			return;
 		}
 
+		const auto [isDefined, memberIndex] = structure->cookedMembers[static_cast<size_t>(editMemberIndex)];
+		auto member = structure->CookedMember(static_cast<size_t>(editMemberIndex));
+
 		member.name = name;
 		member.missed = false;
-		member.edited = true;
-		member.type = bitIsBool ? "bool" : "uint8_t";
+		member.userEdited = true;
+		member.type = Reflection::FieldType(false, PropertyKind::BoolProperty, bitIsBool ? "bool" : "unsigned char");
 
-		Logger::Log(LogLevel::Info, "EDITWINDOW", "Renamed bit %s:%d in %s to %s", Workspace::Hex(member.offset).c_str(), member.bit, structEntry->name.c_str(), name.c_str());
+		if (isDefined)
+			structure->definedMembers[static_cast<size_t>(memberIndex)] = member;
+		else
+			AddMembers(*structure, { member });
+
+		Logger::Log(LogLevel::Info, "EDITWINDOW", "Renamed bit %s:%d in %s to %s", Workspace::Hex(member.offset).c_str(), member.bitOffset, structure->cppName.c_str(), name.c_str());
 
 		State::CloseDialog();
-		RefreshAll();
-	}
-
-	Workspace::Member UnknownMember(const uint32_t offset, const uint32_t size, int& unknownCounter)
-	{
-		return {
-			.offset = offset,
-			.type = "unsigned char",
-			.name = std::format("UnknownData{:02}_6[{}]", unknownCounter++, Workspace::ShortHex(size)),
-			.size = size,
-			.missed = true,
-		};
+		RecordStructEdit(*structure);
 	}
 
 	void ApplyOverride()
 	{
-		auto* structEntry = EditableStruct(editStructName);
-		if (!structEntry)
+		auto* structure = DatabaseStruct(editStructName);
+		if (!structure)
 			return;
 
-		const auto member = structEntry->members[static_cast<size_t>(editMemberIndex)];
+		const auto member = structure->CookedMember(static_cast<size_t>(editMemberIndex));
+		const auto memberStart = static_cast<uint32_t>(member.offset);
+		const auto memberEnd = memberStart + static_cast<uint32_t>(member.size);
 		const auto fail = [](const Rml::String& message)
 		{
 			editError = message;
@@ -853,7 +891,7 @@ namespace
 			return;
 		}
 
-		std::vector<Workspace::Member> replacements;
+		std::vector<Reflection::Member> replacements;
 
 		for (const auto& row : overrideRows)
 		{
@@ -872,47 +910,69 @@ namespace
 				return;
 			}
 
-			if (*offset < member.offset || *offset + *size > member.offset + member.size)
+			if (*offset < memberStart || *offset + *size > memberEnd)
 			{
-				fail(row.name + " doesn't fit in " + Workspace::Hex(member.offset) + " – " + Workspace::Hex(member.offset + member.size) + ".");
+				fail(row.name + " doesn't fit in " + Workspace::Hex(memberStart) + " – " + Workspace::Hex(memberEnd) + ".");
 				return;
 			}
 
-			const bool isPointer = row.propertyType == "ObjectProperty" || row.propertyType == "ClassProperty";
+			auto type = MakeFieldType(row.clickable, row.propertyType, row.propertyName);
+			if (!type)
+			{
+				fail(row.propertyType + " is not a valid property type.");
+				return;
+			}
 
-			replacements.push_back({ .offset = *offset, .type = row.propertyName + (isPointer ? "*" : ""), .name = row.name, .size = *size, .edited = true });
+			if (useSubtypes)
+			{
+				for (const auto* subtype : { &row.firstSubtype, &row.secondSubtype })
+				{
+					if (subtype == &row.secondSubtype && !useTwoSubtypes)
+						break;
+
+					if (!subtype->has)
+						continue;
+
+					auto subType = MakeFieldType(subtype->clickable, subtype->propertyType, subtype->propertyName);
+					if (!subType)
+					{
+						fail(subtype->propertyType + " is not a valid property type.");
+						return;
+					}
+
+					type->subTypes.push_back(std::move(*subType));
+				}
+			}
+
+			replacements.push_back({
+			    .type = std::move(*type),
+			    .name = Rml::StringUtilities::StripWhitespace(row.name),
+			    .offset = static_cast<int>(*offset),
+			    .size = static_cast<int>(*size),
+			    .userEdited = true,
+			});
 		}
 
-		std::ranges::sort(replacements, {}, &Workspace::Member::offset);
+		std::ranges::sort(replacements, {}, &Reflection::Member::offset);
 
-		std::vector<Workspace::Member> filled;
-		uint32_t cursor = member.offset;
-		int unknownCounter = static_cast<int>(std::ranges::count_if(structEntry->members, &Workspace::Member::missed));
-
-		for (auto& replacement : replacements)
+		for (size_t index = 1; index < replacements.size(); index++)
 		{
-			if (replacement.offset > cursor)
-				filled.push_back(UnknownMember(cursor, replacement.offset - cursor, unknownCounter));
-
-			cursor = replacement.offset + replacement.size;
-			filled.push_back(std::move(replacement));
+			if (replacements[index].offset < replacements[index - 1].offset + replacements[index - 1].size)
+			{
+				fail(replacements[index].name + " overlaps " + replacements[index - 1].name + ".");
+				return;
+			}
 		}
 
-		if (const uint32_t end = member.offset + member.size; cursor < end)
-			filled.push_back(UnknownMember(cursor, end - cursor, unknownCounter));
-
-		const auto position = structEntry->members.begin() + editMemberIndex;
-
-		structEntry->members.erase(position);
-		structEntry->members.insert(structEntry->members.begin() + editMemberIndex, filled.begin(), filled.end());
+		AddMembers(*structure, replacements);
 
 		Logger::Log(
-		    LogLevel::Info, "EDITWINDOW", "Overrode %s in %s with %zu member%s", member.name.c_str(), structEntry->name.c_str(), replacements.size(),
+		    LogLevel::Info, "EDITWINDOW", "Overrode %s in %s with %zu member%s", member.name.c_str(), structure->cppName.c_str(), replacements.size(),
 		    replacements.size() == 1 ? "" : "s");
 
 		State::CloseDialog();
-		RefreshAll();
-		State::ShowToast("Members defined. Save changes to write StructDefinitions.h");
+		RecordStructEdit(*structure);
+		State::ShowToast("Members defined. Save changes to write StructDefinitions.txt");
 	}
 
 	void SavePackage(const std::string& packageName)
