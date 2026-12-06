@@ -1,6 +1,6 @@
-#include "UI/Platform/Window.hpp"
+#include "Apps/Desktop/Platform/Window.hpp"
 
-#include "Common/Logger.hpp"
+#include "Core/Base/Logger.hpp"
 
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Core.h>

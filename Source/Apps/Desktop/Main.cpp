@@ -1,6 +1,6 @@
-#include "Common/Logger.hpp"
-#include "UI/Interface.hpp"
-#include "UI/Platform/Window.hpp"
+#include "Core/Base/Logger.hpp"
+#include "Apps/Desktop/Interface.hpp"
+#include "Apps/Desktop/Platform/Window.hpp"
 
 #include <SDL3/SDL_main.h>
 

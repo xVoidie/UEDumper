@@ -1,9 +1,9 @@
-#include "UI/Windows/LogWindow.hpp"
+#include "Apps/Desktop/Windows/LogWindow.hpp"
 
-#include "Common/Logger.hpp"
-#include "UI/Interface.hpp"
-#include "UI/Platform/Window.hpp"
-#include "UI/State.hpp"
+#include "Core/Base/Logger.hpp"
+#include "Apps/Desktop/Interface.hpp"
+#include "Apps/Desktop/Platform/Window.hpp"
+#include "Apps/Desktop/State.hpp"
 
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/ElementDocument.h>

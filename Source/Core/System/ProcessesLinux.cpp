@@ -1,8 +1,8 @@
-#include "Common/Platform.hpp"
+#include "Core/Base/Platform.hpp"
 
 #if UEDUMPER_LINUX
 
-#include "Common/Processes.hpp"
+#include "Core/System/Processes.hpp"
 
 #include <charconv>
 #include <filesystem>

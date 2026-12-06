@@ -1,8 +1,8 @@
-#include "UI/Windows/Palette.hpp"
+#include "Apps/Desktop/Windows/Palette.hpp"
 
-#include "UI/SampleData.hpp"
-#include "UI/State.hpp"
-#include "UI/Windows/EditorWindow.hpp"
+#include "Apps/Desktop/SampleData.hpp"
+#include "Apps/Desktop/State.hpp"
+#include "Apps/Desktop/Windows/EditorWindow.hpp"
 
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/StringUtilities.h>

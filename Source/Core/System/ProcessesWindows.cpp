@@ -1,8 +1,8 @@
-#include "Common/Platform.hpp"
+#include "Core/Base/Platform.hpp"
 
 #if UEDUMPER_WINDOWS
 
-#include "Common/Processes.hpp"
+#include "Core/System/Processes.hpp"
 
 #include <windows.h>
 

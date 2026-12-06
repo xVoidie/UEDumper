@@ -28,35 +28,51 @@ find_package(Threads REQUIRED)
 
 add_subdirectory(ThirdParty)
 
-file(GLOB_RECURSE UEDUMPER_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/Source/*.cpp"
-    "${CMAKE_SOURCE_DIR}/Source/*.hpp"
+file(GLOB_RECURSE UEDUMPER_CORE_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Source/Core/*.cpp"
+    "${CMAKE_SOURCE_DIR}/Source/Core/*.hpp"
 )
 
-add_executable(UEDumper ${UEDUMPER_SOURCES})
+add_library(uedumper_core STATIC ${UEDUMPER_CORE_SOURCES})
 
-source_group(TREE "${CMAKE_SOURCE_DIR}/Source" PREFIX "Source" FILES ${UEDUMPER_SOURCES})
+source_group(TREE "${CMAKE_SOURCE_DIR}/Source" PREFIX "Source" FILES ${UEDUMPER_CORE_SOURCES})
 
-target_include_directories(UEDumper PRIVATE "${CMAKE_SOURCE_DIR}/Source")
+target_include_directories(uedumper_core PUBLIC "${CMAKE_SOURCE_DIR}/Source")
 
-target_compile_definitions(UEDumper PRIVATE UEDUMPER_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(uedumper_core PUBLIC UEDUMPER_VERSION="${PROJECT_VERSION}")
 
-target_link_libraries(UEDumper PRIVATE
-    uedumper_rmlui
-    uedumper_json
-    uedumper_stb
+target_link_libraries(uedumper_core PUBLIC
     uedumper_aes
     Threads::Threads
 )
 
 if (WIN32)
-    target_compile_definitions(UEDumper PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
-    target_sources(UEDumper PRIVATE "${CMAKE_SOURCE_DIR}/Resources/Windows/UEDumper.rc")
-    set_target_properties(UEDumper PROPERTIES WIN32_EXECUTABLE $<NOT:$<CONFIG:Debug>>)
+    target_compile_definitions(uedumper_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 endif ()
 
 if (MSVC)
-    target_compile_options(UEDumper PRIVATE /utf-8 /permissive- /Zc:__cplusplus /MP)
+    target_compile_options(uedumper_core PUBLIC /utf-8 /permissive- /Zc:__cplusplus /MP)
+endif ()
+
+file(GLOB_RECURSE UEDUMPER_DESKTOP_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Source/Apps/Desktop/*.cpp"
+    "${CMAKE_SOURCE_DIR}/Source/Apps/Desktop/*.hpp"
+)
+
+add_executable(UEDumper ${UEDUMPER_DESKTOP_SOURCES})
+
+source_group(TREE "${CMAKE_SOURCE_DIR}/Source" PREFIX "Source" FILES ${UEDUMPER_DESKTOP_SOURCES})
+
+target_link_libraries(UEDumper PRIVATE
+    uedumper_core
+    uedumper_rmlui
+    uedumper_json
+    uedumper_stb
+)
+
+if (WIN32)
+    target_sources(UEDumper PRIVATE "${CMAKE_SOURCE_DIR}/Resources/Windows/UEDumper.rc")
+    set_target_properties(UEDumper PROPERTIES WIN32_EXECUTABLE $<NOT:$<CONFIG:Debug>>)
 endif ()
 
 if (MINGW)

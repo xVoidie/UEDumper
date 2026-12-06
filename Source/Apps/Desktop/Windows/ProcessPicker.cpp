@@ -1,9 +1,9 @@
-#include "UI/Windows/ProcessPicker.hpp"
+#include "Apps/Desktop/Windows/ProcessPicker.hpp"
 
-#include "Common/Platform.hpp"
-#include "Common/Processes.hpp"
-#include "UI/State.hpp"
-#include "UI/Windows/HelloWindow.hpp"
+#include "Core/Base/Platform.hpp"
+#include "Core/System/Processes.hpp"
+#include "Apps/Desktop/State.hpp"
+#include "Apps/Desktop/Windows/HelloWindow.hpp"
 
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/StringUtilities.h>

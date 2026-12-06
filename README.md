@@ -46,17 +46,43 @@ The output goes to `Output/<Platform>/<Configuration>/`, with the interface file
 
 On Linux the window opens on native Wayland when available and falls back to X11.
 
-The vendored RmlUi has one change: `DataViewFor` sorts before the other views on the same element depth (`Source/Core/DataViewDefault.cpp`). Without it, shrinking a nested list updates bindings of rows that are about to be removed and logs "Data array index out of bounds".
+The vendored RmlUi has one change: `DataViewFor` sorts before the other views on the same element depth (`ThirdParty/RmlUi/Source/Core/DataViewDefault.cpp`). Without it, shrinking a nested list updates bindings of rows that are about to be removed and logs "Data array index out of bounds".
 
 ## Layout
+The dumper itself lives in `Source/Core`, built as the static library `uedumper_core` with no UI code. Front ends under `Source/Apps` link against it.
+
 | Folder | Contents |
 |---|---|
-| `Source/Common` | Logger, platform helpers and the running process list (`ProcessesLinux.cpp` reads `/proc`, `ProcessesWindows.cpp` uses Toolhelp) |
-| `Source/UI/Platform` | SDL3 window, OpenGL 3 context and the RmlUi system and render interfaces |
-| `Source/UI/Interface.*` | RmlUi context, fonts, the `app` data model, the main document and global keys and clicks |
-| `Source/UI/State.*` | State shared by the screens: current screen, open dialog, project, toast and the progress dialog |
-| `Source/UI/Windows` | One file per part of the screen: `MenuBar`, `HelloWindow`, `DumpWindow`, `EditorWindow`, `LiveWindow`, `Palette`, `ProcessPicker`, `LogWindow` |
-| `Source/UI/SampleData.*` | Sample packages, offsets and log lines that stand in for a dumped game |
+| `Source/Core/Base` | Logger and platform helpers |
+| `Source/Core/System` | Running process list (`ProcessesLinux.cpp` reads `/proc`, `ProcessesWindows.cpp` uses Toolhelp) |
+| `Source/Apps/Desktop` | The RmlUi app, built as `UEDumper`: `Main.cpp`, `Interface.*`, `State.*`, `SampleData.*` |
+| `Source/Apps/Desktop/Platform` | SDL3 window, OpenGL 3 context and the RmlUi system and render interfaces |
+| `Source/Apps/Desktop/Windows` | One file per part of the screen: `MenuBar`, `HelloWindow`, `DumpWindow`, `EditorWindow`, `LiveWindow`, `Palette`, `ProcessPicker`, `LogWindow` |
+
+In the desktop app, `Interface.*` holds the RmlUi context, fonts, the `app` data model, the main document and global keys and clicks. `State.*` is shared by the screens: current screen, open dialog, project, toast and the progress dialog. `SampleData.*` holds the packages, offsets and log lines that stand in for a dumped game.
+
+Planned folders, each created when its first code lands:
+
+| Folder | Contents |
+|---|---|
+| `Source/Core/System` | Memory access, modules and encryption hooks, next to the process list |
+| `Source/Core/Layout` | Engine layout loaded from `.ini` files: member offsets such as `ClassPrivate` and `OuterPrivate`, FName stride, flags |
+| `Source/Core/Detect` | Engine version and layout auto-detection |
+| `Source/Core/Objects` | Walking GObjects and the FName pool through the layout |
+| `Source/Core/Reflection` | Packages, classes, structs, enums and functions |
+| `Source/Core/Dump` | Dump pipeline and read cache |
+| `Source/Core/Export` | SDK, MDK, Dumpspace and FName dump writers |
+| `Source/Core/Live` | Live values, inspectors and the path finder |
+| `Source/Core/Project` | Saving and loading projects |
+| `Source/Script` | Lua bindings |
+| `Source/Apps/Cli` | Command-line front end |
+| `Data/Layouts` | Shipped layout `.ini` files per engine version |
+| `Data/Scripts` | Example Lua scripts, such as decryption callbacks |
+
+Desktop-only assets stay in `Resources`:
+
+| Folder | Contents |
+|---|---|
 | `Resources/UI/Documents` | RML markup: `Main.rml` with `Parts`, `Screens` and `Dialogs` |
 | `Resources/UI/Styles` | RCSS: `Theme` (colour variables per theme), `Base`, `Controls`, `Shell`, `Screens`, `Editor`, `Live`, `Dialogs` |
 | `Resources/UI/Icons` | Icons from the design, rendered to white 48 px PNGs and tinted with `image-color` |

@@ -1,9 +1,9 @@
-#include "UI/Windows/DumpWindow.hpp"
+#include "Apps/Desktop/Windows/DumpWindow.hpp"
 
-#include "Common/Logger.hpp"
-#include "UI/SampleData.hpp"
-#include "UI/State.hpp"
-#include "UI/Windows/EditorWindow.hpp"
+#include "Core/Base/Logger.hpp"
+#include "Apps/Desktop/SampleData.hpp"
+#include "Apps/Desktop/State.hpp"
+#include "Apps/Desktop/Windows/EditorWindow.hpp"
 
 #include <RmlUi/Core/Event.h>
 

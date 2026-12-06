@@ -1,7 +1,7 @@
-#include "UI/State.hpp"
+#include "Apps/Desktop/State.hpp"
 
-#include "Common/Logger.hpp"
-#include "UI/SampleData.hpp"
+#include "Core/Base/Logger.hpp"
+#include "Apps/Desktop/SampleData.hpp"
 
 #include <RmlUi/Core/Core.h>
 #include <RmlUi/Core/SystemInterface.h>

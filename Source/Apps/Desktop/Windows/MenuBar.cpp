@@ -1,12 +1,12 @@
-#include "UI/Windows/MenuBar.hpp"
+#include "Apps/Desktop/Windows/MenuBar.hpp"
 
-#include "Common/Logger.hpp"
-#include "UI/SampleData.hpp"
-#include "UI/State.hpp"
-#include "UI/Windows/EditorWindow.hpp"
-#include "UI/Windows/LiveWindow.hpp"
-#include "UI/Windows/LogWindow.hpp"
-#include "UI/Windows/Palette.hpp"
+#include "Core/Base/Logger.hpp"
+#include "Apps/Desktop/SampleData.hpp"
+#include "Apps/Desktop/State.hpp"
+#include "Apps/Desktop/Windows/EditorWindow.hpp"
+#include "Apps/Desktop/Windows/LiveWindow.hpp"
+#include "Apps/Desktop/Windows/LogWindow.hpp"
+#include "Apps/Desktop/Windows/Palette.hpp"
 
 #include <RmlUi/Core/Event.h>
 
