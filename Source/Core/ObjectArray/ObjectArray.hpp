@@ -1,0 +1,43 @@
+#pragma once
+
+#include "Core/ObjectArray/ObjectArrayLayout.hpp"
+#include "Core/System/Process.hpp"
+
+#include <cstdint>
+#include <expected>
+#include <string>
+#include <vector>
+
+class ObjectArray
+{
+public:
+	static std::expected<ObjectArray, std::string> Read(
+	    const Process& process, uint64_t address, const ObjectArrayLayout& layout);
+
+	[[nodiscard]] uint64_t Address() const { return address; }
+
+	[[nodiscard]] const ObjectArrayLayout& Layout() const { return layout; }
+
+	[[nodiscard]] int32_t Count() const { return numElements; }
+
+	[[nodiscard]] int32_t Capacity() const { return maxElements; }
+
+	[[nodiscard]] uint64_t ObjectAddress(int32_t index) const;
+
+	[[nodiscard]] std::vector<uint64_t> ReadAllObjectAddresses() const;
+
+	[[nodiscard]] static uint64_t DecodeItem(const uint8_t* item, const ObjectArrayLayout& layout);
+
+private:
+	ObjectArray(const Process& process, uint64_t address, const ObjectArrayLayout& layout);
+
+	[[nodiscard]] uint64_t ItemAddress(int32_t index) const;
+
+	const Process* process = nullptr;
+	uint64_t address = 0;
+	ObjectArrayLayout layout;
+	uint64_t objects = 0;
+	int32_t maxElements = 0;
+	int32_t numElements = 0;
+	int32_t numChunks = 0;
+};

@@ -41,9 +41,12 @@ target_include_directories(uedumper_core PUBLIC "${CMAKE_SOURCE_DIR}/Source")
 
 target_compile_definitions(uedumper_core PUBLIC UEDUMPER_VERSION="${PROJECT_VERSION}")
 
-target_link_libraries(uedumper_core PUBLIC
-    uedumper_aes
-    Threads::Threads
+target_link_libraries(uedumper_core
+    PUBLIC
+        uedumper_aes
+        Threads::Threads
+    PRIVATE
+        uedumper_toml
 )
 
 if (WIN32)

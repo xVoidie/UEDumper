@@ -1,0 +1,64 @@
+#pragma once
+
+#include "Core/Engine/EngineConfig.hpp"
+#include "Core/Layout/MemberOffsets.hpp"
+#include "Core/NamePool/NamePool.hpp"
+#include "Core/ObjectArray/ObjectArray.hpp"
+#include "Core/System/Process.hpp"
+
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+
+class UObject;
+class UClass;
+
+class Engine
+{
+public:
+	static std::expected<std::unique_ptr<Engine>, std::string> Create(const Process& process, EngineConfig config);
+
+	Engine(const Engine&) = delete;
+
+	Engine& operator=(const Engine&) = delete;
+
+	[[nodiscard]] const Process& GetProcess() const { return process; }
+
+	[[nodiscard]] const EngineConfig& Config() const { return config; }
+
+	[[nodiscard]] const MemberOffsets& Offsets() const { return offsets; }
+
+	[[nodiscard]] NamePool& Names() { return names; }
+
+	[[nodiscard]] const ObjectArray& Objects() const { return objects; }
+
+	[[nodiscard]] const std::string& DetectionSummary() const { return detectionSummary; }
+
+	[[nodiscard]] bool UsesFieldProperties() const { return config.version >= EngineVersion::UE4_25; }
+
+	[[nodiscard]] FName ReadName(uint64_t address) const;
+
+	[[nodiscard]] UObject ObjectAt(int32_t index);
+
+	void ForEachObject(const std::function<void(const UObject& object)>& visit);
+
+	[[nodiscard]] std::optional<UObject> FindObject(std::string_view fullName);
+
+	[[nodiscard]] std::optional<UClass> FindClass(std::string_view className);
+
+	[[nodiscard]] static std::optional<uint64_t> ResolveOffset(const Process& process, const OffsetLocation& offset);
+
+private:
+	Engine(const Process& process, EngineConfig config, MemberOffsets offsets, NamePool names, ObjectArray objects);
+
+	const Process& process;
+	EngineConfig config;
+	MemberOffsets offsets;
+	NamePool names;
+	ObjectArray objects;
+	std::string detectionSummary;
+};

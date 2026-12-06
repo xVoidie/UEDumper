@@ -102,7 +102,14 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | Folder | Contents |
 |---|---|
 | `Source/Core/Base` | Logger and platform helpers |
-| `Source/Core/System` | `Process`: lists and finds running processes, attaches to one, lists its modules and reads and writes its memory. `ProcessLinux.cpp` uses `/proc` and `process_vm_readv`/`writev`, `ProcessWindows.cpp` uses Toolhelp and `Read`/`WriteProcessMemory` |
+| `Source/Core/System` | `Process`: lists and finds running processes, attaches to one, lists its modules and reads and writes its memory. `ProcessLinux.cpp` uses `/proc` and `process_vm_readv`/`writev`, `ProcessWindows.cpp` uses Toolhelp and `Read`/`WriteProcessMemory`. `BytePattern` and `PatternScanner` find signatures in the main module's code (PE `.text` or executable ELF segments) |
+| `Source/Core/Engine` | `EngineVersion`, `EngineConfig` (the per-game `.toml` file) and `Engine`, which resolves GNames and GObjects, runs detection, computes the member offsets and owns the name pool and object array |
+| `Source/Core/Layout` | Member offsets per engine type, one file each (`ObjectOffsets`, `StructOffsets`, `FieldOffsets`, `PropertyOffsets`, ...), computed by `MemberOffsets::Compute` with `RecordBuilder` for MSVC or Itanium padding |
+| `Source/Core/NamePool` | `FName`, `NamePoolLayout` and `NamePool`: resolves names from FNamePool (4.23 and later) or the older chunked name array, with a cache and an optional decryptor |
+| `Source/Core/ObjectArray` | `ObjectArrayLayout` and `ObjectArray`: reads GObjects, chunked or flat, packed items, chunk padding and an XOR key on the objects pointer |
+| `Source/Core/Objects` | Views over remote objects: `UObject`, `UField`, `UStruct`, `UClass`, `UScriptStruct`, `UFunction`, `UEnum` |
+| `Source/Core/Properties` | `FField`, `FFieldClass`, `Property` (UObject-based before 4.25, FField-based after) and one view per property type, such as `ArrayProperty` and `StructProperty` |
+| `Source/Core/Detection` | Auto-detection of the object array, name pool and FName flags |
 | `Source/Script` | `ScriptEngine`: Lua state, the `Process` bindings and the time limit |
 | `Source/Mcp` | `McpServer` (JSON-RPC over HTTP, tool registry, main-thread queue) and `McpTools` (the tools above) |
 | `Source/Apps/Desktop` | The RmlUi app, built as `UEDumper`: `Main.cpp`, `Interface.*`, `State.*`, `Settings.*`, `Automation.*` (script engine and MCP server), `SampleData.*` |
@@ -111,14 +118,41 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 
 In the desktop app, `Interface.*` holds the RmlUi context, fonts, the `app` data model, the main document and global keys and clicks. `State.*` is shared by the screens: current screen, open dialog, project, the attached process, toast and the progress dialog. `SampleData.*` holds the packages, offsets and log lines that stand in for a dumped game.
 
+## Engine config
+Each game gets one `.toml` file describing its engine. Everything except `Offsets` is optional and falls back to the defaults for the version; `EngineConfig::Save` writes all values out.
+
+```toml
+[Engine]
+Version = "5.3"
+Abi = "msvc"              # or "itanium"
+CasePreservingName = false
+OutlineNumber = false
+
+[Offsets.GNames]
+Rva = 0x8A0B840
+
+[Offsets.GObjects]
+Signature = "48 8B 05 ? ? ? ? 48 8B 0C C8"
+Resolve = "relative"      # rip-relative: match + DisplacementOffset, then + InstructionSize
+DisplacementOffset = 3
+InstructionSize = 7
+
+[NamePool]
+AutoDetect = true
+
+[ObjectArray]
+AutoDetect = true
+PointerXorKey = 0x0
+
+[MemberOffsets]
+"UObject.ClassPrivate" = 0x10
+"FProperty.Offset_Internal" = 0x4C
+```
+
 Planned folders, each created when its first code lands:
 
 | Folder | Contents |
 |---|---|
-| `Source/Core/System` | Encryption hooks around memory reads |
-| `Source/Core/Layout` | Engine layout loaded from `.toml` files: member offsets such as `ClassPrivate` and `OuterPrivate`, FName stride, flags |
-| `Source/Core/Detect` | Engine version and layout auto-detection |
-| `Source/Core/Objects` | Walking GObjects and the FName pool through the layout |
 | `Source/Core/Reflection` | Packages, classes, structs, enums and functions |
 | `Source/Core/Dump` | Dump pipeline and read cache |
 | `Source/Core/Export` | SDK, MDK, Dumpspace and FName dump writers |

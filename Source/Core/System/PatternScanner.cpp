@@ -1,0 +1,186 @@
+#include "Core/System/PatternScanner.hpp"
+
+#include "Core/Base/Logger.hpp"
+
+#include <algorithm>
+#include <cstring>
+
+namespace
+{
+	struct DosHeader
+	{
+		uint16_t magic;
+		uint8_t unused[58];
+		int32_t newHeaderOffset;
+	};
+
+	struct PeFileHeader
+	{
+		uint16_t machine;
+		uint16_t numberOfSections;
+		uint32_t timeDateStamp;
+		uint32_t pointerToSymbolTable;
+		uint32_t numberOfSymbols;
+		uint16_t sizeOfOptionalHeader;
+		uint16_t characteristics;
+	};
+
+	struct PeSectionHeader
+	{
+		char name[8];
+		uint32_t virtualSize;
+		uint32_t virtualAddress;
+		uint32_t sizeOfRawData;
+		uint32_t pointerToRawData;
+		uint32_t pointerToRelocations;
+		uint32_t pointerToLinenumbers;
+		uint16_t numberOfRelocations;
+		uint16_t numberOfLinenumbers;
+		uint32_t characteristics;
+	};
+
+	struct ElfHeader
+	{
+		uint8_t identification[16];
+		uint16_t type;
+		uint16_t machine;
+		uint32_t version;
+		uint64_t entry;
+		uint64_t programHeaderOffset;
+		uint64_t sectionHeaderOffset;
+		uint32_t flags;
+		uint16_t headerSize;
+		uint16_t programHeaderEntrySize;
+		uint16_t programHeaderCount;
+		uint16_t sectionHeaderEntrySize;
+		uint16_t sectionHeaderCount;
+		uint16_t sectionNameIndex;
+	};
+
+	struct ElfProgramHeader
+	{
+		uint32_t type;
+		uint32_t flags;
+		uint64_t offset;
+		uint64_t virtualAddress;
+		uint64_t physicalAddress;
+		uint64_t fileSize;
+		uint64_t memorySize;
+		uint64_t alignment;
+	};
+
+	static_assert(sizeof(DosHeader) == 64);
+	static_assert(sizeof(PeFileHeader) == 20);
+	static_assert(sizeof(PeSectionHeader) == 40);
+	static_assert(sizeof(ElfHeader) == 64);
+	static_assert(sizeof(ElfProgramHeader) == 56);
+
+	constexpr uint16_t dosSignature = 0x5A4D;
+	constexpr uint32_t ntSignature = 0x00004550;
+	constexpr uint32_t elfSignature = 0x464C457F;
+	constexpr uint32_t elfLoadableSegment = 1;
+	constexpr uint32_t elfExecutableFlag = 1;
+}
+
+PatternScanner::PatternScanner(const Process& process) : process(process)
+{
+	const uint64_t imageBase = process.MainModule().baseAddress;
+	const auto signature = process.Read<uint32_t>(imageBase);
+
+	if ((signature & 0xFFFF) == dosSignature)
+		ReadPeCodeRegions(imageBase);
+	else if (signature == elfSignature)
+		ReadElfCodeRegions(imageBase);
+	else
+		Logger::Log(LogLevel::Error, "SCANNER", "The main module at 0x%llX is neither a PE nor an ELF image", static_cast<unsigned long long>(imageBase));
+}
+
+void PatternScanner::ReadPeCodeRegions(const uint64_t imageBase)
+{
+	const auto dosHeader = process.Read<DosHeader>(imageBase);
+	const uint64_t ntHeaderAddress = imageBase + dosHeader.newHeaderOffset;
+
+	if (process.Read<uint32_t>(ntHeaderAddress) != ntSignature)
+	{
+		Logger::Log(LogLevel::Error, "SCANNER", "The PE image at 0x%llX has no NT signature", static_cast<unsigned long long>(imageBase));
+		return;
+	}
+
+	const auto fileHeader = process.Read<PeFileHeader>(ntHeaderAddress + sizeof(uint32_t));
+	const uint64_t sectionTable = ntHeaderAddress + sizeof(uint32_t) + sizeof(PeFileHeader) + fileHeader.sizeOfOptionalHeader;
+
+	std::vector<PeSectionHeader> sections(fileHeader.numberOfSections);
+	process.Read(sectionTable, sections.data(), sections.size() * sizeof(PeSectionHeader));
+
+	for (const auto& section : sections)
+	{
+		if (std::string_view(section.name, strnlen(section.name, sizeof(section.name))) != ".text")
+			continue;
+
+		CodeRegion region{ imageBase + section.virtualAddress, std::vector<uint8_t>(section.virtualSize) };
+		process.Read(region.start, region.bytes.data(), region.bytes.size());
+
+		codeRegions.push_back(std::move(region));
+	}
+}
+
+void PatternScanner::ReadElfCodeRegions(const uint64_t imageBase)
+{
+	const auto header = process.Read<ElfHeader>(imageBase);
+
+	std::vector<ElfProgramHeader> programHeaders(header.programHeaderCount);
+	process.Read(imageBase + header.programHeaderOffset, programHeaders.data(), programHeaders.size() * sizeof(ElfProgramHeader));
+
+	uint64_t firstLoadAddress = UINT64_MAX;
+
+	for (const auto& programHeader : programHeaders)
+	{
+		if (programHeader.type == elfLoadableSegment)
+			firstLoadAddress = std::min(firstLoadAddress, programHeader.virtualAddress & ~uint64_t{ 0xFFF });
+	}
+
+	for (const auto& programHeader : programHeaders)
+	{
+		if (programHeader.type != elfLoadableSegment || !(programHeader.flags & elfExecutableFlag))
+			continue;
+
+		CodeRegion region{
+			imageBase + programHeader.virtualAddress - firstLoadAddress,
+			std::vector<uint8_t>(programHeader.memorySize),
+		};
+
+		process.Read(region.start, region.bytes.data(), region.bytes.size());
+
+		codeRegions.push_back(std::move(region));
+	}
+}
+
+std::optional<uint64_t> PatternScanner::Find(const BytePattern& pattern) const
+{
+	for (const auto& region : codeRegions)
+	{
+		if (region.bytes.size() < pattern.Size())
+			continue;
+
+		const size_t lastStart = region.bytes.size() - pattern.Size();
+
+		for (size_t index = 0; index <= lastStart; index++)
+		{
+			if (pattern.Matches(region.bytes.data() + index))
+				return region.start + index;
+		}
+	}
+
+	return std::nullopt;
+}
+
+std::optional<uint64_t> PatternScanner::FollowRelative(
+    const uint64_t instruction, const int displacementOffset, const int instructionSize) const
+{
+	int32_t displacement = 0;
+
+	if (!process.Read(instruction + displacementOffset, &displacement, sizeof(displacement)))
+		return std::nullopt;
+
+	return instruction + instructionSize + displacement;
+}

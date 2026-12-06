@@ -1,0 +1,253 @@
+#include "Core/Engine/EngineConfig.hpp"
+
+#include <toml++/toml.hpp>
+
+#include <format>
+#include <fstream>
+
+namespace
+{
+	toml::value<int64_t> HexValue(const int64_t value)
+	{
+		toml::value<int64_t> node(value);
+		node.flags(toml::value_flags::format_as_hexadecimal);
+
+		return node;
+	}
+
+	template <typename T>
+	void ReadValue(const toml::node_view<const toml::node> node, T& target)
+	{
+		if (const auto value = node.value<T>())
+			target = *value;
+	}
+
+	std::expected<OffsetLocation, std::string> ReadOffset(const std::string& name, const toml::table& table)
+	{
+		OffsetLocation offset;
+		offset.name = name;
+
+		offset.rva = table["Rva"].value_or(uint64_t{ 0 });
+		offset.signature = table["Signature"].value_or(std::string());
+		offset.displacementOffset = table["DisplacementOffset"].value_or(offset.displacementOffset);
+		offset.instructionSize = table["InstructionSize"].value_or(offset.instructionSize);
+
+		const auto resolve = table["Resolve"].value_or(std::string("relative"));
+
+		if (resolve == "relative")
+			offset.resolve = OffsetResolve::Relative;
+		else if (resolve == "direct")
+			offset.resolve = OffsetResolve::Direct;
+		else
+			return std::unexpected(std::format("Offsets.{}.Resolve has to be \"relative\" or \"direct\", not \"{}\"", name, resolve));
+
+		return offset;
+	}
+}
+
+EngineConfig EngineConfig::Default(const EngineVersion version)
+{
+	EngineConfig config;
+	config.version = version;
+	config.namePool = NamePoolLayout::Default(version, config.features.casePreservingName);
+	config.objectArray = ObjectArrayLayout::Default(version, config.features.stats);
+
+	return config;
+}
+
+std::expected<EngineConfig, std::string> EngineConfig::Load(const std::filesystem::path& path)
+{
+	const auto parsed = toml::parse_file(path.string());
+
+	if (!parsed)
+	{
+		const auto& error = parsed.error();
+		const auto& position = error.source().begin;
+
+		return std::unexpected(std::format(
+		    "{} line {}, column {}: {}", path.string(), position.line, position.column, error.description()));
+	}
+
+	const auto& table = parsed.table();
+	const auto engine = table["Engine"];
+
+	const auto versionText = engine["Version"].value_or(std::string("4.27"));
+	const auto version = ParseEngineVersion(versionText);
+
+	if (!version)
+		return std::unexpected(std::format("Engine.Version \"{}\" isn't a supported version (4.19 to 5.7)", versionText));
+
+	EngineConfig config;
+	config.version = *version;
+
+	const auto abi = engine["Abi"].value_or(std::string("msvc"));
+
+	if (abi == "msvc")
+		config.abi = CompilerAbi::Msvc;
+	else if (abi == "itanium")
+		config.abi = CompilerAbi::Itanium;
+	else
+		return std::unexpected(std::format("Engine.Abi has to be \"msvc\" or \"itanium\", not \"{}\"", abi));
+
+	auto& features = config.features;
+	ReadValue(engine["CasePreservingName"], features.casePreservingName);
+	ReadValue(engine["OutlineNumber"], features.outlineNumber);
+	ReadValue(engine["FastIsChildOf"], features.fastIsChildOf);
+	ReadValue(engine["EditorOnlyData"], features.editorOnlyData);
+	ReadValue(engine["EventGraphFastCalls"], features.eventGraphFastCalls);
+	ReadValue(engine["LiveCoding"], features.liveCoding);
+	ReadValue(engine["Stats"], features.stats);
+
+	if (const auto* offsets = table["Offsets"].as_table())
+	{
+		for (const auto& [key, node] : *offsets)
+		{
+			const auto* offsetTable = node.as_table();
+			if (!offsetTable)
+				return std::unexpected(std::format("Offsets.{} has to be a table", key.str()));
+
+			auto offset = ReadOffset(std::string(key.str()), *offsetTable);
+			if (!offset)
+				return std::unexpected(offset.error());
+
+			config.offsets.push_back(std::move(*offset));
+		}
+	}
+
+	config.namePool = NamePoolLayout::Default(config.version, features.casePreservingName);
+
+	const auto namePool = table["NamePool"];
+	ReadValue(namePool["AutoDetect"], config.detectNamePool);
+	ReadValue(namePool["BlocksOffset"], config.namePool.blocksOffset);
+	ReadValue(namePool["EntryHeaderOffset"], config.namePool.entryHeaderOffset);
+	ReadValue(namePool["LengthShift"], config.namePool.lengthShift);
+	ReadValue(namePool["EntryStride"], config.namePool.entryStride);
+	ReadValue(namePool["BlockBits"], config.namePool.blockBits);
+	ReadValue(namePool["LegacyChunksOffset"], config.namePool.legacyChunksOffset);
+	ReadValue(namePool["LegacyNameOffset"], config.namePool.legacyNameOffset);
+
+	config.objectArray = ObjectArrayLayout::Default(config.version, features.stats);
+
+	const auto objectArray = table["ObjectArray"];
+	ReadValue(objectArray["AutoDetect"], config.detectObjectArray);
+	ReadValue(objectArray["Chunked"], config.objectArray.chunked);
+	ReadValue(objectArray["ObjectsOffset"], config.objectArray.objectsOffset);
+	ReadValue(objectArray["MaxElementsOffset"], config.objectArray.maxElementsOffset);
+	ReadValue(objectArray["NumElementsOffset"], config.objectArray.numElementsOffset);
+	ReadValue(objectArray["MaxChunksOffset"], config.objectArray.maxChunksOffset);
+	ReadValue(objectArray["NumChunksOffset"], config.objectArray.numChunksOffset);
+	ReadValue(objectArray["ElementsPerChunk"], config.objectArray.elementsPerChunk);
+	ReadValue(objectArray["ItemStride"], config.objectArray.itemStride);
+	ReadValue(objectArray["ObjectPointerOffset"], config.objectArray.objectPointerOffset);
+	ReadValue(objectArray["PackedItems"], config.objectArray.packedItems);
+	ReadValue(objectArray["ChunkPadding"], config.objectArray.chunkPadding);
+	ReadValue(objectArray["PointerXorKey"], config.objectArray.pointerXorKey);
+
+	if (const auto* overrides = table["MemberOffsets"].as_table())
+	{
+		for (const auto& [key, node] : *overrides)
+		{
+			const auto value = node.value<int>();
+			if (!value)
+				return std::unexpected(std::format("MemberOffsets.\"{}\" has to be a number", key.str()));
+
+			config.memberOffsetOverrides[std::string(key.str())] = *value;
+		}
+	}
+
+	return config;
+}
+
+bool EngineConfig::Save(const std::filesystem::path& path) const
+{
+	toml::table engine{
+		{ "Version", std::string(EngineVersionName(version)) },
+		{ "Abi", abi == CompilerAbi::Msvc ? "msvc" : "itanium" },
+		{ "CasePreservingName", features.casePreservingName },
+		{ "OutlineNumber", features.outlineNumber },
+		{ "FastIsChildOf", features.fastIsChildOf },
+		{ "EditorOnlyData", features.editorOnlyData },
+		{ "EventGraphFastCalls", features.eventGraphFastCalls },
+		{ "LiveCoding", features.liveCoding },
+		{ "Stats", features.stats },
+	};
+
+	toml::table offsetTables;
+
+	for (const auto& offset : offsets)
+	{
+		toml::table offsetTable;
+
+		if (offset.rva)
+			offsetTable.insert("Rva", HexValue(static_cast<int64_t>(offset.rva)));
+
+		if (!offset.signature.empty())
+		{
+			offsetTable.insert("Signature", offset.signature);
+			offsetTable.insert("Resolve", offset.resolve == OffsetResolve::Relative ? "relative" : "direct");
+			offsetTable.insert("DisplacementOffset", offset.displacementOffset);
+			offsetTable.insert("InstructionSize", offset.instructionSize);
+		}
+
+		offsetTables.insert(offset.name, std::move(offsetTable));
+	}
+
+	toml::table namePoolTable{
+		{ "AutoDetect", detectNamePool },
+		{ "BlocksOffset", HexValue(namePool.blocksOffset) },
+		{ "EntryHeaderOffset", HexValue(namePool.entryHeaderOffset) },
+		{ "LengthShift", namePool.lengthShift },
+		{ "EntryStride", namePool.entryStride },
+		{ "BlockBits", namePool.blockBits },
+		{ "LegacyChunksOffset", HexValue(namePool.legacyChunksOffset) },
+		{ "LegacyNameOffset", HexValue(namePool.legacyNameOffset) },
+	};
+
+	toml::table objectArrayTable{
+		{ "AutoDetect", detectObjectArray },
+		{ "Chunked", objectArray.chunked },
+		{ "ObjectsOffset", HexValue(objectArray.objectsOffset) },
+		{ "MaxElementsOffset", HexValue(objectArray.maxElementsOffset) },
+		{ "NumElementsOffset", HexValue(objectArray.numElementsOffset) },
+		{ "MaxChunksOffset", HexValue(objectArray.maxChunksOffset) },
+		{ "NumChunksOffset", HexValue(objectArray.numChunksOffset) },
+		{ "ElementsPerChunk", HexValue(objectArray.elementsPerChunk) },
+		{ "ItemStride", objectArray.itemStride },
+		{ "ObjectPointerOffset", HexValue(objectArray.objectPointerOffset) },
+		{ "PackedItems", objectArray.packedItems },
+		{ "ChunkPadding", HexValue(static_cast<int64_t>(objectArray.chunkPadding)) },
+		{ "PointerXorKey", HexValue(static_cast<int64_t>(objectArray.pointerXorKey)) },
+	};
+
+	toml::table overrideTable;
+
+	for (const auto& [memberPath, value] : memberOffsetOverrides)
+		overrideTable.insert(memberPath, HexValue(value));
+
+	toml::table document{
+		{ "Engine", std::move(engine) },
+		{ "Offsets", std::move(offsetTables) },
+		{ "NamePool", std::move(namePoolTable) },
+		{ "ObjectArray", std::move(objectArrayTable) },
+		{ "MemberOffsets", std::move(overrideTable) },
+	};
+
+	std::ofstream file(path);
+	if (!file)
+		return false;
+
+	file << document << '\n';
+
+	return static_cast<bool>(file);
+}
+
+const OffsetLocation* EngineConfig::FindOffset(const std::string& name) const
+{
+	for (const auto& offset : offsets)
+	{
+		if (offset.name == name)
+			return &offset;
+	}
+
+	return nullptr;
+}
