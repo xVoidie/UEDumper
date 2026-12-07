@@ -15,7 +15,9 @@
 #include "Core/Properties/StructProperty.hpp"
 #include "Core/Reflection/BasicTypes.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <sstream>
 #include <utility>
 
@@ -482,10 +484,16 @@ namespace TypeResolver
 		while (std::getline(stream, segment, '/'))
 			segments.push_back(segment);
 
-		if (segments.empty())
-			return packageName.substr(1);
+		std::string name = segments.empty() ? packageName.substr(1) : segments.size() < 2 ? segments[0]
+		                                                                                  : segments[1];
 
-		return segments.size() < 2 ? segments[0] : segments[1];
+		std::ranges::replace_if(name, [](const unsigned char character)
+		                        { return !std::isalnum(character) && character != '_'; }, '_');
+
+		if (!name.empty() && std::isdigit(static_cast<unsigned char>(name.front())))
+			name.insert(name.begin(), '_');
+
+		return name;
 	}
 
 	std::string FunctionFlagsString(const uint32_t functionFlags)

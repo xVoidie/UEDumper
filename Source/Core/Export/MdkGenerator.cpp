@@ -396,6 +396,9 @@ namespace MdkGenerator
 			stream << "namespace MDKLayout\n{\n";
 			stream << "\tenum class NamePoolKind\n\t{\n\t\tPool,\n\t\tLegacyFlat,\n\t\tLegacyChunked,\n\t\tLegacyChunkTable,\n\t};\n\n";
 
+			const auto hex = [](const int64_t value)
+			{ return value < 0 ? std::format("-0x{:X}", -value) : std::format("0x{:X}", value); };
+
 			stream << std::format("\tconstexpr uint64_t gObjectsRva = 0x{:X};\n", testTarget.gObjectsRva);
 			stream << std::format("\tconstexpr uint64_t gNamesRva = 0x{:X};\n", testTarget.gNamesRva);
 			stream << std::format("\tconstexpr uint64_t gWorldRva = 0x{:X};\n\n", testTarget.gWorldRva);
@@ -403,22 +406,22 @@ namespace MdkGenerator
 			stream << std::format("\tconstexpr bool objectsChunked = {};\n", objectArray.chunked);
 			stream << std::format("\tconstexpr bool objectsInlineChunks = {};\n", objectArray.inlineChunks);
 			stream << std::format("\tconstexpr bool objectsPackedItems = {};\n", objectArray.packedItems);
-			stream << std::format("\tconstexpr int objectsOffset = 0x{:X};\n", objectArray.objectsOffset);
-			stream << std::format("\tconstexpr int numElementsOffset = 0x{:X};\n", objectArray.numElementsOffset);
+			stream << std::format("\tconstexpr int objectsOffset = {};\n", hex(objectArray.objectsOffset));
+			stream << std::format("\tconstexpr int numElementsOffset = {};\n", hex(objectArray.numElementsOffset));
 			stream << std::format("\tconstexpr int elementsPerChunk = 0x{:X};\n", objectArray.elementsPerChunk);
 			stream << std::format("\tconstexpr int itemStride = {};\n", objectArray.itemStride);
-			stream << std::format("\tconstexpr int objectPointerOffset = 0x{:X};\n", objectArray.objectPointerOffset);
+			stream << std::format("\tconstexpr int objectPointerOffset = {};\n", hex(objectArray.objectPointerOffset));
 			stream << std::format("\tconstexpr uint64_t chunkPadding = 0x{:X};\n", objectArray.chunkPadding);
 			stream << std::format("\tconstexpr uint64_t pointerXorKey = 0x{:X};\n\n", objectArray.pointerXorKey);
 
 			stream << std::format("\tconstexpr NamePoolKind namePoolKind = NamePoolKind::{};\n", namePoolKindName);
-			stream << std::format("\tconstexpr int blocksOffset = 0x{:X};\n", namePool.blocksOffset);
-			stream << std::format("\tconstexpr int entryHeaderOffset = 0x{:X};\n", namePool.entryHeaderOffset);
+			stream << std::format("\tconstexpr int blocksOffset = {};\n", hex(namePool.blocksOffset));
+			stream << std::format("\tconstexpr int entryHeaderOffset = {};\n", hex(namePool.entryHeaderOffset));
 			stream << std::format("\tconstexpr int lengthShift = {};\n", namePool.lengthShift);
 			stream << std::format("\tconstexpr int entryStride = {};\n", namePool.entryStride);
 			stream << std::format("\tconstexpr int blockBits = {};\n", namePool.blockBits);
-			stream << std::format("\tconstexpr int legacyChunksOffset = 0x{:X};\n", namePool.legacyChunksOffset);
-			stream << std::format("\tconstexpr int legacyNameOffset = 0x{:X};\n", namePool.legacyNameOffset);
+			stream << std::format("\tconstexpr int legacyChunksOffset = {};\n", hex(namePool.legacyChunksOffset));
+			stream << std::format("\tconstexpr int legacyNameOffset = {};\n", hex(namePool.legacyNameOffset));
 			stream << std::format("\tconstexpr bool casePreservingName = {};\n\n", config.features.casePreservingName);
 
 			stream << std::format("\tconstexpr int nameSize = {};\n", offsets.name.record.size);
@@ -426,10 +429,10 @@ namespace MdkGenerator
 			stream << std::format("\tconstexpr int nameNumberOffset = {};\n", offsets.name.number);
 			stream << std::format("\tconstexpr int nameDisplayIndexOffset = {};\n\n", offsets.name.displayIndex);
 
-			stream << std::format("\tconstexpr int objectClassOffset = 0x{:X};\n", offsets.object.classPrivate);
-			stream << std::format("\tconstexpr int objectOuterOffset = 0x{:X};\n", offsets.object.outerPrivate);
-			stream << std::format("\tconstexpr int objectNameOffset = 0x{:X};\n", offsets.object.namePrivate);
-			stream << std::format("\tconstexpr int structSuperOffset = 0x{:X};\n", offsets.structure.superStruct);
+			stream << std::format("\tconstexpr int objectClassOffset = {};\n", hex(offsets.object.classPrivate));
+			stream << std::format("\tconstexpr int objectOuterOffset = {};\n", hex(offsets.object.outerPrivate));
+			stream << std::format("\tconstexpr int objectNameOffset = {};\n", hex(offsets.object.namePrivate));
+			stream << std::format("\tconstexpr int structSuperOffset = {};\n", hex(offsets.structure.superStruct));
 			stream << std::format("\tconstexpr int worldLevelCollectionsOffset = {};\n", WorldLevelCollectionsOffset(database));
 			stream << "}\n";
 
