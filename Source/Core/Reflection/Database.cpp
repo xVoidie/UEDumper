@@ -531,25 +531,30 @@ namespace Reflection
 				}
 			}
 
-			const auto resolveType = [this, &package](FieldType& type)
+			const auto resolveType = [this, &package](this const auto& self, FieldType& type, const bool isSubType) -> void
 			{
-				if (!type.clickable)
-					return;
+				const auto* info = type.clickable ? FindType(type.name) : nullptr;
 
-				const auto* info = FindType(type.name);
-				if (!info)
-					return;
+				if (info)
+				{
+					type.info = info;
 
-				type.info = info;
-				AddDependency(package, *info);
+					const bool isPointer = type.kind == PropertyKind::ObjectProperty || type.kind == PropertyKind::ClassProperty;
+
+					if (!isSubType || !isPointer)
+						AddDependency(package, *info);
+				}
+
+				for (auto& subType : type.subTypes)
+					self(subType, true);
 			};
 
 			for (auto* function : package.functions)
 			{
-				resolveType(function->returnType);
+				resolveType(function->returnType, false);
 
 				for (auto& parameter : function->parameters)
-					resolveType(parameter.type);
+					resolveType(parameter.type, false);
 			}
 
 			for (auto& enumeration : package.enums)

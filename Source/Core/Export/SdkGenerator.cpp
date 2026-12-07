@@ -1161,6 +1161,10 @@ namespace SdkGenerator
 
 		masterHeader << MasterHeaderPreamble;
 
+		if (isInternal)
+			masterHeader << "#include \"SDK/Offsets.h\"\n"
+			             << std::endl;
+
 		std::vector<PackageSorter::MergedPackage> mergedPackages;
 		const auto sortedPackages = PackageSorter::Sort(database, mergedPackages, progress);
 
