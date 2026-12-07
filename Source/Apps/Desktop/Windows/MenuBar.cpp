@@ -6,6 +6,7 @@
 #include "Apps/Desktop/Windows/ProjectPicker.hpp"
 #include "Apps/Desktop/Workspace.hpp"
 #include "Core/Dump/NameDump.hpp"
+#include "Core/Dump/ObjectDump.hpp"
 #include "Core/Dump/StructDefinitionsDump.hpp"
 #include "Core/Export/DumpspaceGenerator.hpp"
 #include "Core/Export/FeatureFlags.hpp"
@@ -136,6 +137,27 @@ namespace
 		    "FNames.txt written to " + Session::ProjectDirectory().string());
 	}
 
+	void GenerateObjects()
+	{
+		RunExport(
+		    "Generating GObjects dump", [](DumpProgress& progress, std::string& error)
+		    {
+			    auto* engine = Session::GetEngine();
+
+			    if (!engine)
+			    {
+				    error = "The GObjects dump needs the game attached and dumped.";
+				    return false;
+			    }
+
+			    if (ObjectDump::Generate(*engine, Session::ProjectDirectory(), progress))
+				    return true;
+
+			    error = "Writing GObjects.txt failed. The log has the details.";
+			    return false; },
+		    "GObjects.txt written to " + Session::ProjectDirectory().string());
+	}
+
 	void SaveProject()
 	{
 		const auto path = Session::ProjectDirectory() / (State::projectName + ".uedproj");
@@ -237,6 +259,8 @@ namespace
 			GenerateDumpspace();
 		else if (action == "generate_fnames")
 			GenerateNames();
+		else if (action == "generate_gobjects")
+			GenerateObjects();
 		else if (action == "engine_config")
 			OpenEngineConfig();
 		else if (action == "export_log")

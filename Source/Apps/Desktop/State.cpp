@@ -96,6 +96,8 @@ void State::Bind(Rml::DataModelConstructor& constructor)
 
 	constructor.BindFunc("has_packages", [](Rml::Variant& value)
 	                     { value = HasPackages(); });
+	constructor.BindFunc("has_engine", [](Rml::Variant& value)
+	                     { value = Session::GetEngine() != nullptr; });
 	constructor.BindFunc("engine_version", [](Rml::Variant& value)
 	                     { value = EngineVersionText(); });
 	constructor.BindFunc("engine_short", [](Rml::Variant& value)

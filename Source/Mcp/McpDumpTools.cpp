@@ -3,6 +3,7 @@
 #include "Core/Dump/DumpProgress.hpp"
 #include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Dump/NameDump.hpp"
+#include "Core/Dump/ObjectDump.hpp"
 #include "Core/Dumpspace/DumpspaceConfigs.hpp"
 #include "Core/Engine/Engine.hpp"
 #include "Core/Export/DumpspaceGenerator.hpp"
@@ -40,7 +41,7 @@ namespace
 	constexpr uint64_t outParameterFlag = 0x100;
 	constexpr uint64_t returnParameterFlag = 0x400;
 
-	const std::vector<std::string> generateOutputs{ "sdk", "internal_sdk", "mdk", "dumpspace", "names" };
+	const std::vector<std::string> generateOutputs{ "sdk", "internal_sdk", "mdk", "dumpspace", "names", "objects" };
 
 	std::string Lowercase(std::string_view text)
 	{
@@ -434,6 +435,17 @@ namespace
 			return directory;
 		}
 
+		if (output == "objects")
+		{
+			if (!context.engine)
+				return std::unexpected("The GObjects dump needs the running game. Run dump first.");
+
+			if (!ObjectDump::Generate(*context.engine, directory, progress))
+				return std::unexpected("Writing GObjects.txt failed. get_log has the details.");
+
+			return directory / "GObjects.txt";
+		}
+
 		if (!NameDump::Generate(*context.names, directory, progress))
 			return std::unexpected("Writing FNames.txt failed. get_log has the details.");
 
@@ -788,8 +800,8 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 	server.AddTool({
 	    "generate",
 	    "Writes outputs from the current dump into the project folder: sdk (external SDK headers), internal_sdk (DLL SDK with "
-	    "callable functions), mdk (memory development kit for external tools), dumpspace (Dumpspace JSON files) and names "
-	    "(FNames.txt). Runs to completion before returning; UEDumper's window doesn't respond meanwhile.",
+	    "callable functions), mdk (memory development kit for external tools), dumpspace (Dumpspace JSON files), names "
+	    "(FNames.txt) and objects (GObjects.txt: index, address and full name of every object; needs the running game). Runs to completion before returning; UEDumper's window doesn't respond meanwhile.",
 	    {
 	        { "type", "object" },
 	        {
