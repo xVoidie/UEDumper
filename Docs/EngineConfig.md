@@ -1,0 +1,149 @@
+# Engine config
+Each game gets one `.toml` file describing its engine. Everything except `Offsets` is optional and falls back to the defaults for the version; `EngineConfig::Save` writes all values out.
+
+```toml
+[Engine]
+Version = "Auto"          # "Auto" detects it in the game and measures the member offsets; "4.0" to "5.9" uses that version's layout as is
+DetectedVersion = "5.3"   # written with Auto: the version found last, used when generating from a saved project
+Abi = "msvc"              # or "itanium"
+CasePreservingName = false
+OutlineNumber = false
+ShortPropertySizes = false  # 16-bit ArrayDim and ElementSize (Sea of Thieves)
+ProcessEventIndex = -1    # UObject vtable index of ProcessEvent for the internal SDK; -1 finds it in the game
+DrawTransitionIndex = -1  # UGameViewportClient vtable index of DrawTransition; -1 finds it in the game
+
+[Offsets.GNames]
+Rva = 0x8A0B840
+
+[Offsets.GObjects]
+Signature = "48 8B 05 ? ? ? ? 48 8B 0C C8"
+Resolve = "relative"      # rip-relative: match + DisplacementOffset, then + InstructionSize
+DisplacementOffset = 3
+InstructionSize = 7
+
+[NamePool]
+AutoDetect = true
+Kind = "pool"             # FNamePool (4.23+), or "legacy-flat", "legacy-chunked", "legacy-chunk-table" for older name arrays
+
+[ObjectArray]
+AutoDetect = true
+InlineChunks = false      # chunk pointers stored in GObjects itself, with the count at +0x1000 (4.8 to 4.10)
+PointerXorKey = 0x0
+
+[MemberOffsets]
+"UObject.ClassPrivate" = 0x10
+"FProperty.Offset_Internal" = 0x4C
+
+[Decryption]
+Script = "Decryption/Game.lua"  # relative to the Configs folder
+```
+
+Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. With `Version = "Auto"`, the version is read from the engine's branch string in the game (`++UE4+Release-4.27`), and the member offsets are then measured on the live objects, so games that changed the engine's layout dump without hand-written offsets. `[MemberOffsets]` overrides single members and always wins; overridden members, and members the decryption script hooks, aren't measured.
+
+The measurement follows known objects and their relations:
+
+| Members | Measured from |
+|---|---|
+| `UObject.ClassPrivate`, `InternalIndex`, `NamePrivate`, `OuterPrivate`, `ObjectFlags` | The class pointer chain ending in the `Class` class, the object's own array index, names that resolve to identifiers, pointers to other objects, and a small bit mask most objects share |
+| `UStruct.SuperStruct`, `Children`, `ChildProperties`, `PropertiesSize`, `MinAlignment`, `UField.Next` | `Class` → `Struct` → `Field` (or `Character` → `Pawn` → `Actor`), the first field a class owns, sibling functions linking to each other, `FColor`/`FGuid` sizes 4 and 0x10, `FTransform` and `APlayerController` alignment |
+| `FField.ClassPrivate`, `NamePrivate`, `Next`, `FFieldClass.Name` | The first fields of `FGuid` and `FVector` (`A` → `B`, `X` → `Y`) and their `*Property` field classes |
+| `UEnum.Names` | Enums whose name arrays start with a readable name |
+| `UClass.ClassCastFlags`, `ClassDefaultObject` | `AActor`'s `CASTCLASS_AActor` next to `UClass`'s own cast flags (`UScriptStruct` and `UEnum` before 4.12), and `AActor`/`UObject` pointing to `Default__Actor`/`Default__Object`; `ClassFlags` and `ClassWithin` move with the cast flags |
+| `UFunction.FunctionFlags`, `Func` | `WasInputKeyJustReleased`'s flags and an exec function's, and the code pointer every function carries |
+| `Property.ElementSize`, `ArrayDim`, `Offset_Internal`, `PropertyFlags` | The `FGuid` and `FColor` members (size 4, one element, offsets 0, 1 and 8, their flags) |
+| `ObjectPropertyBase.PropertyClass`, `StructProperty.Struct`, `ByteProperty.Enum`, `EnumProperty`, `BoolProperty`, `ArrayProperty.Inner` | `AController::PlayerState`/`Pawn`, `FTwoVectors`, `FCollisionResponseContainer`, `CreationMethod`/`AutoPossessAI`, a native bool of `UEngine`, `UGameViewportClient::DebugProperties` |
+
+Members that aren't measured themselves move with their neighbours: the other property classes with `PropertyClass`, the other `UFunction` members with `FunctionFlags`, `UEnum.CppForm` with `Names`. The values that differ from the version's layout go to `[MeasuredMemberOffsets]` in the saved project, so generating from it later uses them, and the detection summary lists them. In the engine config dialog, *Find offsets* measures them too and lists each one, highlighting the ones that differ from the layout along with the layout's value; *Save* stores those. Detection is skipped when the decryption script decrypts `UObject.ClassPrivate`, `NamePrivate` or `OuterPrivate`, since every measurement reads those.
+
+## Finding GNames, GObjects, GWorld, ProcessEvent and DrawTransition
+GNames and GObjects that the config leaves empty are searched for before the engine is set up, and GWorld once the objects can be read. The search reads the main module's code and data once and validates every candidate with the same detection that reads the layouts:
+
+- **GNames**: every global the code references through a RIP-relative `lea`, `mov`, `cmp` and similar is tried as an `FNamePool`, as an older name array, and as a pointer to either. Candidates are ranked by how many pool blocks start with a valid entry, then by how often they're referenced, and when GObjects is known, the pool that names its first object `CoreUObject` wins. When nothing is referenced directly, the globals used in the functions that reference strings like `ERROR_NAME_SIZE_EXCEEDED` or `FName::AppendString` are tried (functions come from `.pdata`, or a window around the reference on ELF), and last every pointer in writable data that leads to a `None` entry.
+- **GObjects**: every slot in writable data, and every referenced global, that holds an array pointer and a sane count header is read as an object array. It needs a recognized item layout and either 16 of its first 32 objects with a vtable in the module, or a first object that is the `CoreUObject` package; the most convincing array wins.
+- **GWorld**: the one global in writable data that holds a loaded `World` (not its default object). When several do, the one used next to the `UEngine::GetWorldFromContextObject` message or `r.OneFrameThreadLag` is taken.
+- **ProcessEvent**: the function at the ProcessEvent vtable index of the first object, jump thunks followed.
+- **DrawTransition**: `UGameViewportClient::DrawTransition` and its vtable index. The function that references the loading screen strings (`LoadingMessage`, `SavingMessage`, `ConnectingMessage` and so on; split-off `.pdata` fragments count toward their parent function) is looked for among `Default__GameViewportClient`'s vtable entries 0x40 to 0xBF, directly or through up to four calls or jumps, entries that reach it in fewer steps first. Known DrawTransition prologues are the fallback. The index goes to `[Engine] DrawTransitionIndex`.
+
+These run with every engine setup that lacks them, and what's found is kept like GNames and GObjects. `SDK/Offsets.h` gets `ProcessEvent`, `DrawTransition` and `DrawTransitionIndex`, and the Dumpspace offsets `OFFSET_PROCESSEVENT`, `OFFSET_DRAWTRANSITION` and `INDEX_DRAWTRANSITION`.
+
+Two members the engine doesn't reflect are measured on the live objects and added to the dumped classes, so the SDK, the MDK and Dumpspace have them: `ULevel::Actors` (the first array between the `FURL` and `OwningWorld` that starts with an actor) and `AActor::OwnedComponents`. For that one, every candidate container between `RootComponent` and the component arrays has to hold the actor's root component and only components whose outer is the actor; up to 400 actors (or actor default objects in a menu) vote, and the element stride tells a `TArray` (8 bytes) from a `TSet` (16).
+
+Encrypted globals aren't found this way; set them in the config or find them with `Find` hooks in the decryption script. A GWorld that the script decrypts is never searched for generically.
+
+## Decryption
+Games that encrypt pointers, indexes or names get a Lua script under `[Decryption] Script`. Every read the dumper makes goes through one override layer, so the script can replace any value before it is used. It fills the `Decrypt` table; each hook gets the value as read and the address it was read from, and returns the decrypted value. A hook may ignore the value and compute the result itself, for example from wider encrypted data it reads through `Process`:
+
+```lua
+Decrypt["GObjects.Objects"] = function(value, address)
+	return value ~ 0x8375
+end
+
+Decrypt["UObject.ClassPrivate"] = function(value, address)
+	return (value ~ Process.ReadU64(Process.Base() + 0x5A1B2C0)) & 0x0000FFFFFFFFFFFF
+end
+
+Decrypt["FName.Entry"] = function(bytes, index)
+	local decrypted = {}
+
+	for position = 1, #bytes do
+		decrypted[position] = string.char(bytes:byte(position) ~ 0x2A)
+	end
+
+	return table.concat(decrypted)
+end
+```
+
+| Hook | Value |
+|---|---|
+| Any `[MemberOffsets]` name (`UObject.ClassPrivate`, `UObject.OuterPrivate`, `UStruct.SuperStruct`, `FField.Next`, `FProperty.Offset_Internal`, `FName.ComparisonIndex`, `FName.Number` and the rest) | The member as read, zero-extended to 64 bits; the result is cut back to the member's size. The address is the object plus the member offset |
+| `UObject.NamePrivate`, `FField.NamePrivate`, `FFieldClass.Name` | The first 8 bytes of that object's FName as one value (`ComparisonIndex` in the low half, `Number` in the high half); returns them decrypted. Each owner can use its own scheme. The `FName.*` member hooks apply to every FName afterwards |
+| `GObjects.Address`, `GNames.Address` | The resolved GObjects and GNames address, for globals that only hold an encrypted pointer to the real array or pool. Applied before layout detection |
+| `GObjects.Objects` | The object list pointer (after `PointerXorKey`) |
+| `GObjects.Chunk` | Each chunk pointer of a chunked object array |
+| `GObjects.Item` | The `UObject*` taken from an `FUObjectItem` |
+| `GObjects.ItemAddress` | `function(itemAddress, index)`: where the `FUObjectItem` of that index is (0 when no chunk was found), for arrays with scrambled index math. When set, objects are read one by one instead of in bulk |
+| `GObjects.NumElements`, `GObjects.MaxElements`, `GObjects.NumChunks` | The object array counts |
+| `GNames.Block` | Name pool block pointers, and the chunk table and chunk pointers of the older name arrays |
+| `GNames.Entry` | `FNameEntry*` pointers of the older name arrays |
+| `GNames.EntryAddress` | `function(entryAddress, index)`: where the entry of that name index is (0 when no block was found), for pools that compute entry pointers differently. The header and name hooks still run on that entry |
+| `GNames.Resolve` | `function(index)`: the whole name as a string, or nil to read it from the pool as usual |
+| `FName.Header` | The 16-bit name pool entry header (wide flag and length) |
+| `FName.Character` | `function(character, position, length, wide)`: one name character before UTF-16 decoding (a byte, or a 16-bit unit when `wide` is true), its position and the name's length in characters; returns the decrypted character. Runs before `FName.Entry`. Older name arrays pass the whole 1024-byte buffer |
+| `FName.Entry` | `function(bytes, index)`: the raw name bytes before UTF-16 decoding (the whole 1024-byte buffer for the older name arrays, cut at the first zero afterwards) |
+| `GWorld` | The world pointer read from GWorld |
+
+Games whose globals the generic search can't find (see [Finding GNames, GObjects, GWorld, ProcessEvent and DrawTransition](#finding-gnames-gobjects-gworld-processevent-and-drawtransition)) can find them in the script. `Find["GNames"]`, `Find["GObjects"]` and `Find["GWorld"]` take no arguments and return the address to store as that offset (before the `.Address` hooks), or nil when nothing was found; when one is set, the generic search for that global is skipped. `Process.FindPattern(signature)` returns every match of an IDA-style signature in the main module's code, so a hook can check each match itself:
+
+```lua
+Find["GNames"] = function()
+	for _, match in ipairs(Process.FindPattern("48 8D 0D ? ? ? ? E8 ? ? ? ? C6 05 ? ? ? ? 01")) do
+		local pool = match + 7 + Process.ReadI32(match + 3)
+
+		if Process.ReadU64(pool + 0x10) ~= 0 then
+			return pool
+		end
+	end
+end
+```
+
+Hooks run in their own Lua state with the `Process` functions, `Bits`, `Hex` and `Log`, and are called one at a time; Lua tables keep state between calls, such as per-object caches of decrypted headers. An unknown hook name stops the engine setup; a hook that fails or returns the wrong type is logged once and the raw value is used. Apart from the two address hooks, layout auto-detection reads raw values, so for games with encrypted names or objects turn `AutoDetect` off and set the layouts in the config. The plain SDK headers only describe the layout and don't decrypt.
+
+### Decryption in the MDK and the internal SDK
+When the config has a decryption script, generating the MDK or the internal SDK translates it to C++, into `Runtime/Decryption.hpp` (MDK) or `SDK/Decryption.h` (internal SDK, which reads memory directly). The translation fails the MDK with the line and the reason when the script uses something outside this subset:
+
+- Integers are 64-bit with Lua's wrap-around, shift, comparison, `//` and `%` rules; booleans; tables of integers indexed by integers (`{}`, `{1, 2}`, `t[k]`, `t[k] = v`, `t[k] = nil`, `t[k] == nil`). No floats, strings, `/`, `^`, `..` or `#`.
+- `if`, `while`, numeric `for` with a constant step, `do`, `break`, `return` with several values, and `a and b or c` as a conditional value. Conditions have to be booleans.
+- Functions are defined at the top of the script, take integers, and can't call themselves. Hooks are assigned at the top as `Decrypt["Name"] = function(...)`. `Find` hooks are left out; only the dumper runs them.
+- `Process.Base`, `Process.Read*` (integer reads), the `Bits` functions except `Pshufb`, `math.min` and `math.max`. `Log` and `print` calls are dropped.
+- Top-level constants become `constexpr`; other top-level code runs once in `MDKDecryption::Initialize()`.
+
+`GNames.Resolve` and `FName.Entry` work on strings and can't be translated; decrypt names with `FName.Character` instead. The members the MDK reads (`UObject.ClassPrivate`, FName members and any other hooked member) carry their decrypt function, so `Get` returns decrypted values.
+
+The MDK also gets `Runtime/Runtime.hpp` (`MDKRuntime`), which reads GObjects and GNames through the same hooks: `Initialize`, `ObjectCount`, `ObjectAt`, `Objects`, `ResolveName`, `NameOf`, `PathName`, `FullName`, `ClassOf`, `OuterOf`, `IsA`, `FindObject(path)`, `FindObject<T>(path)`, `FindObjectsOfClass` and `FindWorld`. `FindWorld` uses GWorld when it is set, and otherwise searches GObjects for a `World` whose `LevelCollections` holds levels, for games that encrypt GWorld. The MDK test program uses it when neither `--gworld` nor `--world` is given.
+
+In the internal SDK, `UObject::ObjectCount`, `ObjectAt`, `FindObject`, `GetName`, `GetPathName`, `GetClass`, `GetOuter`, `IsA` and `FName::ToString` go through the hooks. The `UObject` fields themselves are the raw memory, so read the class, outer and name through those functions. Members whose configured offset lies outside the game's `UObject`, `UField` or `UStruct` size (offsets that only key a hook) are left out of the struct layouts.
+
+With `AutoDetect` on, the name and object array layouts are read from the game itself instead of being picked by engine version. The detection covers the layouts used from UE 4.0 to 5.9:
+
+- **Name pool:** the FNamePool (blocks offset, entry header, length shift, stride, block bits). Without one, it falls back to the older name arrays: chunks stored inline (stock 4.0 to 4.22), a pointer to a chunk table or a flat array, with the name at any offset from +0x0C.
+- **Object array:** a `TArray<UObject*>` (4.0 to 4.7), chunks stored inline (4.8 to 4.10), a flat array with the counts after the array pointer (4.11 to 4.19) or in front of it, and chunked arrays (4.20 and later, with the counts reordered in 5.8). Also detected: the `FUObjectItem` stride (8 for bare `UObject*` arrays, 16 in 4.11 and 4.12), where the `UObject*` sits, and packed items.
