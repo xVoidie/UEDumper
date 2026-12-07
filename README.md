@@ -23,7 +23,7 @@
 <li>Rich GUI built with RmlUi, with a dark and a light theme.</li>
 <li>Unreal Engine 4.0 - 5.9 support. The engine version is detected in the game and the member offsets are measured on the live objects, so games with a modified engine dump without hand-written offsets.</li>
 <li>Runs on Windows and Linux, including games running under Wine or Proton.</li>
-<li>Finds GNames, GObjects, GWorld, ProcessEvent and DrawTransition in the game by itself.</li>
+<li>Automatically finds GNames, GObjects, GWorld, ProcessEvent and DrawTransition.</li>
 <li>One engine config file per game instead of recompiling. Configs other users uploaded to Dumpspace can be downloaded and used directly.</li>
 <li>Lua decryption scripts for games that encrypt pointers, indexes or names. They are translated to C++ for the MDK and the internal SDK.</li>
 <li>SDK generator and editor.</li>
@@ -35,7 +35,7 @@
 <li>Command line tool and an MCP server for automation.</li>
 </ul>
 <h2>Getting Started</h2>
-<p>For most games, UEDumper finds everything it needs on its own: attach to the game, keep the engine version on <strong>Auto</strong> and dump. You only have to reverse the game yourself when it hides the information stated below.</p>
+<p>For most games, UEDumper finds everything it needs automatically: attach to the game, keep the engine version on <strong>Auto</strong> and dump. You only have to reverse the game yourself when it hides the information stated below.</p>
 <ol>
 <li>UE Version
 <ul>
@@ -45,7 +45,7 @@
 </li>
 <li>&nbsp;Offsets or signatures<br />
 <ul>
-<li>GObjects, GNames, GWorld, ProcessEvent and DrawTransition are searched for in the game when the config leaves them empty.</li>
+<li>GObjects, GNames, GWorld, ProcessEvent and DrawTransition are found automatically when the config leaves them empty.</li>
 <li>Encrypted globals aren't found this way. Set them as RVAs or signatures, or find them with <code>Find</code> hooks in the decryption script. Here is a <a href="https://www.youtube.com/watch?v=Iyie3LD9W8Y">link</a>&nbsp;for help getting the GWorld offset.</li>
 </ul>
 </li>
