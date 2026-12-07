@@ -5,6 +5,7 @@
 #include <cstring>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -14,14 +15,18 @@ class MemberOffsets;
 
 enum class DecryptionPoint
 {
+	GObjectsAddress,
 	GObjectsObjects,
 	GObjectsChunk,
 	GObjectsItem,
+	GObjectsItemAddress,
 	GObjectsNumElements,
 	GObjectsMaxElements,
 	GObjectsNumChunks,
+	GNamesAddress,
 	GNamesBlock,
 	GNamesEntry,
+	GNamesEntryAddress,
 	FNameHeader,
 	GWorld,
 	Count,
@@ -34,28 +39,40 @@ public:
 
 	using NameHook = std::function<std::string(std::string bytes, uint32_t index)>;
 
+	using ResolveHook = std::function<std::optional<std::string>(uint32_t index)>;
+
 	static constexpr std::array<std::string_view, static_cast<size_t>(DecryptionPoint::Count)> pointNames{
+		"GObjects.Address",
 		"GObjects.Objects",
 		"GObjects.Chunk",
 		"GObjects.Item",
+		"GObjects.ItemAddress",
 		"GObjects.NumElements",
 		"GObjects.MaxElements",
 		"GObjects.NumChunks",
+		"GNames.Address",
 		"GNames.Block",
 		"GNames.Entry",
+		"GNames.EntryAddress",
 		"FName.Header",
 		"GWorld",
 	};
 
 	static constexpr std::string_view nameEntryHook = "FName.Entry";
 
+	static constexpr std::string_view resolveHookName = "GNames.Resolve";
+
 	void SetHook(const std::string& name, ValueHook hook);
 
 	void SetNameHook(NameHook hook);
 
+	void SetResolveHook(ResolveHook hook);
+
 	[[nodiscard]] std::vector<std::string> Bind(MemberOffsets& offsets);
 
 	[[nodiscard]] std::vector<std::string> HookNames() const;
+
+	[[nodiscard]] bool HasHook(const DecryptionPoint point) const { return static_cast<bool>(points[static_cast<size_t>(point)]); }
 
 	[[nodiscard]] uint64_t Apply(const DecryptionPoint point, const uint64_t value, const uint64_t address) const
 	{
@@ -89,9 +106,12 @@ public:
 
 	[[nodiscard]] std::string ApplyName(std::string bytes, const uint32_t index) const { return nameHook ? nameHook(std::move(bytes), index) : bytes; }
 
+	[[nodiscard]] std::optional<std::string> Resolve(const uint32_t index) const { return resolveHook ? resolveHook(index) : std::nullopt; }
+
 private:
 	std::map<std::string, ValueHook> memberHooksByName;
 	std::array<ValueHook, static_cast<size_t>(DecryptionPoint::Count)> points;
 	std::unordered_map<const int*, ValueHook> memberHooks;
 	NameHook nameHook;
+	ResolveHook resolveHook;
 };

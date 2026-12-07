@@ -6,6 +6,7 @@
 #include "Core/Objects/UClass.hpp"
 #include "Core/System/PatternScanner.hpp"
 
+#include <cstring>
 #include <format>
 #include <vector>
 
@@ -71,19 +72,22 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 	if (!gObjectsOffset || !gObjectsOffset->IsSet())
 		return std::unexpected("GObjects isn't set in the engine config.");
 
-	const auto gNames = ResolveOffset(process, *gNamesOffset);
-	if (!gNames)
+	const auto gNamesLocation = ResolveOffset(process, *gNamesOffset);
+	if (!gNamesLocation)
 		return std::unexpected("GNames couldn't be resolved.");
 
-	const auto gObjects = ResolveOffset(process, *gObjectsOffset);
-	if (!gObjects)
+	const auto gObjectsLocation = ResolveOffset(process, *gObjectsOffset);
+	if (!gObjectsLocation)
 		return std::unexpected("GObjects couldn't be resolved.");
 
-	Logger::Log(
-	    LogLevel::Info, "ENGINE", "GNames at 0x%llX, GObjects at 0x%llX", static_cast<unsigned long long>(*gNames),
-	    static_cast<unsigned long long>(*gObjects));
+	const auto gNames = decryption ? decryption->Apply(DecryptionPoint::GNamesAddress, *gNamesLocation, *gNamesLocation) : *gNamesLocation;
+	const auto gObjects = decryption ? decryption->Apply(DecryptionPoint::GObjectsAddress, *gObjectsLocation, *gObjectsLocation) : *gObjectsLocation;
 
-	auto detectionSummary = LayoutDetection::Run(process, *gNames, *gObjects, config);
+	Logger::Log(
+	    LogLevel::Info, "ENGINE", "GNames at 0x%llX, GObjects at 0x%llX", static_cast<unsigned long long>(gNames),
+	    static_cast<unsigned long long>(gObjects));
+
+	auto detectionSummary = LayoutDetection::Run(process, gNames, gObjects, config);
 
 	auto offsets = MemberOffsets::Compute(config);
 
@@ -99,11 +103,11 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		return std::unexpected(std::format("Unknown member offsets in the engine config: {}", names));
 	}
 
-	auto objects = ObjectArray::Read(process, *gObjects, config.objectArray, decryption.get());
+	auto objects = ObjectArray::Read(process, gObjects, config.objectArray, decryption.get());
 	if (!objects)
 		return std::unexpected(objects.error());
 
-	NamePool names(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get());
+	NamePool names(process, gNames, config.namePool, config.features.casePreservingName, decryption.get());
 
 	std::unique_ptr<Engine> engine(
 	    new Engine(process, std::move(config), std::move(offsets), std::move(names), std::move(*objects)));
@@ -140,6 +144,25 @@ FName Engine::ReadName(const uint64_t address) const
 	process.Read(address, nameBytes.data(), nameBytes.size());
 
 	return DecodeName(nameBytes.data(), address);
+}
+
+FName Engine::ReadName(const uint64_t objectAddress, const int& offset) const
+{
+	const uint64_t nameAddress = objectAddress + offset;
+
+	std::vector<uint8_t> nameBytes(static_cast<size_t>(offsets.name.record.size));
+	process.Read(nameAddress, nameBytes.data(), nameBytes.size());
+
+	if (decryption && nameBytes.size() >= sizeof(uint64_t))
+	{
+		uint64_t rawName = 0;
+		std::memcpy(&rawName, nameBytes.data(), sizeof(rawName));
+
+		rawName = decryption->ApplyMember(offset, rawName, nameAddress);
+		std::memcpy(nameBytes.data(), &rawName, sizeof(rawName));
+	}
+
+	return DecodeName(nameBytes.data(), nameAddress);
 }
 
 FName Engine::DecodeName(const uint8_t* bytes, const uint64_t address) const

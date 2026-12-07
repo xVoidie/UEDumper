@@ -63,11 +63,16 @@ A file that doesn't parse is reported in the log with its line and column, and t
 | `Process.IsAttached()`, `Process.Id()`, `Process.Name()` | The attached process |
 | `Process.Base()`, `Process.MainModule()` | Main module base address, or a table with `Name`, `Path`, `Base` and `Size` |
 | `Process.Modules()`, `Process.FindModule(name)` | All loaded modules, or one by file name |
+| `Process.Regions()` | Every mapped memory region as a table with `Base`, `Size`, `Protection` (`rwx` style) and `Path` (empty for anonymous memory) |
 | `Process.ReadU8/U16/U32/U64/I8/I16/I32/I64/Float/Double/Pointer(address)` | Read a value; unreadable memory reads as 0 |
 | `Process.WriteU8/.../Double(address, value)` | Write a value, returns whether it was written |
 | `Process.ReadBytes(address, count)`, `Process.WriteBytes(address, bytes)` | Raw bytes as a Lua string |
 | `Process.ReadString(address, maxLength)`, `Process.ReadWideString(address, maxLength)` | Null-terminated text, UTF-16 converted to UTF-8 |
 | `Hex(value, width)` | Formats a number as `0x…` |
+| `Bits.Rol8/16/32/64(value, count)`, `Bits.Ror8/16/32/64(value, count)` | Rotate within the width; the result is zero-extended |
+| `Bits.Bswap16/32/64(value)` | Byte swap |
+| `Bits.Clmul(a, b)`, `Bits.ClmulHigh(a, b)` | Low and high 64 bits of the carry-less product (`pclmulqdq`) |
+| `Bits.Pshufb(bytes, control)` | `pshufb` on byte strings: each control byte picks `bytes[control & 0xF]`, or zero when its high bit is set |
 | `print(...)`, `Log(...)` | Output returned to the caller; `Log` also writes to UEDumper's log |
 
 After a dump, game objects are typed by the dump. Members are read and written by their C++ name; values follow the member's type:
@@ -235,7 +240,7 @@ Script = "Decryption/Game.lua"  # relative to the Configs folder
 Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the configured version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. `[MemberOffsets]` overrides single members for games that changed them.
 
 ### Decryption
-Games that encrypt pointers, indexes or names get a Lua script under `[Decryption] Script`. Every read the dumper makes goes through one override layer, so the script can replace any value before it is used. It fills the `Decrypt` table; each hook gets the value as read and the address it was read from, and returns the decrypted value:
+Games that encrypt pointers, indexes or names get a Lua script under `[Decryption] Script`. Every read the dumper makes goes through one override layer, so the script can replace any value before it is used. It fills the `Decrypt` table; each hook gets the value as read and the address it was read from, and returns the decrypted value. A hook may ignore the value and compute the result itself, for example from wider encrypted data it reads through `Process`:
 
 ```lua
 Decrypt["GObjects.Objects"] = function(value, address)
@@ -259,18 +264,23 @@ end
 
 | Hook | Value |
 |---|---|
-| Any `[MemberOffsets]` name (`UObject.ClassPrivate`, `UObject.OuterPrivate`, `UStruct.SuperStruct`, `FField.Next`, `FProperty.Offset_Internal`, `FName.ComparisonIndex`, `FName.Number` and the rest) | The member as read, zero-extended to 64 bits; the result is cut back to the member's size |
+| Any `[MemberOffsets]` name (`UObject.ClassPrivate`, `UObject.OuterPrivate`, `UStruct.SuperStruct`, `FField.Next`, `FProperty.Offset_Internal`, `FName.ComparisonIndex`, `FName.Number` and the rest) | The member as read, zero-extended to 64 bits; the result is cut back to the member's size. The address is the object plus the member offset |
+| `UObject.NamePrivate`, `FField.NamePrivate`, `FFieldClass.Name` | The first 8 bytes of that object's FName as one value (`ComparisonIndex` in the low half, `Number` in the high half); returns them decrypted. Each owner can use its own scheme. The `FName.*` member hooks apply to every FName afterwards |
+| `GObjects.Address`, `GNames.Address` | The resolved GObjects and GNames address, for globals that only hold an encrypted pointer to the real array or pool. Applied before layout detection |
 | `GObjects.Objects` | The object list pointer (after `PointerXorKey`) |
 | `GObjects.Chunk` | Each chunk pointer of a chunked object array |
 | `GObjects.Item` | The `UObject*` taken from an `FUObjectItem` |
+| `GObjects.ItemAddress` | `function(itemAddress, index)`: where the `FUObjectItem` of that index is (0 when no chunk was found), for arrays with scrambled index math. When set, objects are read one by one instead of in bulk |
 | `GObjects.NumElements`, `GObjects.MaxElements`, `GObjects.NumChunks` | The object array counts |
 | `GNames.Block` | Name pool block pointers, and the chunk table and chunk pointers of the older name arrays |
 | `GNames.Entry` | `FNameEntry*` pointers of the older name arrays |
+| `GNames.EntryAddress` | `function(entryAddress, index)`: where the entry of that name index is (0 when no block was found), for pools that compute entry pointers differently. The header and name hooks still run on that entry |
+| `GNames.Resolve` | `function(index)`: the whole name as a string, or nil to read it from the pool as usual |
 | `FName.Header` | The 16-bit name pool entry header (wide flag and length) |
 | `FName.Entry` | `function(bytes, index)`: the raw name bytes before UTF-16 decoding (the whole 1024-byte buffer for the older name arrays, cut at the first zero afterwards) |
 | `GWorld` | The world pointer read from GWorld |
 
-Hooks run in their own Lua state with the `Process` functions, `Hex` and `Log`. An unknown hook name stops the engine setup; a hook that fails or returns the wrong type is logged once and the raw value is used. Layout auto-detection reads the game before the hooks are set up, so for games with encrypted names or objects turn `AutoDetect` off and set the layouts in the config. The generated SDK and MDK don't decrypt yet.
+Hooks run in their own Lua state with the `Process` functions, `Bits`, `Hex` and `Log`, and are called one at a time; Lua tables keep state between calls, such as per-object caches of decrypted headers. An unknown hook name stops the engine setup; a hook that fails or returns the wrong type is logged once and the raw value is used. Apart from the two address hooks, layout auto-detection reads raw values, so for games with encrypted names or objects turn `AutoDetect` off and set the layouts in the config. The generated SDK and MDK don't decrypt yet.
 
 With `AutoDetect` on, the name and object array layouts are read from the game itself instead of being picked by engine version. The detection covers the layouts used from UE 4.0 to 5.9:
 

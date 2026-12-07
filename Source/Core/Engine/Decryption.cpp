@@ -22,6 +22,11 @@ void Decryption::SetNameHook(NameHook hook)
 	nameHook = std::move(hook);
 }
 
+void Decryption::SetResolveHook(ResolveHook hook)
+{
+	resolveHook = std::move(hook);
+}
+
 std::vector<std::string> Decryption::Bind(MemberOffsets& offsets)
 {
 	memberHooks.clear();
@@ -67,6 +72,9 @@ std::vector<std::string> Decryption::HookNames() const
 
 	if (nameHook)
 		names.emplace_back(nameEntryHook);
+
+	if (resolveHook)
+		names.emplace_back(resolveHookName);
 
 	return names;
 }

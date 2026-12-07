@@ -61,6 +61,8 @@ public:
 
 	[[nodiscard]] FName ReadName(uint64_t address) const;
 
+	[[nodiscard]] FName ReadName(uint64_t objectAddress, const int& offset) const;
+
 	[[nodiscard]] FName DecodeName(const uint8_t* bytes, uint64_t address) const;
 
 	[[nodiscard]] UObject ObjectAt(int32_t index);

@@ -37,7 +37,7 @@ FName FField::Name() const
 	if (!*this)
 		return {};
 
-	return engine->ReadName(address + engine->Offsets().ffield.namePrivate);
+	return engine->ReadName(address, engine->Offsets().ffield.namePrivate);
 }
 
 std::string FField::NameString() const

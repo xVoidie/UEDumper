@@ -74,6 +74,12 @@ const std::string& NamePool::Resolve(const uint32_t index)
 	if (const auto cached = cache.find(index); cached != cache.end())
 		return cached->second;
 
+	if (decryption)
+	{
+		if (auto resolvedName = decryption->Resolve(index))
+			return cache.emplace(index, std::move(*resolvedName)).first->second;
+	}
+
 	auto name = layout.IsLegacy() ? ReadLegacyEntry(index) : ReadPoolEntry(index);
 
 	return cache.emplace(index, std::move(name)).first->second;
@@ -102,10 +108,11 @@ std::string NamePool::ReadPoolEntry(const uint32_t index) const
 	const uint32_t slotIndex = index & ((1u << layout.blockBits) - 1);
 
 	const auto block = ReadPointer(DecryptionPoint::GNamesBlock, address + layout.blocksOffset + 8ull * blockIndex);
-	if (!block)
-		return {};
+	const uint64_t defaultEntry = block ? block + static_cast<uint64_t>(slotIndex) * layout.entryStride + layout.entryHeaderOffset : 0;
 
-	const uint64_t entry = block + static_cast<uint64_t>(slotIndex) * layout.entryStride + layout.entryHeaderOffset;
+	const auto entry = EntryAddress(defaultEntry, index);
+	if (!entry)
+		return {};
 
 	auto header = process.Read<uint16_t>(entry);
 
@@ -155,16 +162,14 @@ std::string NamePool::ReadLegacyEntry(const uint32_t index) const
 		entryIndex = index % legacyElementsPerChunk;
 
 		const uint64_t chunkTable = layout.kind == NamePoolKind::LegacyChunkTable ? ReadPointer(DecryptionPoint::GNamesBlock, arrayAddress) : arrayAddress;
-		if (!chunkTable)
-			return {};
 
-		entries = ReadPointer(DecryptionPoint::GNamesBlock, chunkTable + 8ull * chunkIndex);
+		if (chunkTable)
+			entries = ReadPointer(DecryptionPoint::GNamesBlock, chunkTable + 8ull * chunkIndex);
 	}
 
-	if (!entries)
-		return {};
+	const auto defaultEntry = entries ? ReadPointer(DecryptionPoint::GNamesEntry, entries + 8ull * entryIndex) : 0;
 
-	const auto entry = ReadPointer(DecryptionPoint::GNamesEntry, entries + 8ull * entryIndex);
+	const auto entry = EntryAddress(defaultEntry, index);
 	if (!entry)
 		return {};
 
@@ -182,6 +187,11 @@ uint64_t NamePool::ReadPointer(const DecryptionPoint point, const uint64_t point
 	const auto pointer = process.Read<uint64_t>(pointerAddress);
 
 	return decryption ? decryption->Apply(point, pointer, pointerAddress) : pointer;
+}
+
+uint64_t NamePool::EntryAddress(const uint64_t defaultEntry, const uint32_t index) const
+{
+	return decryption ? decryption->Apply(DecryptionPoint::GNamesEntryAddress, defaultEntry, index) : defaultEntry;
 }
 
 std::string NamePool::DecryptName(std::string bytes, const uint32_t index) const

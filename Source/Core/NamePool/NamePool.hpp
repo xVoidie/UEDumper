@@ -33,6 +33,8 @@ private:
 
 	[[nodiscard]] uint64_t ReadPointer(DecryptionPoint point, uint64_t pointerAddress) const;
 
+	[[nodiscard]] uint64_t EntryAddress(uint64_t defaultEntry, uint32_t index) const;
+
 	[[nodiscard]] std::string DecryptName(std::string bytes, uint32_t index) const;
 
 	const Process& process;

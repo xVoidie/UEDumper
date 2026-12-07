@@ -3,6 +3,7 @@
 #include <sol/sol.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <format>
 #include <stdexcept>
 #include <string>
@@ -72,6 +73,92 @@ namespace
 		    "Name", module.name, "Path", module.path, "Base", module.baseAddress, "Size", module.size);
 	}
 
+	template <std::unsigned_integral T>
+	int64_t Rotate(const int64_t value, const int count)
+	{
+		return static_cast<int64_t>(std::rotl(static_cast<T>(value), count));
+	}
+
+	template <std::unsigned_integral T>
+	int64_t ByteSwap(const int64_t value)
+	{
+		return static_cast<int64_t>(std::byteswap(static_cast<T>(value)));
+	}
+
+	std::pair<uint64_t, uint64_t> CarrylessMultiply(const uint64_t left, const uint64_t right)
+	{
+		uint64_t low = 0;
+		uint64_t high = 0;
+
+		for (int bit = 0; bit < 64; bit++)
+		{
+			if (!((right >> bit) & 1))
+				continue;
+
+			low ^= left << bit;
+
+			if (bit)
+				high ^= left >> (64 - bit);
+		}
+
+		return { low, high };
+	}
+
+	std::string ShuffleBytes(const std::string& data, const std::string& control)
+	{
+		std::string shuffled(control.size(), '\0');
+
+		for (size_t index = 0; index < control.size(); index++)
+		{
+			const auto selector = static_cast<uint8_t>(control[index]);
+			const size_t sourceIndex = selector & 0x0F;
+
+			if (!(selector & 0x80) && sourceIndex < data.size())
+				shuffled[index] = data[sourceIndex];
+		}
+
+		return shuffled;
+	}
+
+	void RegisterBits(sol::state& lua)
+	{
+		auto bitsTable = lua.create_named_table("Bits");
+
+		bitsTable.set_function("Rol8", [](const int64_t value, const int count)
+		                       { return Rotate<uint8_t>(value, count); });
+		bitsTable.set_function("Rol16", [](const int64_t value, const int count)
+		                       { return Rotate<uint16_t>(value, count); });
+		bitsTable.set_function("Rol32", [](const int64_t value, const int count)
+		                       { return Rotate<uint32_t>(value, count); });
+		bitsTable.set_function("Rol64", [](const int64_t value, const int count)
+		                       { return Rotate<uint64_t>(value, count); });
+		bitsTable.set_function("Ror8", [](const int64_t value, const int count)
+		                       { return Rotate<uint8_t>(value, -count); });
+		bitsTable.set_function("Ror16", [](const int64_t value, const int count)
+		                       { return Rotate<uint16_t>(value, -count); });
+		bitsTable.set_function("Ror32", [](const int64_t value, const int count)
+		                       { return Rotate<uint32_t>(value, -count); });
+		bitsTable.set_function("Ror64", [](const int64_t value, const int count)
+		                       { return Rotate<uint64_t>(value, -count); });
+
+		bitsTable.set_function("Bswap16", [](const int64_t value)
+		                       { return ByteSwap<uint16_t>(value); });
+		bitsTable.set_function("Bswap32", [](const int64_t value)
+		                       { return ByteSwap<uint32_t>(value); });
+		bitsTable.set_function("Bswap64", [](const int64_t value)
+		                       { return ByteSwap<uint64_t>(value); });
+
+		bitsTable.set_function(
+		    "Clmul", [](const int64_t left, const int64_t right)
+		    { return static_cast<int64_t>(CarrylessMultiply(static_cast<uint64_t>(left), static_cast<uint64_t>(right)).first); });
+
+		bitsTable.set_function(
+		    "ClmulHigh", [](const int64_t left, const int64_t right)
+		    { return static_cast<int64_t>(CarrylessMultiply(static_cast<uint64_t>(left), static_cast<uint64_t>(right)).second); });
+
+		bitsTable.set_function("Pshufb", &ShuffleBytes);
+	}
+
 	using AttachedProcess = std::function<const Process&()>;
 
 	template <typename T>
@@ -92,6 +179,8 @@ void ProcessBindings::Register(sol::state& lua, const ScriptEngine::ProcessProvi
 	lua.set_function(
 	    "Hex", [](const uint64_t value, const sol::optional<int> width)
 	    { return std::format("0x{:0{}X}", value, width.value_or(0)); });
+
+	RegisterBits(lua);
 
 	const AttachedProcess attachedProcess = [processProvider]() -> const Process&
 	{
@@ -131,6 +220,22 @@ void ProcessBindings::Register(sol::state& lua, const ScriptEngine::ProcessProvi
 			    modules.add(ModuleTable(lua, module));
 
 		    return modules;
+	    });
+
+	processTable.set_function(
+	    "Regions",
+	    [attachedProcess](sol::this_state state)
+	    {
+		    sol::state_view lua(state);
+		    auto regions = lua.create_table();
+
+		    for (const auto& region : attachedProcess().Regions())
+		    {
+			    regions.add(lua.create_table_with(
+			        "Base", static_cast<int64_t>(region.baseAddress), "Size", static_cast<int64_t>(region.size), "Protection", region.protection, "Path", region.path));
+		    }
+
+		    return regions;
 	    });
 
 	processTable.set_function(

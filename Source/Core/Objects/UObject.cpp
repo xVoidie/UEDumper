@@ -20,7 +20,7 @@ FName UObject::ReadName(const int& offset) const
 	if (!engine || !address || offset < 0)
 		return {};
 
-	return engine->ReadName(address + offset);
+	return engine->ReadName(address, offset);
 }
 
 int32_t UObject::Index() const

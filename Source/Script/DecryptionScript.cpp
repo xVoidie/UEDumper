@@ -94,6 +94,36 @@ namespace
 		};
 	}
 
+	Decryption::ResolveHook MakeResolveHook(const std::shared_ptr<ScriptState>& state, const size_t functionIndex)
+	{
+		return [state, functionIndex](const uint32_t index) -> std::optional<std::string>
+		{
+			const std::scoped_lock lock(state->mutex);
+
+			const std::string hookName(Decryption::resolveHookName);
+			const auto result = state->functions[functionIndex](index);
+
+			if (!result.valid())
+			{
+				const sol::error error = result;
+				ReportOnce(*state, hookName, error.what());
+
+				return std::nullopt;
+			}
+
+			if (result.get_type() == sol::type::lua_nil || result.get_type() == sol::type::none)
+				return std::nullopt;
+
+			if (result.get_type() != sol::type::string)
+			{
+				ReportOnce(*state, hookName, "it has to return a string or nil");
+				return std::nullopt;
+			}
+
+			return result.get<std::string>();
+		};
+	}
+
 	Decryption::NameHook MakeNameHook(const std::shared_ptr<ScriptState>& state, const size_t functionIndex)
 	{
 		return [state, functionIndex](std::string bytes, const uint32_t index)
@@ -172,6 +202,8 @@ std::expected<std::shared_ptr<Decryption>, std::string> DecryptionScript::Load(c
 
 		if (hookName == Decryption::nameEntryHook)
 			decryption->SetNameHook(MakeNameHook(state, functionIndex));
+		else if (hookName == Decryption::resolveHookName)
+			decryption->SetResolveHook(MakeResolveHook(state, functionIndex));
 		else
 			decryption->SetHook(hookName, MakeValueHook(state, functionIndex, hookName));
 	}

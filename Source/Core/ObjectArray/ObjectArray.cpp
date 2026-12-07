@@ -89,6 +89,13 @@ uint64_t ObjectArray::Decrypt(const DecryptionPoint point, const uint64_t value,
 
 uint64_t ObjectArray::ItemAddress(const int32_t index) const
 {
+	const auto itemAddress = DefaultItemAddress(index);
+
+	return Decrypt(DecryptionPoint::GObjectsItemAddress, itemAddress, static_cast<uint64_t>(index));
+}
+
+uint64_t ObjectArray::DefaultItemAddress(const int32_t index) const
+{
 	if (!layout.chunked)
 		return objects + static_cast<uint64_t>(index) * layout.itemStride;
 
@@ -120,6 +127,16 @@ uint64_t ObjectArray::ObjectAddress(const int32_t index) const
 
 std::vector<uint64_t> ObjectArray::ReadAllObjectAddresses() const
 {
+	if (decryption && decryption->HasHook(DecryptionPoint::GObjectsItemAddress))
+	{
+		std::vector<uint64_t> objectAddresses(static_cast<size_t>(numElements));
+
+		for (int32_t index = 0; index < numElements; index++)
+			objectAddresses[index] = ObjectAddress(index);
+
+		return objectAddresses;
+	}
+
 	const auto itemStride = static_cast<size_t>(layout.itemStride);
 
 	std::vector<uint8_t> items(static_cast<size_t>(numElements) * itemStride);

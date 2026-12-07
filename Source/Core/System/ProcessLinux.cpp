@@ -27,6 +27,7 @@ namespace
 		uint64_t start = 0;
 		uint64_t end = 0;
 		uint64_t fileOffset = 0;
+		std::string permissions;
 		std::string path;
 	};
 
@@ -162,7 +163,7 @@ namespace
 		return comm.size() >= commLength && wantedLower.starts_with(comm);
 	}
 
-	std::vector<Mapping> ReadMappings(const uint32_t processId)
+	std::vector<Mapping> ReadMappings(const uint32_t processId, const bool includeAnonymous = false)
 	{
 		std::ifstream maps(ProcPath(processId, "maps"));
 		std::vector<Mapping> mappings;
@@ -183,7 +184,9 @@ namespace
 			std::string path;
 			std::getline(stream >> std::ws, path);
 
-			if (path.empty() || path.front() == '[')
+			const bool isAnonymous = path.empty() || path.front() == '[';
+
+			if (isAnonymous && !includeAnonymous)
 				continue;
 
 			const size_t dash = range.find('-');
@@ -192,6 +195,7 @@ namespace
 			    std::stoull(range.substr(0, dash), nullptr, 16),
 			    std::stoull(range.substr(dash + 1), nullptr, 16),
 			    std::stoull(fileOffset, nullptr, 16),
+			    permissions,
 			    path,
 			});
 		}
@@ -363,6 +367,16 @@ std::vector<Module> Process::Modules() const
 	std::ranges::sort(modules, {}, &Module::baseAddress);
 
 	return modules;
+}
+
+std::vector<MemoryRegion> Process::Regions() const
+{
+	std::vector<MemoryRegion> regions;
+
+	for (const auto& mapping : ReadMappings(processId, true))
+		regions.push_back({ mapping.start, mapping.end - mapping.start, mapping.permissions.substr(0, 3), mapping.path });
+
+	return regions;
 }
 
 bool Process::Read(const uint64_t address, void* buffer, const size_t size) const

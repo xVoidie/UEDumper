@@ -9,6 +9,7 @@
 
 #include <windows.h>
 
+#include <psapi.h>
 #include <tlhelp32.h>
 
 namespace
@@ -41,6 +42,21 @@ namespace
 	HANDLE ProcessHandle(const intptr_t handle)
 	{
 		return reinterpret_cast<HANDLE>(handle);
+	}
+
+	std::string ProtectionText(const DWORD protection)
+	{
+		switch (protection & 0xFF)
+		{
+		case PAGE_READONLY: return "r--";
+		case PAGE_READWRITE: return "rw-";
+		case PAGE_WRITECOPY: return "rw-";
+		case PAGE_EXECUTE: return "--x";
+		case PAGE_EXECUTE_READ: return "r-x";
+		case PAGE_EXECUTE_READWRITE: return "rwx";
+		case PAGE_EXECUTE_WRITECOPY: return "rwx";
+		default: return "---";
+		}
 	}
 
 	bool ReadChunk(const HANDLE process, const uint64_t address, void* buffer, const size_t size)
@@ -165,6 +181,44 @@ std::vector<Module> Process::Modules() const
 
 	CloseHandle(snapshot);
 	return modules;
+}
+
+std::vector<MemoryRegion> Process::Regions() const
+{
+	std::vector<MemoryRegion> regions;
+
+	const HANDLE process = ProcessHandle(handle);
+
+	MEMORY_BASIC_INFORMATION information{};
+	uint64_t address = 0;
+
+	while (VirtualQueryEx(process, reinterpret_cast<LPCVOID>(address), &information, sizeof(information)) == sizeof(information))
+	{
+		const auto regionBase = reinterpret_cast<uint64_t>(information.BaseAddress);
+
+		if (information.State == MEM_COMMIT)
+		{
+			std::string path;
+
+			if (information.Type != MEM_PRIVATE)
+			{
+				wchar_t mappedPath[MAX_PATH]{};
+
+				if (K32GetMappedFileNameW(process, information.BaseAddress, mappedPath, MAX_PATH))
+					path = ToUtf8(mappedPath);
+			}
+
+			regions.push_back({ regionBase, information.RegionSize, ProtectionText(information.Protect), std::move(path) });
+		}
+
+		const uint64_t nextAddress = regionBase + information.RegionSize;
+		if (nextAddress <= address)
+			break;
+
+		address = nextAddress;
+	}
+
+	return regions;
 }
 
 bool Process::Read(const uint64_t address, void* buffer, const size_t size) const

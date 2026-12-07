@@ -37,6 +37,8 @@ private:
 
 	[[nodiscard]] uint64_t ItemAddress(int32_t index) const;
 
+	[[nodiscard]] uint64_t DefaultItemAddress(int32_t index) const;
+
 	const Process* process = nullptr;
 	const Decryption* decryption = nullptr;
 	uint64_t address = 0;

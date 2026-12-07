@@ -14,6 +14,14 @@ struct Module
 	uint64_t size = 0;
 };
 
+struct MemoryRegion
+{
+	uint64_t baseAddress = 0;
+	uint64_t size = 0;
+	std::string protection;
+	std::string path;
+};
+
 struct RunningProcess
 {
 	uint32_t processId = 0;
@@ -59,6 +67,8 @@ public:
 	bool IsInsideMainModule(uint64_t address) const;
 
 	std::vector<Module> Modules() const;
+
+	std::vector<MemoryRegion> Regions() const;
 
 	bool Read(uint64_t address, void* buffer, size_t size) const;
 
