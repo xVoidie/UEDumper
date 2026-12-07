@@ -164,6 +164,30 @@
 	color: var(--fg-2);
 }
 
+.member-row {
+	display: flex;
+	gap: 12dp;
+}
+
+.member-head {
+	color: var(--fg-3);
+}
+
+.member-row.changed {
+	color: var(--accent);
+}
+
+.member-name {
+	flex: 1;
+	min-width: 0;
+}
+
+.member-value {
+	width: 80dp;
+	flex-shrink: 0;
+	text-align: right;
+}
+
 .override-grid {
 	overflow: auto;
 	border: 1dp var(--line);

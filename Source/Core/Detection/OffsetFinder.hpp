@@ -5,6 +5,7 @@
 #include "Core/System/Process.hpp"
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -25,6 +26,8 @@ namespace OffsetFinder
 	{
 		std::vector<FoundOffset> found;
 		std::vector<std::string> failures;
+		std::map<std::string, int> memberOffsets;
+		std::map<std::string, int> changedMemberOffsets;
 	};
 
 	[[nodiscard]] GlobalsSearch FindGlobals(const Process& process, const Decryption* decryption, bool findGNames, bool findGObjects, uint64_t knownGNames, uint64_t knownGObjects);

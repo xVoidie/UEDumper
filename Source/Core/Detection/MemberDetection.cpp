@@ -145,8 +145,8 @@ namespace
 				return;
 			}
 
-			result.measured++;
 			field = *value;
+			result.measured.emplace(path, field);
 		}
 
 		void Shift(const std::string& path, int& field, const int delta)

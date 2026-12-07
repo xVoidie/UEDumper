@@ -16,7 +16,7 @@ namespace MemberDetection
 	{
 		std::map<std::string, int> changed;
 		std::vector<std::string> notFound;
-		int measured = 0;
+		std::map<std::string, int> measured;
 		bool objectsRecognized = true;
 	};
 

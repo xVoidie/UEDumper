@@ -3,6 +3,7 @@
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Core/Detection/OffsetFinder.hpp"
+#include "Core/Layout/MemberOffsets.hpp"
 #include "Core/System/BytePattern.hpp"
 #include "Script/DecryptionScript.hpp"
 
@@ -14,10 +15,21 @@
 #include <chrono>
 #include <format>
 #include <future>
+#include <map>
 #include <optional>
+#include <string_view>
+#include <vector>
 
 namespace
 {
+	struct MemberRow
+	{
+		Rml::String member;
+		Rml::String layout;
+		Rml::String game;
+		bool changed = false;
+	};
+
 	std::vector<Rml::String> versionNames;
 	Rml::String versionName;
 	Rml::String gObjectsText;
@@ -38,6 +50,10 @@ namespace
 	Rml::String findStatus;
 	bool findFailed = false;
 	std::future<OffsetFinder::GlobalsSearch> findJob;
+	std::optional<EngineConfig> searchedConfig;
+	std::map<std::string, int> measuredMembers;
+	std::vector<MemberRow> memberRows;
+	Rml::String memberCaption;
 
 	Rml::String OffsetText(const OffsetLocation* offset)
 	{
@@ -87,6 +103,33 @@ namespace
 		}
 
 		return offset;
+	}
+
+	std::map<std::string, int> LayoutValues(EngineConfig config)
+	{
+		config.measuredMemberOffsets.clear();
+
+		auto offsets = MemberOffsets::Compute(config);
+
+		std::map<std::string, int> values;
+
+		offsets.ForEach([&values](const std::string_view className, const std::string_view memberName, const int& offset)
+		                { values[std::format("{}.{}", className, memberName)] = offset; });
+
+		return values;
+	}
+
+	void FillMemberRows(const std::map<std::string, int>& gameValues, const std::map<std::string, int>& layoutValues)
+	{
+		memberRows.clear();
+
+		for (const auto& [memberPath, value] : gameValues)
+		{
+			const auto layout = layoutValues.find(memberPath);
+			const bool hasLayout = layout != layoutValues.end();
+
+			memberRows.push_back({ memberPath, hasLayout ? std::format("0x{:X}", layout->second) : "-", std::format("0x{:X}", value), !hasLayout || layout->second != value });
+		}
 	}
 
 	Rml::String IndexText(const int index)
@@ -214,6 +257,7 @@ namespace
 
 		config.offsets = std::move(offsets);
 		config.processEventIndex = *processEventIndex;
+		config.measuredMemberOffsets = measuredMembers;
 		config.drawTransitionIndex = *drawTransitionIndex;
 		config.decryptionScript = Rml::StringUtilities::StripWhitespace(decryptionScriptText);
 		config.detectObjectArray = detectObjectArray;
@@ -270,6 +314,7 @@ namespace
 		if (!config)
 			return;
 
+		searchedConfig = *config;
 		finding = true;
 		findFailed = false;
 		findStatus = "Searching the game for GNames, GObjects, GWorld, ProcessEvent and DrawTransition…";
@@ -338,6 +383,19 @@ void EngineConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("config_find_status", &findStatus);
 	constructor.Bind("config_find_failed", &findFailed);
 
+	if (auto handle = constructor.RegisterStruct<MemberRow>())
+	{
+		handle.RegisterMember("member", &MemberRow::member);
+		handle.RegisterMember("layout", &MemberRow::layout);
+		handle.RegisterMember("game", &MemberRow::game);
+		handle.RegisterMember("changed", &MemberRow::changed);
+	}
+
+	constructor.RegisterArray<std::vector<MemberRow>>();
+
+	constructor.Bind("config_member_rows", &memberRows);
+	constructor.Bind("config_member_caption", &memberCaption);
+
 	constructor.BindFunc("config_finding", [](Rml::Variant& value)
 	                     { value = finding; });
 
@@ -375,6 +433,16 @@ void EngineConfigDialog::Open()
 	processEventIndexText = IndexText(config.processEventIndex);
 	drawTransitionText = OffsetText(config.FindOffset("DrawTransition"));
 	drawTransitionIndexText = IndexText(config.drawTransitionIndex);
+
+	measuredMembers = config.measuredMemberOffsets;
+	FillMemberRows(measuredMembers, LayoutValues(config));
+
+	const auto versionText = EngineVersionName(config.version);
+
+	if (measuredMembers.empty())
+		memberCaption = std::format("None measured in the game differ from the {} layout. Find offsets measures them now.", versionText);
+	else
+		memberCaption = std::format("Measured in the game where they differ from the {} layout.", versionText);
 	decryptionScriptText = config.decryptionScript;
 	detectObjectArray = config.detectObjectArray;
 	detectNamePool = config.detectNamePool;
@@ -425,8 +493,32 @@ void EngineConfigDialog::Update()
 	if (findFailed)
 		findStatus += " " + missingText;
 
+	const auto versionText = EngineVersionName(searchedConfig->version);
+
+	if (!search.memberOffsets.empty())
+	{
+		measuredMembers = search.changedMemberOffsets;
+
+		auto gameValues = search.memberOffsets;
+		gameValues.insert(search.changedMemberOffsets.begin(), search.changedMemberOffsets.end());
+
+		FillMemberRows(gameValues, LayoutValues(*searchedConfig));
+
+		memberCaption = std::format("{} measured in the game, {} differ from the {} layout; Save keeps those.", search.memberOffsets.size(), search.changedMemberOffsets.size(), versionText);
+	}
+	else if (!searchedConfig->detectMemberOffsets)
+	{
+		memberCaption = "Not measured: the Member offsets auto-detection is off.";
+	}
+	else
+	{
+		memberCaption = "Not measured; the log says why.";
+	}
+
 	finding = false;
 
 	DirtyFind();
 	DirtyOffsetFields();
+	State::Dirty("config_member_rows");
+	State::Dirty("config_member_caption");
 }

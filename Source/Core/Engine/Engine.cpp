@@ -154,6 +154,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 	NamePool names(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get());
 
+	std::map<std::string, int> measuredMembers;
 	std::set<std::string> skippedMembers;
 
 	for (const auto& [memberPath, value] : config.memberOffsetOverrides)
@@ -189,13 +190,14 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		else
 		{
 			config.measuredMemberOffsets = detection.changed;
+			measuredMembers = detection.measured;
 
 			std::string changedText;
 
 			for (const auto& [memberPath, value] : detection.changed)
 				changedText += std::format("{}{} 0x{:X}", changedText.empty() ? "" : ", ", memberPath, value);
 
-			const auto summary = std::format("Member offsets: {} measured, {} not found, {} differ from the {} layout{}{}.", detection.measured, detection.notFound.size(), detection.changed.size(),
+			const auto summary = std::format("Member offsets: {} measured, {} not found, {} differ from the {} layout{}{}.", detection.measured.size(), detection.notFound.size(), detection.changed.size(),
 			                                 EngineVersionName(config.version), changedText.empty() ? "" : ": ", changedText);
 
 			Logger::Log(LogLevel::Info, "DETECTION", "%s", summary.c_str());
@@ -228,6 +230,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 	}
 
 	engine->detectionSummary = std::move(detectionSummary);
+	engine->measuredMembers = std::move(measuredMembers);
 	engine->processEventIndex = engine->config.processEventIndex;
 
 	if (engine->processEventIndex < 0)
