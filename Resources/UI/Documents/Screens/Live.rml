@@ -110,6 +110,7 @@
 							<span class="cell col-name" data-class-faint="row.name_faint">{{row.name}}</span>
 							<div class="cell col-value value-cell">
 								<span class="pointer-value" data-if="row.value_kind == 'address' || row.value_kind == 'pointer'">{{row.value}}</span>
+								<input type="text" class="value-input container-filter" data-if="row.filterable" placeholder="Filter elements" data-attr-value="row.filter" data-event-change="live('filter_container', row.key, ev.value)"/>
 								<button class="icon-button icon-button-small" data-if="row.value_kind == 'address'" data-event-click="copy_text(row.value, 'Copied address')">
 									<span class="icon icon-11">&#xf0c5;</span>
 								</button>

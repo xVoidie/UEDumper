@@ -2,6 +2,7 @@
 
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/State.hpp"
+#include "Apps/Desktop/VirtualList.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
 #include "Apps/Desktop/Workspace.hpp"
 #include "Core/Base/Logger.hpp"
@@ -14,6 +15,7 @@
 #include <RmlUi/Core/StringUtilities.h>
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -21,6 +23,8 @@
 #include <deque>
 #include <format>
 #include <memory>
+#include <optional>
+#include <ranges>
 #include <set>
 #include <unordered_map>
 #include <unordered_set>
@@ -84,6 +88,8 @@ namespace
 		Rml::String selectWidth;
 		std::vector<VectorField> fields;
 		Rml::String color = "transparent";
+		bool filterable = false;
+		Rml::String filter;
 	};
 
 	struct ResultMember
@@ -147,6 +153,28 @@ namespace
 		uint64_t location = 0;
 	};
 
+	struct ClassInfo
+	{
+		bool holdsInstances = true;
+		std::vector<std::string> lowercaseChain;
+	};
+
+	struct ObjectEntry
+	{
+		uint64_t address = 0;
+		std::string fullName;
+		std::string lowercaseName;
+		const ClassInfo* classInfo = nullptr;
+	};
+
+	struct ObjectView
+	{
+		Rml::String name;
+		Rml::String address;
+		int index = 0;
+		bool selected = false;
+	};
+
 	constexpr int indentStep = 18;
 	constexpr int maximumDepth = 12;
 	constexpr int maximumSuperDepth = 64;
@@ -155,6 +183,9 @@ namespace
 	constexpr int moreContainerElements = 100;
 	constexpr int maximumBuildPasses = 6;
 	constexpr auto tickInterval = std::chrono::milliseconds(500);
+	constexpr auto objectReadBudget = std::chrono::milliseconds(20);
+	constexpr int objectsPerClockCheck = 64;
+	constexpr auto filterDelay = std::chrono::milliseconds(150);
 
 	const std::set<std::string> genericGraphTargets{ "UObject", "UClass", "UStruct", "UField", "UFunction", "UEnum" };
 	const std::set<std::string> vectorStructs{ "FVector", "FVector2D", "FVector4", "FRotator", "FQuat", "FIntPoint", "FIntVector" };
@@ -174,7 +205,8 @@ namespace
 	int inspectorCounter = 0;
 	std::set<std::string> expanded;
 	std::unordered_map<std::string, int> containerLimits;
-	bool guessSuperClass = false;
+	std::unordered_map<std::string, std::string> containerFilters;
+	bool guessSuperClass = true;
 	bool editingValue = false;
 	bool rowsStale = false;
 	Clock::time_point nextTickTime;
@@ -200,6 +232,23 @@ namespace
 	Rml::String offsetObjectClass;
 	Rml::String addressObjectClass;
 
+	VirtualList objectList("object-list", 29.0f);
+	std::vector<uint64_t> objectAddresses;
+	size_t objectsRead = 0;
+	std::vector<ObjectEntry> objectEntries;
+	std::unordered_map<uint64_t, ClassInfo> classInfos;
+	std::vector<size_t> matchingObjects;
+	std::vector<ObjectView> objectViews;
+	bool objectRowsChanged = false;
+	Rml::String objectFilter;
+	Rml::String objectClassFilter;
+	std::string appliedFilter;
+	std::string appliedClassFilter;
+	std::optional<Clock::time_point> filterDueTime;
+	Rml::String objectStatus;
+	Rml::String pickedObjectClass = "—";
+	uint64_t pickedObject = 0;
+
 	Live::StructGraph structGraph;
 	Rml::String searchQuery;
 	std::vector<ResultGroup> resultGroups;
@@ -221,6 +270,14 @@ namespace
 	Rml::String IndentStyle(const int depth)
 	{
 		return std::format("{}dp", depth * indentStep);
+	}
+
+	std::string Lowercase(std::string text)
+	{
+		std::ranges::transform(text, text.begin(), [](const unsigned char character)
+		                       { return static_cast<char>(std::tolower(character)); });
+
+		return text;
 	}
 
 	Reflection::Struct* FindStruct(const std::string& cppName)
@@ -514,7 +571,7 @@ namespace
 		return found == containerLimits.end() ? shownContainerElements : found->second;
 	}
 
-	void AddMoreRow(const std::string& key, const int depth, const int shown, const int count)
+	void AddMoreRow(const std::string& key, const int depth, const int shown, const int count, const bool filtered = false)
 	{
 		if (shown >= count)
 			return;
@@ -523,8 +580,42 @@ namespace
 		    .type = "more",
 		    .key = key + ":more",
 		    .indent = IndentStyle(depth),
-		    .label = std::format("Show {} more ({} of {} shown)", std::min(moreContainerElements, count - shown), shown, count),
+		    .label = std::format("Show {} more ({} of {} {} shown)", std::min(moreContainerElements, count - shown), shown, count, filtered ? "matches" : "elements"),
 		});
+	}
+
+	std::string ContainerFilter(const std::string& key)
+	{
+		const auto found = containerFilters.find(key);
+
+		return found == containerFilters.end() ? std::string() : Lowercase(found->second);
+	}
+
+	void ShowContainerFilter(LiveRow& row, const std::string& key, const bool isExpanded)
+	{
+		row.filterable = isExpanded;
+
+		if (const auto filterText = containerFilters.find(key); filterText != containerFilters.end())
+			row.filter = filterText->second;
+	}
+
+	void AddFilterResultRows(const std::string& key, const int depth, const int matchCount, const int limit)
+	{
+		if (matchCount == 0)
+			liveRows.push_back({ .type = "message", .indent = IndentStyle(depth), .label = "No elements match the filter" });
+
+		AddMoreRow(key, depth, std::min(matchCount, limit), matchCount, true);
+	}
+
+	bool RowMatches(const LiveRow& row, const std::string& filter)
+	{
+		for (const auto* text : { &row.detail, &row.realClass, &row.value, &row.label, &row.summary })
+		{
+			if (Lowercase(*text).find(filter) != std::string::npos)
+				return true;
+		}
+
+		return false;
 	}
 
 	void BuildMemberRows(const Reflection::Member& member, Block* block, int baseOffset, const std::string& key, int depth, int elementIndex = -1);
@@ -585,6 +676,7 @@ namespace
 		row.expanded = isExpanded;
 		row.valueKind = "pointer";
 		row.value = header->count ? std::format("Count: {} · {}", header->count, Workspace::ShortHex(header->data)) : "Count: 0";
+		ShowContainerFilter(row, key, isExpanded);
 
 		liveRows.push_back(std::move(row));
 
@@ -600,8 +692,11 @@ namespace
 			return;
 		}
 
-		const auto shown = std::min(header->count, ContainerLimit(key));
-		auto* elements = UseBlock(header->data, shown * stride);
+		const auto filter = ContainerFilter(key);
+		const auto limit = ContainerLimit(key);
+		const auto read = filter.empty() ? std::min(header->count, limit) : std::min(header->count, maximumBlockSize / stride);
+
+		auto* elements = UseBlock(header->data, read * stride);
 
 		if (!elements)
 		{
@@ -609,7 +704,9 @@ namespace
 			return;
 		}
 
-		for (int index = 0; index < shown; index++)
+		int matchCount = 0;
+
+		for (int index = 0; index < read; index++)
 		{
 			Reflection::Member element;
 			element.type = elementType;
@@ -618,10 +715,29 @@ namespace
 			element.size = stride;
 			element.arrayDim = 1;
 
+			const auto rowStart = liveRows.size();
+
 			BuildMemberRows(element, elements, 0, key + "[" + std::to_string(index) + "]", depth + 1, index);
+
+			if (filter.empty())
+				continue;
+
+			const bool matches = rowStart < liveRows.size() && RowMatches(liveRows[rowStart], filter);
+
+			if (matches)
+				matchCount++;
+
+			if (!matches || matchCount > limit)
+				liveRows.resize(rowStart);
 		}
 
-		AddMoreRow(key, depth + 1, shown, header->count);
+		if (filter.empty())
+		{
+			AddMoreRow(key, depth + 1, read, header->count);
+			return;
+		}
+
+		AddFilterResultRows(key, depth + 1, matchCount, limit);
 	}
 
 	void FillSparseRows(LiveRow& row, const Reflection::Member& member, const Block& block, const int offset, const int depth)
@@ -646,13 +762,17 @@ namespace
 		row.valueKind = "pointer";
 		row.value = std::format("Count: {}", header->count);
 
+		ShowContainerFilter(row, key, isExpanded);
+
 		liveRows.push_back(std::move(row));
 
 		if (!isExpanded)
 			return;
 
+		const auto filter = ContainerFilter(key);
+		const auto limit = ContainerLimit(key);
 		const auto slotCount = header->slots.count;
-		const auto shownSlots = std::min(slotCount, ContainerLimit(key));
+		const auto shownSlots = filter.empty() ? std::min(slotCount, limit) : std::min(slotCount, maximumBlockSize / layout->stride);
 		const auto flagsSize = Live::AllocationFlagsSize(slotCount);
 		auto* flags = UseBlock(header->allocationFlags, flagsSize);
 		auto* slots = UseBlock(header->slots.data, shownSlots * layout->stride);
@@ -668,12 +788,16 @@ namespace
 
 		const auto flagBytes = flags->Bytes(0, flagsSize);
 
+		int matchCount = 0;
+
 		for (int slot = 0; slot < shownSlots; slot++)
 		{
 			if (!Live::IsSlotAllocated(flagBytes, slot))
 				continue;
 
 			const auto slotKey = key + "[" + std::to_string(slot) + "]";
+			const auto keyRow = liveRows.size();
+			auto valueRow = keyRow;
 
 			Reflection::Member element;
 			element.type = member.type.subTypes[0];
@@ -684,20 +808,41 @@ namespace
 
 			BuildMemberRows(element, slots, 0, slotKey, depth + 1, slot);
 
-			if (!isMap)
+			if (isMap)
+			{
+				Reflection::Member value;
+				value.type = member.type.subTypes[1];
+				value.name = "Value";
+				value.offset = slot * layout->stride + layout->valueOffset;
+				value.size = reader->GetLayout().TypeSize(value.type);
+				value.arrayDim = 1;
+
+				valueRow = liveRows.size();
+
+				BuildMemberRows(value, slots, 0, slotKey + "v", depth + 1, slot);
+			}
+
+			if (filter.empty())
 				continue;
 
-			Reflection::Member value;
-			value.type = member.type.subTypes[1];
-			value.name = "Value";
-			value.offset = slot * layout->stride + layout->valueOffset;
-			value.size = reader->GetLayout().TypeSize(value.type);
-			value.arrayDim = 1;
+			const bool keyMatches = keyRow < liveRows.size() && RowMatches(liveRows[keyRow], filter);
+			const bool valueMatches = isMap && valueRow < liveRows.size() && RowMatches(liveRows[valueRow], filter);
+			const bool slotMatches = keyMatches || valueMatches;
 
-			BuildMemberRows(value, slots, 0, slotKey + "v", depth + 1, slot);
+			if (slotMatches)
+				matchCount++;
+
+			if (!slotMatches || matchCount > limit)
+				liveRows.resize(keyRow);
 		}
 
-		AddMoreRow(key, depth + 1, shownSlots, slotCount);
+		if (filter.empty())
+		{
+			AddMoreRow(key, depth + 1, shownSlots, slotCount);
+			return;
+		}
+
+		AddFilterResultRows(key, depth + 1, matchCount, limit);
 	}
 
 	bool FillVectorRow(LiveRow& row, Reflection::Struct* structure, Block* block, const int offset)
@@ -784,6 +929,19 @@ namespace
 			BuildStructRows(structure, block, offset, key, depth + 1);
 	}
 
+	std::string EnumEntryLabel(const std::string& entryName, const std::string& enumName)
+	{
+		if (const auto scope = entryName.rfind("::"); scope != std::string::npos)
+			return entryName.substr(scope + 2);
+
+		const auto prefix = enumName + "__";
+
+		if (entryName.starts_with(prefix) && entryName.size() > prefix.size())
+			return entryName.substr(prefix.size());
+
+		return entryName;
+	}
+
 	void FillEnumRow(LiveRow& row, const Reflection::Member& member, Block* block, const int offset, const Reflection::Enum& enumInfo)
 	{
 		const auto size = std::clamp(reader->GetLayout().MemberElementSize(member), 1, static_cast<int>(sizeof(uint64_t)));
@@ -798,7 +956,7 @@ namespace
 		row.value = current;
 
 		for (const auto& [entryName, entryValue] : enumInfo.members)
-			row.options.push_back({ entryName, std::to_string(entryValue) });
+			row.options.push_back({ EnumEntryLabel(entryName, enumInfo.cppName), std::to_string(entryValue) });
 
 		if (std::ranges::find(row.options, current, &OptionView::value) == row.options.end())
 			row.options.push_back({ enumValue.ToString(), current });
@@ -806,7 +964,7 @@ namespace
 		constexpr float monoCharacterWidth = 11.5f * 0.6f;
 		constexpr float selectChrome = 38.0f;
 		constexpr float minimumSelectWidth = 120.0f;
-		constexpr float maximumSelectWidth = 420.0f;
+		constexpr float maximumSelectWidth = 560.0f;
 
 		const auto longestName = std::ranges::max(row.options, {}, [](const OptionView& option)
 		                                          { return option.name.size(); })
@@ -1100,7 +1258,8 @@ namespace
 
 			return left.key == right.key && left.type == right.type && left.expanded == right.expanded && left.value == right.value &&
 			       left.valueKind == right.valueKind && left.detail == right.detail && left.realClass == right.realClass && left.label == right.label &&
-			       left.options.size() == right.options.size() && left.selectWidth == right.selectWidth && std::ranges::equal(left.fields, right.fields, sameField);
+			       left.options.size() == right.options.size() && left.selectWidth == right.selectWidth && left.filterable == right.filterable && left.filter == right.filter &&
+			       std::ranges::equal(left.fields, right.fields, sameField);
 		};
 
 		return std::ranges::equal(first, second, sameRow);
@@ -1132,6 +1291,13 @@ namespace
 		runtimeClassCache.clear();
 		structGraph.Clear();
 		foundPaths.clear();
+		objectAddresses.clear();
+		objectsRead = 0;
+		objectEntries.clear();
+		classInfos.clear();
+		matchingObjects.clear();
+		objectViews.clear();
+		pickedObject = 0;
 	}
 
 	Reflection::Struct* EdgeTarget(const Reflection::Member& member)
@@ -1524,6 +1690,204 @@ namespace
 		State::Dirty("add_error");
 	}
 
+	bool ReadingObjects()
+	{
+		return objectsRead < objectAddresses.size();
+	}
+
+	std::vector<std::string> FilterTerms(const std::string& filter)
+	{
+		std::vector<std::string> terms;
+
+		for (const auto term : std::views::split(std::string_view(filter), ' '))
+		{
+			if (!std::ranges::empty(term))
+				terms.emplace_back(std::ranges::begin(term), std::ranges::end(term));
+		}
+
+		return terms;
+	}
+
+	bool MatchesClass(const ClassInfo& classInfo, const std::string& classFilter)
+	{
+		if (classFilter.empty())
+			return true;
+
+		const bool hasPrefix = classFilter.size() > 1 && (classFilter.front() == 'u' || classFilter.front() == 'a');
+		const auto unprefixed = hasPrefix ? std::string_view(classFilter).substr(1) : std::string_view();
+
+		return std::ranges::any_of(classInfo.lowercaseChain, [&](const std::string& className)
+		                           { return className == classFilter || className == unprefixed; });
+	}
+
+	bool MatchesFilter(const ObjectEntry& entry, const std::vector<std::string>& terms, const std::string& classFilter)
+	{
+		if (!MatchesClass(*entry.classInfo, classFilter))
+			return false;
+
+		return std::ranges::all_of(terms, [&entry](const std::string& term)
+		                           { return entry.lowercaseName.find(term) != std::string::npos; });
+	}
+
+	const ClassInfo& ClassInfoOf(const UClass& objectClass)
+	{
+		const auto [cached, inserted] = classInfos.try_emplace(objectClass.Address());
+		if (!inserted)
+			return cached->second;
+
+		auto& classInfo = cached->second;
+
+		UStruct current = objectClass;
+
+		for (int depth = 0; current && depth < maximumSuperDepth; depth++)
+		{
+			const auto className = current.NameString();
+
+			if (className == "Field" || className == "Package")
+				classInfo.holdsInstances = false;
+
+			classInfo.lowercaseChain.push_back(Lowercase(className));
+
+			current = current.Super();
+		}
+
+		return classInfo;
+	}
+
+	void UpdateObjectStatus()
+	{
+		if (ReadingObjects())
+		{
+			objectStatus = std::format("Reading the object array: {} of {}", Workspace::FormatCount(static_cast<int64_t>(objectsRead)), Workspace::FormatCount(static_cast<int64_t>(objectAddresses.size())));
+		}
+		else
+		{
+			objectStatus = std::format("{} of {} live objects", Workspace::FormatCount(static_cast<int64_t>(matchingObjects.size())), Workspace::FormatCount(static_cast<int64_t>(objectEntries.size())));
+		}
+
+		State::Dirty("object_status");
+	}
+
+	void SetPickedObject(const uint64_t address)
+	{
+		pickedObject = address;
+		pickedObjectClass = address ? DescribeObject(address) : Rml::String("—");
+		objectRowsChanged = true;
+
+		State::Dirty("picked_object_class");
+		State::Dirty("can_add_inspector");
+	}
+
+	void StartReadingObjects()
+	{
+		objectAddresses = liveEngine->Objects().ReadAllObjectAddresses();
+		std::erase(objectAddresses, uint64_t{ 0 });
+
+		objectsRead = 0;
+		objectEntries.clear();
+		objectEntries.reserve(objectAddresses.size());
+		classInfos.clear();
+		matchingObjects.clear();
+		appliedFilter = Lowercase(objectFilter);
+		appliedClassFilter = Lowercase(Rml::StringUtilities::StripWhitespace(objectClassFilter));
+		filterDueTime.reset();
+
+		SetPickedObject(0);
+		UpdateObjectStatus();
+
+		Logger::Log(LogLevel::Info, "LIVE", "Reading %zu objects from the object array", objectAddresses.size());
+	}
+
+	void ReadObjectsBatch()
+	{
+		const auto deadline = Clock::now() + objectReadBudget;
+		const auto terms = FilterTerms(appliedFilter);
+
+		while (ReadingObjects() && Clock::now() < deadline)
+		{
+			for (int step = 0; step < objectsPerClockCheck && ReadingObjects(); step++)
+			{
+				const UObject object(liveEngine, objectAddresses[objectsRead++]);
+
+				const auto objectClass = object.Class();
+				if (!objectClass)
+					continue;
+
+				const auto& classInfo = ClassInfoOf(objectClass);
+
+				if (!classInfo.holdsInstances || object.NameString().starts_with("Default__"))
+					continue;
+
+				auto fullName = object.FullName();
+				auto lowercaseName = Lowercase(fullName);
+
+				objectEntries.push_back({ object.Address(), std::move(fullName), std::move(lowercaseName), &classInfo });
+
+				if (MatchesFilter(objectEntries.back(), terms, appliedClassFilter))
+					matchingObjects.push_back(objectEntries.size() - 1);
+			}
+		}
+
+		objectRowsChanged = true;
+		UpdateObjectStatus();
+	}
+
+	void FilterObjects()
+	{
+		auto filter = Lowercase(objectFilter);
+		auto classFilter = Lowercase(Rml::StringUtilities::StripWhitespace(objectClassFilter));
+		const auto terms = FilterTerms(filter);
+
+		const bool narrowsPrevious = classFilter == appliedClassFilter && filter.starts_with(appliedFilter);
+
+		appliedFilter = std::move(filter);
+		appliedClassFilter = std::move(classFilter);
+
+		if (narrowsPrevious)
+		{
+			std::erase_if(matchingObjects, [&terms](const size_t index)
+			              { return !MatchesFilter(objectEntries[index], terms, appliedClassFilter); });
+		}
+		else
+		{
+			matchingObjects.clear();
+
+			for (size_t index = 0; index < objectEntries.size(); index++)
+			{
+				if (MatchesFilter(objectEntries[index], terms, appliedClassFilter))
+					matchingObjects.push_back(index);
+			}
+		}
+
+		objectRowsChanged = true;
+		UpdateObjectStatus();
+	}
+
+	void PickObject(const int matchIndex)
+	{
+		if (matchIndex < 0 || matchIndex >= static_cast<int>(matchingObjects.size()))
+			return;
+
+		SetPickedObject(objectEntries[matchingObjects[static_cast<size_t>(matchIndex)]].address);
+	}
+
+	void AddObjectInspector(const uint64_t address)
+	{
+		auto className = RuntimeClassName(address);
+
+		if (className.empty())
+		{
+			ShowAddError(Workspace::ShortHex(address) + " doesn't point to a UObject the SDK knows.");
+			return;
+		}
+
+		const auto name = Rml::StringUtilities::StripWhitespace(addName);
+
+		Logger::Log(LogLevel::Info, "LIVE", "Added inspector for %s at 0x%llX", className.c_str(), static_cast<unsigned long long>(address));
+
+		AddInspector({ .name = name.empty() ? ObjectName(address) : name, .className = std::move(className), .address = address });
+	}
+
 	void ConfirmInspector()
 	{
 		if (!liveEngine)
@@ -1539,19 +1903,15 @@ namespace
 				return;
 			}
 
-			auto className = RuntimeClassName(*address);
+			AddObjectInspector(*address);
+			return;
+		}
 
-			if (className.empty())
-			{
-				ShowAddError(Workspace::ShortHex(*address) + " doesn't point to a UObject the SDK knows.");
-				return;
-			}
+		if (addTab == "objects")
+		{
+			if (pickedObject)
+				AddObjectInspector(pickedObject);
 
-			const auto name = Rml::StringUtilities::StripWhitespace(addName);
-
-			Logger::Log(LogLevel::Info, "LIVE", "Added inspector for %s at 0x%llX", className.c_str(), static_cast<unsigned long long>(*address));
-
-			AddInspector({ .name = name.empty() ? ObjectName(*address) : name, .className = std::move(className), .address = *address });
 			return;
 		}
 
@@ -1708,6 +2068,21 @@ namespace
 
 		if (action == "toggle")
 			ToggleKey(ArgumentString(arguments, 1));
+		else if (action == "filter_container")
+		{
+			const auto key = ArgumentString(arguments, 1);
+			const auto filter = Rml::StringUtilities::StripWhitespace(ArgumentString(arguments, 2));
+
+			if (filter.empty())
+				containerFilters.erase(key);
+			else
+				containerFilters[key] = filter;
+
+			containerLimits.erase(key);
+
+			RefreshRows();
+			State::Dirty("live_rows");
+		}
 		else if (action == "select_inspector")
 		{
 			activeIndex = ArgumentInt(arguments, 1);
@@ -1765,8 +2140,20 @@ namespace
 			addTab = ArgumentString(arguments, 1);
 			addError.clear();
 
+			if (addTab == "objects" && objectEntries.empty() && !ReadingObjects() && liveEngine)
+				StartReadingObjects();
+
 			State::Dirty("add_tab");
 			State::Dirty("add_error");
+		}
+		else if (action == "reload_objects" && liveEngine)
+			StartReadingObjects();
+		else if (action == "pick_object")
+			PickObject(ArgumentInt(arguments, 1));
+		else if (action == "add_object")
+		{
+			PickObject(ArgumentInt(arguments, 1));
+			ConfirmInspector();
 		}
 		else if (action == "confirm_inspector")
 			ConfirmInspector();
@@ -1797,6 +2184,16 @@ namespace
 			handle.RegisterMember("sub", &InspectorView::sub);
 			handle.RegisterMember("selected", &InspectorView::selected);
 		}
+
+		if (auto handle = constructor.RegisterStruct<ObjectView>())
+		{
+			handle.RegisterMember("name", &ObjectView::name);
+			handle.RegisterMember("address", &ObjectView::address);
+			handle.RegisterMember("index", &ObjectView::index);
+			handle.RegisterMember("selected", &ObjectView::selected);
+		}
+
+		constructor.RegisterArray<std::vector<ObjectView>>();
 
 		if (auto handle = constructor.RegisterStruct<OptionView>())
 		{
@@ -1837,6 +2234,8 @@ namespace
 			handle.RegisterMember("select_width", &LiveRow::selectWidth);
 			handle.RegisterMember("fields", &LiveRow::fields);
 			handle.RegisterMember("color", &LiveRow::color);
+			handle.RegisterMember("filterable", &LiveRow::filterable);
+			handle.RegisterMember("filter", &LiveRow::filter);
 		}
 
 		if (auto handle = constructor.RegisterStruct<ResultMember>())
@@ -1916,7 +2315,20 @@ void LiveWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("offset_object_class", &offsetObjectClass);
 	constructor.Bind("address_object_class", &addressObjectClass);
 	constructor.BindFunc("can_add_inspector", [](Rml::Variant& value)
-	                     { value = addTab == "address" ? !Rml::StringUtilities::StripWhitespace(addAddress).empty() : !offsetChoices.empty(); });
+	                     {
+		                     if (addTab == "address")
+			                     value = !Rml::StringUtilities::StripWhitespace(addAddress).empty();
+		                     else if (addTab == "objects")
+			                     value = pickedObject != 0;
+		                     else
+			                     value = !offsetChoices.empty(); });
+
+	constructor.Bind("object_filter", &objectFilter);
+	constructor.Bind("object_class_filter", &objectClassFilter);
+	constructor.Bind("object_status", &objectStatus);
+	constructor.Bind("object_rows", &objectViews);
+	constructor.Bind("picked_object_class", &pickedObjectClass);
+	objectList.Bind(constructor, "object_top", "object_bottom");
 
 	constructor.Bind("search_query", &searchQuery);
 	constructor.Bind("result_groups", &resultGroups);
@@ -1951,6 +2363,33 @@ void LiveWindow::Update(Rml::DataModelHandle model)
 
 	if (model.IsVariableDirty("add_address") || model.IsVariableDirty("add_tab"))
 		model.DirtyVariable("can_add_inspector");
+
+	if (liveEngine && ReadingObjects())
+		ReadObjectsBatch();
+
+	if (model.IsVariableDirty("object_filter") || model.IsVariableDirty("object_class_filter"))
+		filterDueTime = Clock::now() + filterDelay;
+
+	if (filterDueTime && Clock::now() >= *filterDueTime)
+	{
+		filterDueTime.reset();
+		FilterObjects();
+	}
+
+	if (State::dialog == "add-inspector" && addTab == "objects" && (objectList.Update(matchingObjects.size()) || objectRowsChanged))
+	{
+		objectViews.clear();
+
+		for (auto matchIndex = objectList.First(); matchIndex < objectList.Last(); matchIndex++)
+		{
+			const auto& entry = objectEntries[matchingObjects[matchIndex]];
+
+			objectViews.push_back({ entry.fullName, Workspace::ShortHex(entry.address), static_cast<int>(matchIndex), entry.address == pickedObject });
+		}
+
+		objectRowsChanged = false;
+		model.DirtyVariable("object_rows");
+	}
 
 	if (!liveMemory)
 		return;

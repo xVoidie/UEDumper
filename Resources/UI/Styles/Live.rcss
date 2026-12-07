@@ -175,6 +175,16 @@
 	border-color: var(--focus);
 }
 
+.container-filter {
+	width: 200dp;
+	margin-left: 8dp;
+	text-align: left;
+}
+
+.container-filter:placeholder-shown {
+	color: var(--fg-3);
+}
+
 .vector {
 	display: flex;
 	gap: 4dp;

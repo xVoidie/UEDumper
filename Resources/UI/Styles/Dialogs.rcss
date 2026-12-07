@@ -543,6 +543,44 @@
 	padding-left: 6dp;
 }
 
+.object-tools {
+	display: flex;
+	align-items: center;
+	gap: 8dp;
+}
+
+.object-class-filter {
+	width: 200dp;
+	flex-shrink: 0;
+}
+
+.object-list {
+	height: 360dp;
+	overflow-y: auto;
+	border: 1dp var(--line);
+	border-radius: 6dp;
+}
+
+.table-row.object-row {
+	padding-left: 0;
+	cursor: pointer;
+}
+
+.table-row.object-row.selected {
+	background-color: var(--active);
+}
+
+.col-object-name {
+	flex: 1;
+	min-width: 0;
+}
+
+.col-object-address {
+	width: 150dp;
+	flex-shrink: 0;
+	text-align: right;
+}
+
 .table-row.process-row {
 	cursor: pointer;
 }
