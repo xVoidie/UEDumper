@@ -48,6 +48,14 @@ namespace
 	constexpr uint32_t pureGetterFlags = functionFinal | functionNative | functionPublic | functionBlueprintCallable | functionBlueprintPure | functionConst;
 	constexpr uint32_t execFlags = functionExec | functionNative | functionPublic;
 
+	constexpr uint64_t castField = 0x1;
+	constexpr uint64_t castEnum = 0x4;
+	constexpr uint64_t castStruct = 0x8;
+	constexpr uint64_t castScriptStruct = 0x10;
+	constexpr uint64_t castClass = 0x20;
+	constexpr uint64_t castActor = 0x1000000000;
+	constexpr uint64_t maximumCastFlags = 0x0300000000000000;
+
 	constexpr uint64_t guidPropertyFlags = 0x40000201;
 	constexpr uint64_t colorPropertyFlags = 0x40000205;
 
@@ -130,6 +138,7 @@ namespace
 
 			MeasureEnumNames();
 			MeasureFunction();
+			MeasureClass();
 			MeasureProperty();
 		}
 
@@ -818,6 +827,76 @@ namespace
 			}
 
 			Measure("UFunction.Func", function.func, best ? std::optional(best->second) : std::nullopt);
+		}
+
+		[[nodiscard]] static bool IsCastFlags(const uint64_t value) { return value < maximumCastFlags; }
+
+		[[nodiscard]] std::optional<int> FindCastFlags() const
+		{
+			const auto classClass = FindClass("Class");
+			const auto actorClass = FindClass("Actor");
+			const auto scriptStructClass = FindClass("ScriptStruct");
+			const auto enumClass = FindClass("Enum");
+
+			if (!classClass)
+				return std::nullopt;
+
+			constexpr uint64_t classObjectFlags = castField | castStruct | castClass;
+			constexpr uint64_t scriptStructFlags = castField | castStruct | castScriptStruct;
+			constexpr uint64_t enumFlags = castField | castEnum;
+
+			const int start = offsets.structure.superStruct + pointerSize;
+
+			for (int candidate = start; actorClass && candidate < 0x200; candidate += pointerSize)
+			{
+				const auto classFlags = ReadPointer(classClass + candidate);
+				const auto actorFlags = ReadPointer(actorClass + candidate);
+
+				if (IsCastFlags(classFlags) && IsCastFlags(actorFlags) && (classFlags & classObjectFlags) == classObjectFlags && (actorFlags & castActor))
+					return candidate;
+			}
+
+			for (int candidate = start; scriptStructClass && enumClass && candidate < 0x200; candidate += pointerSize)
+			{
+				const auto classFlags = ReadPointer(classClass + candidate);
+				const auto structFlags = ReadPointer(scriptStructClass + candidate);
+				const auto enumObjectFlags = ReadPointer(enumClass + candidate);
+
+				const bool classMatches = IsCastFlags(classFlags) && (classFlags & classObjectFlags) == classObjectFlags;
+				const bool structMatches = IsCastFlags(structFlags) && (structFlags & scriptStructFlags) == scriptStructFlags && !(structFlags & castClass);
+				const bool enumMatches = IsCastFlags(enumObjectFlags) && (enumObjectFlags & enumFlags) == enumFlags && !(enumObjectFlags & castStruct);
+
+				if (classMatches && structMatches && enumMatches)
+					return candidate;
+			}
+
+			return std::nullopt;
+		}
+
+		[[nodiscard]] uint64_t FindObject(const std::string& name) const
+		{
+			const auto found = objectsByName.find(name);
+
+			return found != objectsByName.end() ? found->second.front() : 0;
+		}
+
+		void MeasureClass()
+		{
+			auto& classOffsets = offsets.classOffsets;
+
+			const int previousCastFlags = classOffsets.classCastFlags;
+
+			Measure("UClass.ClassCastFlags", classOffsets.classCastFlags, FindCastFlags());
+
+			const int delta = classOffsets.classCastFlags - previousCastFlags;
+
+			Shift("UClass.ClassFlags", classOffsets.classFlags, delta);
+			Shift("UClass.ClassWithin", classOffsets.classWithin, delta);
+
+			const auto defaultObject = FindPointerPair(
+			    { { { FindClass("Actor"), FindObject("Default__Actor") }, { FindClass("Object"), FindObject("Default__Object") } } }, classOffsets.classCastFlags + pointerSize, 0x200);
+
+			Measure("UClass.ClassDefaultObject", classOffsets.classDefaultObject, defaultObject);
 		}
 
 		[[nodiscard]] PropertyFamilyOffsets& Family() { return fieldBased ? offsets.fProperties : offsets.uProperties; }

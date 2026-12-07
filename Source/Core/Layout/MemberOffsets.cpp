@@ -196,6 +196,89 @@ namespace
 	}
 }
 
+namespace
+{
+	ClassOffsets ComputeClassOffsets(const RecordSize& structRecord, const CompilerAbi abi, const int nameSize, const EngineVersion version, const EngineFeatures& features)
+	{
+		ClassOffsets offsets;
+
+		RecordBuilder builder(structRecord, abi);
+
+		const bool hasFastIndexingTree = version >= EngineVersion::UE4_08 && version < EngineVersion::UE4_14;
+		const bool hasClassBaseChain = version == EngineVersion::UE4_14 || (version > EngineVersion::UE4_14 && version < EngineVersion::UE4_22 && features.fastIsChildOf);
+
+		if (hasFastIndexingTree)
+			builder.Add(8, 4);
+
+		if (hasClassBaseChain)
+			builder.Add(16, pointerSize);
+
+		if (version < EngineVersion::UE4_08)
+		{
+			builder.AddPointer();
+			builder.AddPointer();
+			offsets.classFlags = builder.Add(4, 4);
+			offsets.classCastFlags = builder.Add(8, 8);
+			builder.Add(4, 4);
+		}
+		else
+		{
+			builder.AddPointer();
+			builder.AddPointer();
+			builder.Add(version >= EngineVersion::UE5_01 && features.editorOnlyData ? 4 * pointerSize : pointerSize, pointerSize);
+
+			if (version >= EngineVersion::UE5_00)
+			{
+				builder.Add(4, 4);
+				builder.Add(4, 4);
+				builder.Add(1, 1);
+				builder.Add(1, 1);
+
+				if (version >= EngineVersion::UE5_08)
+				{
+					builder.Add(1, 1);
+					builder.Add(1, 1);
+					builder.Add(4, 4);
+				}
+			}
+			else
+			{
+				builder.Add(4, 4);
+			}
+
+			offsets.classFlags = builder.Add(4, 4);
+			offsets.classCastFlags = builder.Add(8, 8);
+		}
+
+		offsets.classWithin = builder.AddPointer();
+
+		if (version < EngineVersion::UE5_00 || features.editorOnlyData)
+			builder.AddPointer();
+
+		if (version >= EngineVersion::UE4_25 && features.editorOnlyData)
+			builder.AddPointer();
+
+		if (version == EngineVersion::UE4_21)
+			builder.AddPointer();
+
+		builder.Add(nameSize, 4);
+
+		if (version >= EngineVersion::UE4_08 && version < EngineVersion::UE4_18)
+			builder.Add(1, 1);
+
+		builder.Add(arraySize, pointerSize);
+		builder.Add(arraySize, pointerSize);
+
+		if (version >= EngineVersion::UE4_25 && version < EngineVersion::UE5_00)
+			builder.Add(4, 4);
+
+		offsets.classDefaultObject = builder.AddPointer();
+		offsets.record = builder.Finish();
+
+		return offsets;
+	}
+}
+
 MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 {
 	MemberOffsets offsets;
@@ -366,6 +449,8 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 	offsets.function.func = function.AddPointer();
 	offsets.function.record = function.Finish();
 
+	offsets.classOffsets = ComputeClassOffsets(offsets.structure.record, abi, nameSize, version, features);
+
 	offsets.uProperties = ComputePropertyFamily(offsets.field.record, abi, nameSize, version, false, features);
 
 	RecordBuilder fieldClass(abi);
@@ -453,6 +538,11 @@ void MemberOffsets::ForEach(const std::function<void(std::string_view, std::stri
 	visit("UFunction", "EventGraphFunction", function.eventGraphFunction);
 	visit("UFunction", "EventGraphCallOffset", function.eventGraphCallOffset);
 	visit("UFunction", "Func", function.func);
+
+	visit("UClass", "ClassFlags", classOffsets.classFlags);
+	visit("UClass", "ClassCastFlags", classOffsets.classCastFlags);
+	visit("UClass", "ClassWithin", classOffsets.classWithin);
+	visit("UClass", "ClassDefaultObject", classOffsets.classDefaultObject);
 
 	visit("FFieldClass", "Name", fieldClass.name);
 	visit("FFieldClass", "Id", fieldClass.id);

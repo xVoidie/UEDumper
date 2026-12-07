@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Engine/EngineConfig.hpp"
+#include "Core/Layout/ClassOffsets.hpp"
 #include "Core/Layout/EnumOffsets.hpp"
 #include "Core/Layout/FieldOffsets.hpp"
 #include "Core/Layout/FunctionOffsets.hpp"
@@ -22,6 +23,7 @@ struct MemberOffsets
 	EnumOffsets enumeration;
 	StructOffsets structure;
 	FunctionOffsets function;
+	ClassOffsets classOffsets;
 	FFieldClassOffsets fieldClass;
 	FFieldOffsets ffield;
 	PropertyFamilyOffsets uProperties;

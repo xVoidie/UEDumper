@@ -264,6 +264,7 @@ The measurement follows known objects and their relations:
 | `UStruct.SuperStruct`, `Children`, `ChildProperties`, `PropertiesSize`, `MinAlignment`, `UField.Next` | `Class` → `Struct` → `Field` (or `Character` → `Pawn` → `Actor`), the first field a class owns, sibling functions linking to each other, `FColor`/`FGuid` sizes 4 and 0x10, `FTransform` and `APlayerController` alignment |
 | `FField.ClassPrivate`, `NamePrivate`, `Next`, `FFieldClass.Name` | The first fields of `FGuid` and `FVector` (`A` → `B`, `X` → `Y`) and their `*Property` field classes |
 | `UEnum.Names` | Enums whose name arrays start with a readable name |
+| `UClass.ClassCastFlags`, `ClassDefaultObject` | `AActor`'s `CASTCLASS_AActor` next to `UClass`'s own cast flags (`UScriptStruct` and `UEnum` before 4.12), and `AActor`/`UObject` pointing to `Default__Actor`/`Default__Object`; `ClassFlags` and `ClassWithin` move with the cast flags |
 | `UFunction.FunctionFlags`, `Func` | `WasInputKeyJustReleased`'s flags and an exec function's, and the code pointer every function carries |
 | `Property.ElementSize`, `ArrayDim`, `Offset_Internal`, `PropertyFlags` | The `FGuid` and `FColor` members (size 4, one element, offsets 0, 1 and 8, their flags) |
 | `ObjectPropertyBase.PropertyClass`, `StructProperty.Struct`, `ByteProperty.Enum`, `EnumProperty`, `BoolProperty`, `ArrayProperty.Inner` | `AController::PlayerState`/`Pawn`, `FTwoVectors`, `FCollisionResponseContainer`, `CreationMethod`/`AutoPossessAI`, a native bool of `UEngine`, `UGameViewportClient::DebugProperties` |
