@@ -43,6 +43,22 @@ namespace
 		              { return member.offset < startOffset || member.offset + member.size > structure.size; });
 	}
 
+	void DropOverlaps(Struct& structure)
+	{
+		std::vector<Member> kept;
+
+		for (auto& member : structure.definedMembers)
+		{
+			const bool overlaps = std::ranges::any_of(kept, [&member](const Member& other)
+			                                          { return member.offset < other.offset + other.size && other.offset < member.offset + member.size; });
+
+			if (!overlaps)
+				kept.push_back(std::move(member));
+		}
+
+		structure.definedMembers = std::move(kept);
+	}
+
 	Struct MakeStruct(std::string fullName, std::string cppName, const int size, const bool isClass)
 	{
 		Struct structure;
@@ -75,6 +91,7 @@ namespace
 		};
 
 		KeepMembersInside(object, 0);
+		DropOverlaps(object);
 		SortByOffset(object);
 
 		database.OverrideStruct(object);
@@ -105,6 +122,7 @@ namespace
 		}
 
 		KeepMembersInside(structure, field.size);
+		DropOverlaps(structure);
 		SortByOffset(structure);
 
 		database.OverrideStruct(structure);

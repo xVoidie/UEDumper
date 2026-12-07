@@ -155,6 +155,28 @@ namespace SdkGenerator
 )";
 		}
 
+		bool DerivesFrom(const Reflection::Struct* structure, const Reflection::Struct* base)
+		{
+			for (; structure; structure = structure->supers.empty() ? nullptr : structure->supers.front())
+			{
+				if (structure == base)
+					return true;
+			}
+
+			return false;
+		}
+
+		bool EmptyBaseCollides(const Reflection::Struct& structure)
+		{
+			if (!structure.inherited || structure.supers.empty() || structure.InheritedSize() > 0)
+				return false;
+
+			const auto* base = structure.supers.front();
+
+			return std::ranges::any_of(structure.definedMembers, [base](const Reflection::Member& member)
+			                           { return member.offset == 0 && member.type.info && DerivesFrom(member.type.info->structure, base); });
+		}
+
 		bool PrepareDirectory(const std::filesystem::path& directory)
 		{
 			std::error_code errorCode;
@@ -842,9 +864,11 @@ namespace SdkGenerator
 
 					stream << (structure->isClass ? "class " : "struct ") << structName;
 
-					if (structure->inherited && structure->isClass)
+					const bool writesBase = structure->inherited && !EmptyBaseCollides(*structure);
+
+					if (writesBase && structure->isClass)
 						stream << " : public " << Identifier::Sanitize(structure->supers[0]->cppName);
-					else if (structure->inherited)
+					else if (writesBase)
 						stream << " : " << Identifier::Sanitize(structure->supers[0]->cppName);
 
 					stream << "\n{ " << std::endl;
@@ -966,7 +990,7 @@ namespace SdkGenerator
 				return false;
 			}
 
-			const auto definitions = BasicType::Definitions(config, withRuntime, BasicType::TextSize(database), BasicType::LazyObjectPtrSize(database));
+			const auto definitions = BasicType::Definitions(config, withRuntime, BasicType::TextSize(database), BasicType::LazyObjectPtrSize(database), BasicType::SoftObjectPtrSize(database));
 			std::vector<std::string> missingDefinitions = database.UnknownTypes();
 
 			for (const auto& definition : definitions)
@@ -1189,20 +1213,16 @@ namespace SdkGenerator
 		progress.Begin(static_cast<int64_t>(sortedPackages.size()));
 
 		PackageWriter writer(database, featureFlags, originalPackageToMerged);
-		int tooLongNames = 0;
 
 		for (const auto* merged : sortedPackages)
 		{
 			if (progress.IsCancelled())
 				return false;
 
-			std::string packageName = merged->package.packageName;
-			if (packageName.length() > 100)
-			{
-				packageName = "tooLongPackage_" + std::to_string(tooLongNames++);
-				masterHeader << "// Package name has been changed because the name was too long. Original name:" << std::endl;
-				masterHeader << "// " << merged->package.packageName << std::endl;
-			}
+			const auto& packageName = merged->package.packageName;
+
+			if (const auto comment = PackageSorter::MergedPackageComment(*merged); !comment.empty())
+				masterHeader << comment << std::endl;
 
 			Logger::Log(LogLevel::Info, "SDK GEN", "Baking package %s", packageName.c_str());
 

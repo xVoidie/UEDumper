@@ -3,6 +3,7 @@
 #include "Core/Base/Logger.hpp"
 
 #include <algorithm>
+#include <format>
 #include <string>
 #include <unordered_map>
 
@@ -10,6 +11,8 @@ namespace PackageSorter
 {
 	namespace
 	{
+		constexpr size_t maximumPackageNameLength = 100;
+
 		bool IsByValueStructKind(const PropertyKind kind)
 		{
 			return kind != PropertyKind::ObjectProperty && kind != PropertyKind::ClassProperty;
@@ -96,6 +99,9 @@ namespace PackageSorter
 				merged.package.enums.insert(merged.package.enums.end(), sourcePackage.package.enums.begin(), sourcePackage.package.enums.end());
 				merged.package.combinedStructsAndClasses.insert(merged.package.combinedStructsAndClasses.end(), sourcePackage.package.combinedStructsAndClasses.begin(), sourcePackage.package.combinedStructsAndClasses.end());
 			}
+
+			if (merged.package.packageName.size() > maximumPackageNameLength)
+				merged.package.packageName = std::format("merged_{}", index);
 
 			for (const size_t packageIndex : component)
 			{
@@ -384,5 +390,18 @@ namespace PackageSorter
 			return {};
 
 		return ReorderPackages(mergedPackages, progress);
+	}
+
+	std::string MergedPackageComment(const MergedPackage& merged)
+	{
+		if (merged.mergedPackages.size() < 2)
+			return {};
+
+		std::string packageNames;
+
+		for (const auto* package : merged.mergedPackages)
+			packageNames += (packageNames.empty() ? "" : ", ") + package->packageName;
+
+		return std::format("// {} holds the packages that depend on each other: {}", merged.package.packageName, packageNames);
 	}
 }

@@ -36,9 +36,31 @@ namespace BasicType
 		return taggedLazyObjectPtrSize;
 	}
 
-	std::vector<DefinedStruct> Definitions(const EngineConfig& config, const bool withRuntime, const int textSize, const int lazyObjectPtrSize)
+	int SoftObjectPtrSize(const Reflection::Database& database)
+	{
+		constexpr int pathSoftObjectPtrSize = 0x28;
+
+		for (const auto& package : database.Packages())
+		{
+			for (const auto* structure : package.combinedStructsAndClasses)
+			{
+				for (const auto& member : structure->definedMembers)
+				{
+					const bool isSoftPointer = member.type.name == "TSoftObjectPtr" || member.type.name == "TSoftClassPtr";
+
+					if (isSoftPointer && !member.missed)
+						return member.size / std::max(member.arrayDim, 1);
+				}
+			}
+		}
+
+		return pathSoftObjectPtrSize;
+	}
+
+	std::vector<DefinedStruct> Definitions(const EngineConfig& config, const bool withRuntime, const int textSize, const int lazyObjectPtrSize, const int softObjectPtrSize)
 	{
 		constexpr int untaggedLazyObjectPtrSize = 0x18;
+		constexpr int stringSoftObjectPtrSize = 0x20;
 
 		std::vector<DefinedStruct> definedStructs;
 
@@ -384,8 +406,16 @@ public:
 		definedStructs.push_back(definedStruct);
 
 		definedStruct.name = "FSoftObjectPath_";
-		definedStruct.definition =
-		    R"(
+		definedStruct.definition = softObjectPtrSize == stringSoftObjectPtrSize ?
+		                                                                        R"(
+struct FSoftObjectPath_
+{
+public:
+	FString AssetLongPathname;
+};
+)"
+		                                                                        :
+		                                                                        R"(
 struct FSoftObjectPath_
 {
 public:

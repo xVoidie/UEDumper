@@ -448,7 +448,7 @@ namespace MdkGenerator
 				return false;
 			}
 
-			auto definitions = BasicType::Definitions(config, false, BasicType::TextSize(database), BasicType::LazyObjectPtrSize(database));
+			auto definitions = BasicType::Definitions(config, false, BasicType::TextSize(database), BasicType::LazyObjectPtrSize(database), BasicType::SoftObjectPtrSize(database));
 			std::erase_if(definitions, [](const BasicType::DefinedStruct& definition)
 			              { return std::ranges::contains(LibraryTypes, definition.name); });
 
@@ -530,20 +530,16 @@ namespace MdkGenerator
 		progress.Begin(static_cast<int64_t>(sortedPackages.size()));
 
 		std::vector<std::string> allNames;
-		int tooLongNames = 0;
 
 		for (const auto* merged : sortedPackages)
 		{
 			if (progress.IsCancelled())
 				return false;
 
-			std::string packageName = merged->package.packageName;
-			if (packageName.length() > 100)
-			{
-				packageName = "tooLongPackage_" + std::to_string(tooLongNames++);
-				masterHeader << "// Package name has been changed because the name was too long. Original name:" << std::endl;
-				masterHeader << "// " << merged->package.packageName << std::endl;
-			}
+			const auto& packageName = merged->package.packageName;
+
+			if (const auto comment = PackageSorter::MergedPackageComment(*merged); !comment.empty())
+				masterHeader << comment << std::endl;
 
 			Logger::Log(LogLevel::Info, "MDK GEN", "Baking package %s", packageName.c_str());
 

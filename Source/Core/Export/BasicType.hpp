@@ -18,5 +18,7 @@ namespace BasicType
 
 	[[nodiscard]] int LazyObjectPtrSize(const Reflection::Database& database);
 
-	[[nodiscard]] std::vector<DefinedStruct> Definitions(const EngineConfig& config, bool withRuntime, int textSize, int lazyObjectPtrSize);
+	[[nodiscard]] int SoftObjectPtrSize(const Reflection::Database& database);
+
+	[[nodiscard]] std::vector<DefinedStruct> Definitions(const EngineConfig& config, bool withRuntime, int textSize, int lazyObjectPtrSize, int softObjectPtrSize);
 }
