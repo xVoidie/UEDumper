@@ -356,7 +356,7 @@ export-lua:
 			return false;
 
 		if (outputs.dumpspace && !run("Dumpspace files", directory, [&]
-		                              { return DumpspaceGenerator::Generate(database, config, directory, progress); }))
+		                              { return DumpspaceGenerator::Generate(database, config, directory, DecryptionScript::ResolvePath(config.decryptionScript, ExecutableDirectory() / "Configs"), progress); }))
 			return false;
 
 		if (outputs.names && !run("FName dump", directory, [&]

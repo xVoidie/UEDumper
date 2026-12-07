@@ -182,6 +182,9 @@ namespace
 
 std::filesystem::path DecryptionScript::ResolvePath(const std::string& script, const std::filesystem::path& configDirectory)
 {
+	if (script.empty())
+		return {};
+
 	const std::filesystem::path scriptPath(script);
 
 	return scriptPath.is_absolute() ? scriptPath : configDirectory / scriptPath;

@@ -13,6 +13,7 @@
 #include "Core/Objects/UObject.hpp"
 #include "Core/System/BytePattern.hpp"
 #include "Core/System/PatternScanner.hpp"
+#include "Script/DecryptionScript.hpp"
 #include "Script/Export/DecryptionExporter.hpp"
 #include "Script/Export/ExportTargets.hpp"
 #include "Script/GameTypes.hpp"
@@ -423,7 +424,9 @@ namespace
 
 		if (output == "dumpspace")
 		{
-			if (!DumpspaceGenerator::Generate(database, config, directory, progress))
+			const auto decryptionScriptPath = DecryptionScript::ResolvePath(config.decryptionScript, context.configDirectory);
+
+			if (!DumpspaceGenerator::Generate(database, config, directory, decryptionScriptPath, progress))
 				return std::unexpected("Writing the Dumpspace files failed. get_log has the details.");
 
 			return directory;

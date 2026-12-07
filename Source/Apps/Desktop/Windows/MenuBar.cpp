@@ -11,6 +11,7 @@
 #include "Core/Export/FeatureFlags.hpp"
 #include "Core/Export/MdkGenerator.hpp"
 #include "Core/Export/SdkGenerator.hpp"
+#include "Script/DecryptionScript.hpp"
 #include "Script/Export/ExportTargets.hpp"
 #include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
@@ -112,7 +113,9 @@ namespace
 		RunExport(
 		    "Generating Dumpspace files", [](DumpProgress& progress, std::string& error)
 		    {
-			    if (DumpspaceGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), progress))
+			    const auto decryptionScriptPath = DecryptionScript::ResolvePath(Session::Config().decryptionScript, Session::ConfigDirectory());
+
+			    if (DumpspaceGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), decryptionScriptPath, progress))
 				    return true;
 
 			    error = "Writing the Dumpspace files failed. The log has the details.";

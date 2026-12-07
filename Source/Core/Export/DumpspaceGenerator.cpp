@@ -186,9 +186,43 @@ namespace DumpspaceGenerator
 			file << document.dump(-1, ' ', false, nlohmann::detail::error_handler_t::replace);
 			return true;
 		}
+
+		bool WriteConfigFiles(const std::filesystem::path& directory, const EngineConfig& config, const std::filesystem::path& decryptionScriptPath)
+		{
+			const auto configPath = directory / "UEDumper.toml";
+
+			std::ofstream configFile(configPath);
+			if (!configFile)
+			{
+				Logger::Log(LogLevel::Error, "DUMPSPACE", "Failed to open %s", configPath.string().c_str());
+				return false;
+			}
+
+			configFile << config.ToToml();
+
+			const auto scriptPath = directory / "UEDumper.lua";
+
+			std::error_code errorCode;
+
+			if (decryptionScriptPath.empty())
+			{
+				std::filesystem::remove(scriptPath, errorCode);
+				return true;
+			}
+
+			std::filesystem::copy_file(decryptionScriptPath, scriptPath, std::filesystem::copy_options::overwrite_existing, errorCode);
+			if (errorCode)
+			{
+				Logger::Log(LogLevel::Error, "DUMPSPACE", "Couldn't copy the decryption script %s: %s", decryptionScriptPath.string().c_str(), errorCode.message().c_str());
+				return false;
+			}
+
+			return true;
+		}
 	}
 
-	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, DumpProgress& progress)
+	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const std::filesystem::path& decryptionScriptPath,
+	              DumpProgress& progress)
 	{
 		progress.Begin(static_cast<int64_t>(config.offsets.size() + database.Packages().size()));
 
@@ -235,7 +269,7 @@ namespace DumpspaceGenerator
 		                     WriteFile(directory / "ClassesInfo.json", timeStamp, std::move(collected.classes), false) &&
 		                     WriteFile(directory / "FunctionsInfo.json", timeStamp, std::move(collected.functions), false) &&
 		                     WriteFile(directory / "StructsInfo.json", timeStamp, std::move(collected.structs), false) &&
-		                     WriteFile(directory / "EnumsInfo.json", timeStamp, std::move(collected.enums), false);
+		                     WriteFile(directory / "EnumsInfo.json", timeStamp, std::move(collected.enums), false) && WriteConfigFiles(directory, config, decryptionScriptPath);
 
 		if (written)
 			progress.Finish();
