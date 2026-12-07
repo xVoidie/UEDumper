@@ -182,6 +182,10 @@
 	min-width: 0;
 }
 
+.member-note {
+	flex-shrink: 0;
+}
+
 .member-value {
 	width: 80dp;
 	flex-shrink: 0;

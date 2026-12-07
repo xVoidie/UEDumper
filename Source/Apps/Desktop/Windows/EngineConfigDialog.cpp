@@ -130,8 +130,12 @@ namespace
 		{
 			const auto game = gameValues.find(memberPath);
 
-			if (game != gameValues.end())
-				memberRows.push_back({ memberPath, std::format("0x{:X}", layout), std::format("0x{:X}", game->second), layout != game->second });
+			if (game == gameValues.end())
+				continue;
+
+			const bool changed = layout != game->second;
+
+			memberRows.push_back({ memberPath, changed ? std::format("layout 0x{:X}", layout) : "", std::format("0x{:X}", game->second), changed });
 		}
 	}
 

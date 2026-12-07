@@ -63,8 +63,8 @@
 					<h3><span>Member offsets</span></h3>
 					<p class="faint small">{{config_member_caption}} <code>[MemberOffsets]</code> in the config overrides any of them.</p>
 					<div class="mono-list" data-if="config_member_rows.size > 0">
-						<div class="mono-list-item member-row member-head"><span class="member-name">Member</span><span class="member-value">Layout</span><span class="member-value">Game</span></div>
-						<div class="mono-list-item member-row" data-for="row : config_member_rows" data-class-changed="row.changed"><span class="member-name">{{row.member}}</span><span class="member-value">{{row.layout}}</span><span class="member-value">{{row.game}}</span></div>
+						<div class="mono-list-item member-row member-head"><span class="member-name">Member</span><span class="member-value">Offset</span></div>
+						<div class="mono-list-item member-row" data-for="row : config_member_rows" data-class-changed="row.changed"><span class="member-name">{{row.member}}</span><span class="member-note faint">{{row.layout}}</span><span class="member-value">{{row.game}}</span></div>
 					</div>
 				</div>
 
