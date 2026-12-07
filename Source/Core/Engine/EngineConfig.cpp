@@ -98,6 +98,7 @@ namespace
 		ReadValue(engine["ShortPropertySizes"], features.shortPropertySizes);
 		ReadValue(engine["ProcessEventIndex"], config.processEventIndex);
 		ReadValue(engine["DrawTransitionIndex"], config.drawTransitionIndex);
+		ReadValue(engine["DetectMemberOffsets"], config.detectMemberOffsets);
 
 		if (const auto* offsets = table["Offsets"].as_table())
 		{
@@ -167,6 +168,18 @@ namespace
 			}
 		}
 
+		if (const auto* measured = table["MeasuredMemberOffsets"].as_table())
+		{
+			for (const auto& [key, node] : *measured)
+			{
+				const auto value = node.value<int>();
+				if (!value)
+					return std::unexpected(std::format("MeasuredMemberOffsets.\"{}\" has to be a number", key.str()));
+
+				config.measuredMemberOffsets[std::string(key.str())] = *value;
+			}
+		}
+
 		ReadValue(table["Decryption"]["Script"], config.decryptionScript);
 
 		return config;
@@ -208,6 +221,7 @@ std::string EngineConfig::ToToml() const
 		{ "ShortPropertySizes", features.shortPropertySizes },
 		{ "ProcessEventIndex", processEventIndex },
 		{ "DrawTransitionIndex", drawTransitionIndex },
+		{ "DetectMemberOffsets", detectMemberOffsets },
 	};
 
 	toml::table offsetTables;
@@ -264,6 +278,11 @@ std::string EngineConfig::ToToml() const
 	for (const auto& [memberPath, value] : memberOffsetOverrides)
 		overrideTable.insert(memberPath, HexValue(value));
 
+	toml::table measuredTable;
+
+	for (const auto& [memberPath, value] : measuredMemberOffsets)
+		measuredTable.insert(memberPath, HexValue(value));
+
 	toml::table document{
 		{ "Engine", std::move(engine) },
 		{ "Offsets", std::move(offsetTables) },
@@ -271,6 +290,9 @@ std::string EngineConfig::ToToml() const
 		{ "ObjectArray", std::move(objectArrayTable) },
 		{ "MemberOffsets", std::move(overrideTable) },
 	};
+
+	if (!measuredMemberOffsets.empty())
+		document.insert("MeasuredMemberOffsets", std::move(measuredTable));
 
 	if (!decryptionScript.empty())
 		document.insert("Decryption", toml::table{ { "Script", decryptionScript } });

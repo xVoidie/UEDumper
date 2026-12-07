@@ -1,0 +1,23 @@
+#pragma once
+
+#include "Core/Layout/MemberOffsets.hpp"
+#include "Core/NamePool/NamePool.hpp"
+#include "Core/System/Process.hpp"
+
+#include <cstdint>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace MemberDetection
+{
+	struct Result
+	{
+		std::map<std::string, int> changed;
+		std::vector<std::string> notFound;
+		int measured = 0;
+	};
+
+	[[nodiscard]] Result Run(const Process& process, const std::vector<uint64_t>& objects, NamePool& names, bool fieldBased, const std::set<std::string>& skipped, MemberOffsets& offsets);
+}

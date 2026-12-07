@@ -61,6 +61,9 @@ struct EngineConfig
 
 	std::map<std::string, int> memberOffsetOverrides;
 
+	bool detectMemberOffsets = true;
+	std::map<std::string, int> measuredMemberOffsets;
+
 	std::string decryptionScript;
 
 	static EngineConfig Default(EngineVersion version);

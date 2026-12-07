@@ -27,6 +27,7 @@ namespace
 	Rml::String decryptionScriptText;
 	bool detectObjectArray = true;
 	bool detectNamePool = true;
+	bool detectMemberOffsets = true;
 	bool casePreservingName = false;
 	bool outlineNumber = false;
 	Rml::String errorText;
@@ -148,6 +149,7 @@ namespace
 		config.decryptionScript = Rml::StringUtilities::StripWhitespace(decryptionScriptText);
 		config.detectObjectArray = detectObjectArray;
 		config.detectNamePool = detectNamePool;
+		config.detectMemberOffsets = detectMemberOffsets;
 		config.features.casePreservingName = casePreservingName;
 		config.features.outlineNumber = outlineNumber;
 		config.namePool = NamePoolLayout::Default(config.version, casePreservingName);
@@ -253,6 +255,7 @@ void EngineConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("config_decryption_script", &decryptionScriptText);
 	constructor.Bind("config_detect_objects", &detectObjectArray);
 	constructor.Bind("config_detect_names", &detectNamePool);
+	constructor.Bind("config_detect_members", &detectMemberOffsets);
 	constructor.Bind("config_case_preserving", &casePreservingName);
 	constructor.Bind("config_outline_number", &outlineNumber);
 	constructor.Bind("config_error", &errorText);
@@ -295,6 +298,7 @@ void EngineConfigDialog::Open()
 	decryptionScriptText = config.decryptionScript;
 	detectObjectArray = config.detectObjectArray;
 	detectNamePool = config.detectNamePool;
+	detectMemberOffsets = config.detectMemberOffsets;
 	casePreservingName = config.features.casePreservingName;
 	outlineNumber = config.features.outlineNumber;
 	errorText.clear();

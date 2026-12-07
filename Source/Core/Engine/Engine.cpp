@@ -2,6 +2,7 @@
 
 #include "Core/Base/Logger.hpp"
 #include "Core/Detection/LayoutDetection.hpp"
+#include "Core/Detection/MemberDetection.hpp"
 #include "Core/Detection/ProcessEventDetection.hpp"
 #include "Core/Objects/UClass.hpp"
 #include "Core/System/PatternScanner.hpp"
@@ -9,6 +10,7 @@
 #include <cstring>
 #include <format>
 #include <iterator>
+#include <set>
 #include <vector>
 
 Engine::Engine(const Process& process, EngineConfig config, MemberOffsets offsets, NamePool names, ObjectArray objects) : process(process), config(std::move(config)), offsets(std::move(offsets)), names(std::move(names)),
@@ -129,6 +131,9 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 	auto detectionSummary = LayoutDetection::Run(process, *gNames, *gObjects, config);
 
+	if (config.detectMemberOffsets)
+		config.measuredMemberOffsets.clear();
+
 	auto offsets = MemberOffsets::Compute(config);
 
 	const auto unknownOverrides = offsets.ApplyOverrides(config.memberOffsetOverrides);
@@ -148,6 +153,49 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		return std::unexpected(objects.error());
 
 	NamePool names(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get());
+
+	std::set<std::string> skippedMembers;
+
+	for (const auto& [memberPath, value] : config.memberOffsetOverrides)
+		skippedMembers.insert(memberPath);
+
+	std::set<std::string> hookedMembers;
+
+	if (decryption)
+		std::ranges::copy(decryption->HookNames(), std::inserter(hookedMembers, hookedMembers.end()));
+
+	const bool hasEncryptedHeader = hookedMembers.contains("UObject.ClassPrivate") || hookedMembers.contains("UObject.NamePrivate") || hookedMembers.contains("UObject.OuterPrivate");
+
+	if (config.detectMemberOffsets && hasEncryptedHeader)
+	{
+		const std::string summary = "Member offsets: not measured, the decryption script decrypts the UObject header.";
+
+		Logger::Log(LogLevel::Info, "DETECTION", "%s", summary.c_str());
+		detectionSummary += " " + summary;
+	}
+	else if (config.detectMemberOffsets)
+	{
+		skippedMembers.merge(hookedMembers);
+
+		const auto detection = MemberDetection::Run(process, objects->ReadAllObjectAddresses(), names, config.version >= EngineVersion::UE4_25, skippedMembers, offsets);
+
+		config.measuredMemberOffsets = detection.changed;
+
+		std::string changedText;
+
+		for (const auto& [memberPath, value] : detection.changed)
+			changedText += std::format("{}{} 0x{:X}", changedText.empty() ? "" : ", ", memberPath, value);
+
+		const auto summary = std::format("Member offsets: {} measured, {} not found, {} differ from the {} layout{}{}.", detection.measured, detection.notFound.size(), detection.changed.size(),
+		                                 EngineVersionName(config.version), changedText.empty() ? "" : ": ", changedText);
+
+		Logger::Log(LogLevel::Info, "DETECTION", "%s", summary.c_str());
+
+		for (const auto& memberPath : detection.notFound)
+			Logger::Log(LogLevel::Debug, "DETECTION", "Not measured: %s", memberPath.c_str());
+
+		detectionSummary += " " + summary;
+	}
 
 	std::unique_ptr<Engine> engine(
 	    new Engine(process, std::move(config), std::move(offsets), std::move(names), std::move(*objects)));

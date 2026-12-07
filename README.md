@@ -198,7 +198,7 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | `Source/Core/ObjectArray` | `ObjectArrayLayout` and `ObjectArray`: reads GObjects, chunked or flat, packed items, chunk padding and an XOR key on the objects pointer |
 | `Source/Core/Objects` | Views over remote objects: `UObject`, `UField`, `UStruct`, `UClass`, `UScriptStruct`, `UFunction`, `UEnum` |
 | `Source/Core/Properties` | `FField`, `FFieldClass`, `Property` (UObject-based before 4.25, FField-based after) and one view per property type, such as `ArrayProperty` and `StructProperty` |
-| `Source/Core/Detection` | Auto-detection of the object array, name pool and FName flags, and `OffsetFinder`, which searches the game for GNames, GObjects, GWorld, ProcessEvent and DrawTransition |
+| `Source/Core/Detection` | Auto-detection of the object array, name pool and FName flags, `MemberDetection`, which measures the member offsets on the live objects, and `OffsetFinder`, which searches the game for GNames, GObjects, GWorld, ProcessEvent and DrawTransition |
 | `Source/Core/Reflection` | The dumped model: `Package`, `Struct`, `Member`, `Enum`, `Function`, `FieldType`, and `Database`, which links types across packages, fills gaps with padding members and tracks user overrides |
 | `Source/Core/Dump` | `PackageGenerator` (walks GObjects into the database), `TypeResolver` (property to C++ type), predefined structs, the FName and struct definition dumps, and `DumpProgress` for progress and cancelling |
 | `Source/Core/Export` | SDK, MDK and Dumpspace generators with the package sorter and the shared `BasicType` definitions |
@@ -226,6 +226,7 @@ OutlineNumber = false
 ShortPropertySizes = false  # 16-bit ArrayDim and ElementSize (Sea of Thieves)
 ProcessEventIndex = -1    # UObject vtable index of ProcessEvent for the internal SDK; -1 finds it in the game
 DrawTransitionIndex = -1  # UGameViewportClient vtable index of DrawTransition; -1 finds it in the game
+DetectMemberOffsets = true  # measure the member offsets on the live objects (see below)
 
 [Offsets.GNames]
 Rva = 0x8A0B840
@@ -253,7 +254,21 @@ PointerXorKey = 0x0
 Script = "Decryption/Game.lua"  # relative to the Configs folder
 ```
 
-Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the configured version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. `[MemberOffsets]` overrides single members for games that changed them.
+Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the configured version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. With `DetectMemberOffsets` on, they are then measured on the live objects, so games that changed the engine's layout dump without hand-written offsets. `[MemberOffsets]` overrides single members and always wins; overridden members, and members the decryption script hooks, aren't measured.
+
+The measurement follows known objects and their relations:
+
+| Members | Measured from |
+|---|---|
+| `UObject.ClassPrivate`, `InternalIndex`, `NamePrivate`, `OuterPrivate`, `ObjectFlags` | The class pointer chain ending in the `Class` class, the object's own array index, names that resolve to identifiers, pointers to other objects, and a small bit mask most objects share |
+| `UStruct.SuperStruct`, `Children`, `ChildProperties`, `PropertiesSize`, `MinAlignment`, `UField.Next` | `Class` → `Struct` → `Field` (or `Character` → `Pawn` → `Actor`), the first field a class owns, sibling functions linking to each other, `FColor`/`FGuid` sizes 4 and 0x10, `FTransform` and `APlayerController` alignment |
+| `FField.ClassPrivate`, `NamePrivate`, `Next`, `FFieldClass.Name` | The first fields of `FGuid` and `FVector` (`A` → `B`, `X` → `Y`) and their `*Property` field classes |
+| `UEnum.Names` | Enums whose name arrays start with a readable name |
+| `UFunction.FunctionFlags`, `Func` | `WasInputKeyJustReleased`'s flags and an exec function's, and the code pointer every function carries |
+| `Property.ElementSize`, `ArrayDim`, `Offset_Internal`, `PropertyFlags` | The `FGuid` and `FColor` members (size 4, one element, offsets 0, 1 and 8, their flags) |
+| `ObjectPropertyBase.PropertyClass`, `StructProperty.Struct`, `ByteProperty.Enum`, `EnumProperty`, `BoolProperty`, `ArrayProperty.Inner` | `AController::PlayerState`/`Pawn`, `FTwoVectors`, `FCollisionResponseContainer`, `CreationMethod`/`AutoPossessAI`, a native bool of `UEngine`, `UGameViewportClient::DebugProperties` |
+
+Members that aren't measured themselves move with their neighbours: the other property classes with `PropertyClass`, the other `UFunction` members with `FunctionFlags`, `UEnum.CppForm` with `Names`. The values that differ from the version's layout go to `[MeasuredMemberOffsets]` in the saved project, so generating from it later uses them, and the detection summary lists them. Detection is skipped when the decryption script decrypts `UObject.ClassPrivate`, `NamePrivate` or `OuterPrivate`, since every measurement reads those.
 
 ### Finding GNames, GObjects, GWorld, ProcessEvent and DrawTransition
 GNames and GObjects that the config leaves empty are searched for before the engine is set up, and GWorld once the objects can be read. The search reads the main module's code and data once and validates every candidate with the same detection that reads the layouts:

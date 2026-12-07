@@ -44,6 +44,7 @@
 						<span class="settings-label">Auto-detect</span>
 						<label class="checkbox"><input type="checkbox" data-checked="config_detect_objects"/><span>Object array</span></label>
 						<label class="checkbox"><input type="checkbox" data-checked="config_detect_names"/><span>Name pool and FName flags</span></label>
+						<label class="checkbox"><input type="checkbox" data-checked="config_detect_members"/><span>Member offsets</span></label>
 					</div>
 					<div class="settings-row">
 						<span class="settings-label">FName</span>
