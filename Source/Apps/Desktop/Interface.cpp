@@ -36,6 +36,8 @@ namespace
 
 	bool initialised = false;
 
+	bool debuggerInitialised = false;
+
 	Rml::Context* context = nullptr;
 	Rml::ElementDocument* document = nullptr;
 	Rml::DataModelHandle model;
@@ -78,6 +80,9 @@ namespace
 
 			if (key == Rml::Input::KI_F8)
 			{
+				if (!debuggerInitialised)
+					debuggerInitialised = Rml::Debugger::Initialise(context);
+
 				Rml::Debugger::SetVisible(!Rml::Debugger::IsVisible());
 				return;
 			}
@@ -320,8 +325,6 @@ bool Interface::Initialize()
 
 	context->SetDensityIndependentPixelRatio(Window::GetDisplayScale());
 
-	Rml::Debugger::Initialise(context);
-
 	if (!LoadFonts())
 	{
 		Logger::Log(LogLevel::Error, "INTERFACE", "No fonts are embedded");
@@ -404,6 +407,7 @@ void Interface::Shutdown()
 		Rml::Shutdown();
 
 	initialised = false;
+	debuggerInitialised = false;
 
 	context = nullptr;
 	document = nullptr;

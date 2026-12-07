@@ -20,6 +20,30 @@
 
 namespace
 {
+	class LoggingSystemInterface final : public SystemInterface_SDL
+	{
+	public:
+		using SystemInterface_SDL::SystemInterface_SDL;
+
+		bool LogMessage(const Rml::Log::Type type, const Rml::String& message) override
+		{
+			Logger::Log(LogLevelOf(type), "RMLUI", "%s", message.c_str());
+			return true;
+		}
+
+	private:
+		static LogLevel LogLevelOf(const Rml::Log::Type type)
+		{
+			switch (type)
+			{
+			case Rml::Log::LT_ERROR:
+			case Rml::Log::LT_ASSERT: return LogLevel::Error;
+			case Rml::Log::LT_WARNING: return LogLevel::Warning;
+			default: return LogLevel::Debug;
+			}
+		}
+	};
+
 	class RenderInterface final : public RenderInterface_GL3
 	{
 	public:
@@ -71,7 +95,7 @@ namespace
 	{
 		explicit WindowState(SDL_Window* window) : systemInterface(window), window(window) {}
 
-		SystemInterface_SDL systemInterface;
+		LoggingSystemInterface systemInterface;
 		RenderInterface renderInterface;
 		TextInputMethodEditor_SDL textInputEditor;
 
