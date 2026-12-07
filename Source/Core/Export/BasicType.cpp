@@ -577,6 +577,32 @@ struct FMulticastInlineDelegate
 )";
 		definedStructs.push_back(definedStruct);
 
+		definedStruct.name = "TDelegate";
+		definedStruct.definition =
+		    R"(
+template<typename FunctionSignature>
+struct TDelegate;
+
+template<typename ReturnType, typename... ParameterTypes>
+struct TDelegate<ReturnType(ParameterTypes...)> : public FDelegateProperty
+{
+};
+)";
+		definedStructs.push_back(definedStruct);
+
+		definedStruct.name = "TMulticastInlineDelegate";
+		definedStruct.definition =
+		    R"(
+template<typename FunctionSignature>
+struct TMulticastInlineDelegate;
+
+template<typename ReturnType, typename... ParameterTypes>
+struct TMulticastInlineDelegate<ReturnType(ParameterTypes...)> : public FMulticastInlineDelegate
+{
+};
+)";
+		definedStructs.push_back(definedStruct);
+
 		definedStruct.name = "FMulticastSparseDelegate";
 		definedStruct.definition =
 		    R"(

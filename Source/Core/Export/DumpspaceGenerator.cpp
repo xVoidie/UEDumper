@@ -35,8 +35,12 @@ namespace DumpspaceGenerator
 		nlohmann::json TypeToJson(const Reflection::FieldType& type)
 		{
 			nlohmann::json subTypes = nlohmann::json::array();
-			for (const auto& subType : type.subTypes)
-				subTypes.push_back(TypeToJson(subType));
+
+			if (!type.IsDelegate())
+			{
+				for (const auto& subType : type.subTypes)
+					subTypes.push_back(TypeToJson(subType));
+			}
 
 			nlohmann::json typeArray = nlohmann::json::array();
 			typeArray.push_back(type.name);

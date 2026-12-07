@@ -4,9 +4,11 @@
 #include "Core/Objects/UClass.hpp"
 #include "Core/Properties/ArrayProperty.hpp"
 #include "Core/Properties/ByteProperty.hpp"
+#include "Core/Properties/DelegateProperty.hpp"
 #include "Core/Properties/EnumProperty.hpp"
 #include "Core/Properties/InterfaceProperty.hpp"
 #include "Core/Properties/MapProperty.hpp"
+#include "Core/Properties/MulticastDelegateProperty.hpp"
 #include "Core/Properties/ObjectPropertyBase.hpp"
 #include "Core/Properties/SetProperty.hpp"
 #include "Core/Properties/SoftClassProperty.hpp"
@@ -115,7 +117,9 @@ namespace
 		case PropertyKind::BoolProperty: return FieldType(false, kind, BoolTypeName(property.As<BoolProperty>()));
 		case PropertyKind::MulticastDelegateProperty:
 		case PropertyKind::MulticastInlineDelegateProperty:
-		case PropertyKind::MulticastSparseDelegateProperty: return FieldType(true, PropertyKind::MulticastDelegateProperty, TypeResolver::TypeName(property));
+		case PropertyKind::MulticastSparseDelegateProperty: return FieldType(true, PropertyKind::MulticastDelegateProperty, TypeResolver::TypeName(property), TypeResolver::SubTypes(property));
+
+		case PropertyKind::DelegateProperty: return FieldType(true, kind, TypeResolver::TypeName(property), TypeResolver::SubTypes(property));
 
 		case PropertyKind::ClassProperty:
 			if (property.As<ObjectPropertyBase>().PropertyClass())
@@ -177,6 +181,37 @@ namespace
 		return UnknownType(property);
 	}
 
+	std::vector<FieldType> SignatureSubTypes(const UFunction& signature)
+	{
+		if (!signature)
+			return {};
+
+		constexpr uint64_t parmFlag = 0x0000000000000080;
+		constexpr uint64_t outParmFlag = 0x0000000000000100;
+		constexpr uint64_t returnParmFlag = 0x0000000000000400;
+
+		std::vector<FieldType> subTypes{ FieldType(false, PropertyKind::StructProperty, "void") };
+
+		for (const auto& property : signature.Properties())
+		{
+			const auto propertyFlags = property.PropertyFlags();
+
+			if (propertyFlags & returnParmFlag)
+			{
+				subTypes.front() = TypeResolver::ResolveType(property);
+				continue;
+			}
+
+			if (!(propertyFlags & parmFlag))
+				continue;
+
+			auto& parameterType = subTypes.emplace_back(TypeResolver::ResolveType(property));
+			parameterType.isReference = (propertyFlags & outParmFlag) != 0;
+		}
+
+		return subTypes;
+	}
+
 	FieldType FFieldBaseType(const Property& property, const PropertyKind kind)
 	{
 		using namespace Reflection::BasicTypes;
@@ -200,12 +235,12 @@ namespace
 		case PropertyKind::NameProperty: return FieldType(true, kind, "FName");
 		case PropertyKind::TextProperty: return FieldType(true, kind, "FText");
 		case PropertyKind::EnumProperty: return FieldType(true, kind, TypeResolver::TypeName(property));
-		case PropertyKind::DelegateProperty: return FieldType(true, kind, TypeResolver::TypeName(property));
+		case PropertyKind::DelegateProperty: return FieldType(true, kind, TypeResolver::TypeName(property), TypeResolver::SubTypes(property));
 		case PropertyKind::FieldPathProperty: return FieldType(true, kind, TypeResolver::TypeName(property));
 
 		case PropertyKind::MulticastDelegateProperty:
 		case PropertyKind::MulticastInlineDelegateProperty:
-		case PropertyKind::MulticastSparseDelegateProperty: return FieldType(true, PropertyKind::MulticastDelegateProperty, TypeResolver::TypeName(property));
+		case PropertyKind::MulticastSparseDelegateProperty: return FieldType(true, PropertyKind::MulticastDelegateProperty, TypeResolver::TypeName(property), TypeResolver::SubTypes(property));
 
 		case PropertyKind::ByteProperty:
 			if (property.As<ByteProperty>().Enum())
@@ -276,6 +311,11 @@ namespace TypeResolver
 		}
 
 		case PropertyKind::SetProperty: return { ResolveType(property.As<SetProperty>().ElementProperty()) };
+
+		case PropertyKind::DelegateProperty: return SignatureSubTypes(property.As<DelegateProperty>().SignatureFunction());
+
+		case PropertyKind::MulticastDelegateProperty:
+		case PropertyKind::MulticastInlineDelegateProperty: return SignatureSubTypes(property.As<MulticastDelegateProperty>().SignatureFunction());
 
 		case PropertyKind::InterfaceProperty: return { FieldType(true, PropertyKind::InterfaceProperty, CppName(property.As<InterfaceProperty>().InterfaceClass())) };
 

@@ -17,6 +17,7 @@ namespace Reflection
 		std::vector<FieldType> subTypes;
 		int size = 0;
 		int alignment = 0;
+		bool isReference = false;
 
 		FieldType() = default;
 
@@ -25,6 +26,8 @@ namespace Reflection
 		[[nodiscard]] char TypeShort() const;
 
 		[[nodiscard]] bool IsPointer() const;
+
+		[[nodiscard]] bool IsDelegate() const;
 
 		[[nodiscard]] std::string ToCpp(bool addTypePrefix = true) const;
 

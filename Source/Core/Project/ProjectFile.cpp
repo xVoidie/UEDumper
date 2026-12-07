@@ -45,6 +45,7 @@ namespace
 			{ "s", std::move(subTypes) },
 			{ "sz", type.size },
 			{ "al", type.alignment },
+			{ "rf", type.isReference },
 		};
 	}
 
@@ -63,6 +64,7 @@ namespace
 
 		type.size = object.value("sz", 0);
 		type.alignment = object.value("al", 0);
+		type.isReference = object.value("rf", false);
 
 		return type;
 	}

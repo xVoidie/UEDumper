@@ -254,6 +254,9 @@ namespace PackageSorter
 							if (auto* memberStruct = StructOf(member.type.info))
 								fixOrder(memberStruct);
 
+							if (member.type.IsDelegate())
+								continue;
+
 							for (const auto& subType : member.type.subTypes)
 							{
 								if (!subType.info || !IsByValueStructKind(subType.kind))

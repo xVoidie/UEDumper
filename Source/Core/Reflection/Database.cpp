@@ -442,7 +442,7 @@ namespace Reflection
 
 		for (auto& package : packages)
 		{
-			const auto resolveType = [this, &package](this const auto& self, FieldType& type, const bool isSubType) -> void
+			const auto resolveType = [this, &package](this const auto& self, FieldType& type, const bool isSubType, const bool insideSignature) -> void
 			{
 				const auto* info = type.clickable ? FindType(type.name) : nullptr;
 
@@ -452,12 +452,14 @@ namespace Reflection
 
 					const bool isPointer = type.kind == PropertyKind::ObjectProperty || type.kind == PropertyKind::ClassProperty;
 
-					if (!isSubType || !isPointer)
+					const bool needsDefinition = insideSignature ? info->kind == TypeKind::Enum : !isSubType || !isPointer;
+
+					if (needsDefinition)
 						AddDependency(package, *info);
 				}
 
 				for (auto& subType : type.subTypes)
-					self(subType, true);
+					self(subType, true, insideSignature || type.IsDelegate());
 			};
 
 			for (auto* structure : package.combinedStructsAndClasses)
@@ -531,7 +533,7 @@ namespace Reflection
 					member.type.info = info;
 
 					for (auto& subType : member.type.subTypes)
-						resolveType(subType, true);
+						resolveType(subType, true, member.type.IsDelegate());
 
 					AddDependency(package, *info);
 				}
@@ -539,10 +541,10 @@ namespace Reflection
 
 			for (auto* function : package.functions)
 			{
-				resolveType(function->returnType, false);
+				resolveType(function->returnType, false, false);
 
 				for (auto& parameter : function->parameters)
-					resolveType(parameter.type, false);
+					resolveType(parameter.type, false, false);
 			}
 
 			for (auto& enumeration : package.enums)

@@ -251,6 +251,9 @@ namespace SdkGenerator
 		private:
 			static bool AnySubTypeUndefined(const Reflection::FieldType& type, const std::unordered_set<std::string>* unknownNames)
 			{
+				if (type.IsDelegate())
+					return false;
+
 				for (const auto& subType : type.subTypes)
 				{
 					if (unknownNames && unknownNames->contains(subType.name))

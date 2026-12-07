@@ -1,11 +1,97 @@
 #include "Core/Reflection/FieldType.hpp"
 
 #include "Core/Reflection/BasicTypes.hpp"
+#include "Core/Reflection/Struct.hpp"
 
+#include <algorithm>
 #include <cctype>
 
 namespace Reflection
 {
+	namespace
+	{
+		bool IsResolved(const FieldType& type)
+		{
+			if (type.kind == PropertyKind::Unknown || (type.clickable && !type.info))
+				return false;
+
+			return std::ranges::all_of(type.subTypes, IsResolved);
+		}
+
+		bool IsTypedDelegate(const FieldType& type)
+		{
+			return type.IsDelegate() && !type.subTypes.empty() && std::ranges::all_of(type.subTypes, IsResolved);
+		}
+
+		bool NeedsElaboratedName(const FieldType& type, const bool addTypePrefix, const bool insideSignature)
+		{
+			if (!type.info)
+				return false;
+
+			if (type.kind == PropertyKind::ObjectProperty || type.kind == PropertyKind::ClassProperty)
+				return addTypePrefix || insideSignature;
+
+			const bool isGeneratedStruct = type.info->structure && !type.info->structure->fullName.starts_with("/Custom/");
+
+			return insideSignature && type.kind == PropertyKind::StructProperty && isGeneratedStruct;
+		}
+
+		std::string TypeText(const FieldType& type, bool addTypePrefix, bool insideSignature);
+
+		std::string DelegateText(const FieldType& type, const bool addTypePrefix)
+		{
+			std::string typeText = type.kind == PropertyKind::DelegateProperty ? "TDelegate<" : "TMulticastInlineDelegate<";
+			typeText += TypeText(type.subTypes.front(), addTypePrefix, true) + "(";
+
+			for (size_t index = 1; index < type.subTypes.size(); index++)
+			{
+				if (index > 1)
+					typeText += ", ";
+
+				typeText += TypeText(type.subTypes[index], addTypePrefix, true);
+
+				if (type.subTypes[index].isReference)
+					typeText += '&';
+			}
+
+			typeText += ")>";
+			return typeText;
+		}
+
+		std::string TypeText(const FieldType& type, const bool addTypePrefix, const bool insideSignature)
+		{
+			if (IsTypedDelegate(type))
+				return DelegateText(type, addTypePrefix);
+
+			const size_t pointerSuffixStart = type.name.find_last_not_of('*') + 1;
+			std::string typeText = MakeValidIdentifier(type.name.substr(0, pointerSuffixStart)) + type.name.substr(pointerSuffixStart);
+
+			if (NeedsElaboratedName(type, addTypePrefix, insideSignature))
+				typeText = (type.info->kind == TypeKind::Class ? "class " : "struct ") + typeText;
+
+			if (type.subTypes.empty() || type.IsDelegate())
+			{
+				if (type.IsPointer())
+					typeText += '*';
+
+				return typeText;
+			}
+
+			typeText += '<';
+
+			for (size_t index = 0; index < type.subTypes.size(); index++)
+			{
+				if (index > 0)
+					typeText += ", ";
+
+				typeText += TypeText(type.subTypes[index], addTypePrefix, insideSignature);
+			}
+
+			typeText += '>';
+			return typeText;
+		}
+	}
+
 	FieldType::FieldType(const bool clickable, const PropertyKind kind, std::string name, std::vector<FieldType> subTypes) : clickable(clickable), kind(kind), name(std::move(name)), subTypes(std::move(subTypes))
 	{
 	}
@@ -29,36 +115,14 @@ namespace Reflection
 		return (kind == PropertyKind::ObjectProperty || kind == PropertyKind::ClassProperty) && clickable;
 	}
 
+	bool FieldType::IsDelegate() const
+	{
+		return kind == PropertyKind::DelegateProperty || kind == PropertyKind::MulticastDelegateProperty;
+	}
+
 	std::string FieldType::ToCpp(const bool addTypePrefix) const
 	{
-		const size_t pointerSuffixStart = name.find_last_not_of('*') + 1;
-
-		std::string typeText = MakeValidIdentifier(name.substr(0, pointerSuffixStart)) + name.substr(pointerSuffixStart);
-
-		if (addTypePrefix && (kind == PropertyKind::ObjectProperty || kind == PropertyKind::ClassProperty) && info)
-			typeText = (info->kind == TypeKind::Class ? "class " : "struct ") + typeText;
-
-		if (subTypes.empty())
-		{
-			if (IsPointer())
-				typeText += '*';
-
-			return typeText;
-		}
-
-		typeText += '<';
-
-		for (size_t index = 0; index < subTypes.size(); index++)
-		{
-			if (index > 0)
-				typeText += ", ";
-
-			typeText += subTypes[index].ToCpp(addTypePrefix);
-		}
-
-		typeText += '>';
-
-		return typeText;
+		return TypeText(*this, addTypePrefix, false);
 	}
 
 	std::string MakeValidIdentifier(const std::string& name)
