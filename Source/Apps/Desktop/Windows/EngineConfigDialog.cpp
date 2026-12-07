@@ -23,6 +23,10 @@ namespace
 	Rml::String gObjectsText;
 	Rml::String gNamesText;
 	Rml::String gWorldText;
+	Rml::String processEventText;
+	Rml::String processEventIndexText;
+	Rml::String drawTransitionText;
+	Rml::String drawTransitionIndexText;
 	Rml::String decryptionScriptText;
 	bool detectObjectArray = true;
 	bool detectNamePool = true;
@@ -33,7 +37,6 @@ namespace
 	bool finding = false;
 	Rml::String findStatus;
 	bool findFailed = false;
-	std::vector<OffsetFinder::FoundOffset> foundEngineOffsets;
 	std::future<OffsetFinder::GlobalsSearch> findJob;
 
 	Rml::String OffsetText(const OffsetLocation* offset)
@@ -86,6 +89,52 @@ namespace
 		return offset;
 	}
 
+	Rml::String IndexText(const int index)
+	{
+		return index >= 0 ? std::format("0x{:X}", index) : Rml::String();
+	}
+
+	std::optional<int> ParseIndex(const std::string& name, const Rml::String& text, std::string& error)
+	{
+		const auto trimmed = Rml::StringUtilities::StripWhitespace(text);
+
+		std::string_view digits = trimmed;
+
+		if (digits.empty())
+			return -1;
+
+		int base = 10;
+
+		if (digits.starts_with("0x") || digits.starts_with("0X"))
+		{
+			digits.remove_prefix(2);
+			base = 16;
+		}
+
+		int index = 0;
+
+		const auto [end, parseError] = std::from_chars(digits.data(), digits.data() + digits.size(), index, base);
+
+		if (digits.empty() || parseError != std::errc() || end != digits.data() + digits.size() || index < 0)
+		{
+			error = name + " index has to be a vtable index, such as 0x44, or empty to find it.";
+			return std::nullopt;
+		}
+
+		return index;
+	}
+
+	Rml::String* IndexField(const std::string& name)
+	{
+		if (name == "ProcessEvent")
+			return &processEventIndexText;
+
+		if (name == "DrawTransition")
+			return &drawTransitionIndexText;
+
+		return nullptr;
+	}
+
 	Rml::String* OffsetField(const std::string& name)
 	{
 		if (name == "GObjects")
@@ -96,6 +145,12 @@ namespace
 
 		if (name == "GWorld")
 			return &gWorldText;
+
+		if (name == "ProcessEvent")
+			return &processEventText;
+
+		if (name == "DrawTransition")
+			return &drawTransitionText;
 
 		return nullptr;
 	}
@@ -115,7 +170,7 @@ namespace
 		std::vector<OffsetLocation> offsets;
 		std::string error;
 
-		for (const std::string name : { "GObjects", "GNames", "GWorld" })
+		for (const std::string name : { "GObjects", "GNames", "GWorld", "ProcessEvent", "DrawTransition" })
 		{
 			const auto& text = *OffsetField(name);
 
@@ -133,6 +188,15 @@ namespace
 			offsets.push_back(std::move(*offset));
 		}
 
+		const auto processEventIndex = ParseIndex("ProcessEvent", processEventIndexText, error);
+		const auto drawTransitionIndex = ParseIndex("DrawTransition", drawTransitionIndexText, error);
+
+		if (!processEventIndex || !drawTransitionIndex)
+		{
+			errorText = error;
+			return std::nullopt;
+		}
+
 		if (*version != config.version)
 		{
 			auto defaults = EngineConfig::Default(*version);
@@ -142,17 +206,15 @@ namespace
 
 		for (const auto& existing : config.offsets)
 		{
-			const bool isEdited = existing.name == "GObjects" || existing.name == "GNames" || existing.name == "GWorld";
+			const bool isEdited = OffsetField(existing.name) != nullptr;
 
 			if (!isEdited)
 				offsets.push_back(existing);
 		}
 
 		config.offsets = std::move(offsets);
-
-		for (const auto& found : foundEngineOffsets)
-			OffsetFinder::Apply(config, found);
-
+		config.processEventIndex = *processEventIndex;
+		config.drawTransitionIndex = *drawTransitionIndex;
 		config.decryptionScript = Rml::StringUtilities::StripWhitespace(decryptionScriptText);
 		config.detectObjectArray = detectObjectArray;
 		config.detectNamePool = detectNamePool;
@@ -173,6 +235,12 @@ namespace
 		Session::Config() = std::move(*config);
 
 		return Session::SaveConfig();
+	}
+
+	void DirtyOffsetFields()
+	{
+		for (const char* name : { "config_gobjects", "config_gnames", "config_gworld", "config_process_event", "config_process_event_index", "config_draw_transition", "config_draw_transition_index" })
+			State::Dirty(name);
 	}
 
 	void DirtyFind()
@@ -256,6 +324,10 @@ void EngineConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("config_gobjects", &gObjectsText);
 	constructor.Bind("config_gnames", &gNamesText);
 	constructor.Bind("config_gworld", &gWorldText);
+	constructor.Bind("config_process_event", &processEventText);
+	constructor.Bind("config_process_event_index", &processEventIndexText);
+	constructor.Bind("config_draw_transition", &drawTransitionText);
+	constructor.Bind("config_draw_transition_index", &drawTransitionIndexText);
 	constructor.Bind("config_decryption_script", &decryptionScriptText);
 	constructor.Bind("config_detect_objects", &detectObjectArray);
 	constructor.Bind("config_detect_names", &detectNamePool);
@@ -299,6 +371,10 @@ void EngineConfigDialog::Open()
 	gObjectsText = OffsetText(config.FindOffset("GObjects"));
 	gNamesText = OffsetText(config.FindOffset("GNames"));
 	gWorldText = OffsetText(config.FindOffset("GWorld"));
+	processEventText = OffsetText(config.FindOffset("ProcessEvent"));
+	processEventIndexText = IndexText(config.processEventIndex);
+	drawTransitionText = OffsetText(config.FindOffset("DrawTransition"));
+	drawTransitionIndexText = IndexText(config.drawTransitionIndex);
 	decryptionScriptText = config.decryptionScript;
 	detectObjectArray = config.detectObjectArray;
 	detectNamePool = config.detectNamePool;
@@ -311,7 +387,6 @@ void EngineConfigDialog::Open()
 	{
 		findStatus.clear();
 		findFailed = false;
-		foundEngineOffsets.clear();
 	}
 
 	State::Model().DirtyAllVariables();
@@ -325,18 +400,16 @@ void EngineConfigDialog::Update()
 
 	const auto search = findJob.get();
 
-	foundEngineOffsets.clear();
-
 	std::string foundText;
 
 	for (const auto& found : search.found)
 	{
-		auto* field = OffsetField(found.name);
+		*OffsetField(found.name) = std::format("0x{:X}", found.rva);
 
-		if (field)
-			*field = std::format("0x{:X}", found.rva);
-		else
-			foundEngineOffsets.push_back(found);
+		auto* indexField = IndexField(found.name);
+
+		if (indexField)
+			*indexField = IndexText(found.vtableIndex);
 
 		foundText += std::format("{}{} 0x{:X}", foundText.empty() ? "" : ", ", found.name, found.rva);
 	}
@@ -352,13 +425,8 @@ void EngineConfigDialog::Update()
 	if (findFailed)
 		findStatus += " " + missingText;
 
-	if (!foundEngineOffsets.empty())
-		findStatus += " Save keeps them in the config.";
-
 	finding = false;
 
 	DirtyFind();
-	State::Dirty("config_gobjects");
-	State::Dirty("config_gnames");
-	State::Dirty("config_gworld");
+	DirtyOffsetFields();
 }

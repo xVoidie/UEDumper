@@ -242,7 +242,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		const auto function = ProcessEventDetection::FunctionAt(*engine, engine->processEventIndex);
 
 		if (function)
-			engineSearch.found.push_back({ "ProcessEvent", *function - process.MainModule().baseAddress, std::format("UObject vtable index 0x{:X}", engine->processEventIndex) });
+			engineSearch.found.push_back({ "ProcessEvent", *function - process.MainModule().baseAddress, std::format("UObject vtable index 0x{:X}", engine->processEventIndex), engine->processEventIndex });
 		else
 			engineSearch.failures.emplace_back("ProcessEvent: its UObject vtable index wasn't found");
 	}

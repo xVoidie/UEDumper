@@ -1,5 +1,6 @@
 #include "Core/Detection/OffsetFinder.hpp"
 
+#include "Core/Base/Logger.hpp"
 #include "Core/Detection/NamePoolDetection.hpp"
 #include "Core/Detection/ObjectArrayDetection.hpp"
 #include "Core/Detection/PointerValidation.hpp"
@@ -1169,6 +1170,9 @@ void OffsetFinder::Apply(EngineConfig& config, const FoundOffset& found)
 {
 	config.SetOffsetRva(found.name, found.rva);
 
+	if (found.name == "ProcessEvent")
+		config.processEventIndex = found.vtableIndex;
+
 	if (found.name == "DrawTransition")
 		config.drawTransitionIndex = found.vtableIndex;
 }
@@ -1206,7 +1210,14 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 	auto engineConfig = config;
 
 	for (const auto& found : search.found)
+	{
+		Logger::Log(LogLevel::Info, "FINDER", "Found %s at RVA 0x%llX (%s)", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str());
+
 		Apply(engineConfig, found);
+	}
+
+	for (const auto& failure : search.failures)
+		Logger::Log(LogLevel::Warning, "FINDER", "Not found: %s", failure.c_str());
 
 	std::erase_if(engineConfig.offsets, [](const OffsetLocation& offset)
 	              { return offset.name == "GWorld" || offset.name == "ProcessEvent" || offset.name == "DrawTransition"; });

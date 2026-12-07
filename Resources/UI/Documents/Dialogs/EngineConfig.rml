@@ -29,6 +29,16 @@
 						<input type="text" class="input mono" placeholder="Searched when dumping" data-value="config_gworld"/>
 					</div>
 					<div class="settings-row">
+						<span class="settings-label">ProcessEvent</span>
+						<input type="text" class="input mono" placeholder="Searched when dumping" data-value="config_process_event"/>
+						<input type="text" class="input mono settings-port" placeholder="Index" title="UObject vtable index" data-value="config_process_event_index"/>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">DrawTransition</span>
+						<input type="text" class="input mono" placeholder="Searched when dumping" data-value="config_draw_transition"/>
+						<input type="text" class="input mono settings-port" placeholder="Index" title="UGameViewportClient vtable index" data-value="config_draw_transition_index"/>
+					</div>
+					<div class="settings-row">
 						<span class="settings-label">Decryption</span>
 						<input type="text" class="input mono" placeholder="Optional Lua script, relative to Configs" data-value="config_decryption_script"/>
 					</div>
