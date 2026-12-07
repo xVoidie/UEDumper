@@ -21,7 +21,7 @@
 <h2>Features</h2>
 <ul>
 <li>Rich GUI built with RmlUi, with a dark and a light theme.</li>
-<li>Unreal Engine 4.0 - 5.9 support. The engine version is detected in the game and the member offsets are measured on the live objects, so games with a modified engine dump without hand-written offsets.</li>
+<li>Unreal Engine 4.0 - 5.9 support without having to modify any internal structures of the code. The engine version and member offsets are detected automatically, so even games with a modified engine usually dump without any manual work.</li>
 <li>Runs on Windows and Linux, including games running under Wine or Proton.</li>
 <li>Automatically finds GNames, GObjects, GWorld, ProcessEvent and DrawTransition.</li>
 <li>One engine config file per game instead of recompiling. Configs other users uploaded to Dumpspace can be downloaded and used directly.</li>
@@ -39,8 +39,8 @@
 <ol>
 <li>UE Version
 <ul>
-<li>Keep it on <strong>Auto</strong>. The version is detected in the game, and the member offsets are measured on the live objects instead of taken from that version's preset.</li>
-<li>Set a version manually only when the measurement fails. Its preset layout is then used as is, which can still be wrong for that game's build, so single members may need fixing in the engine config.</li>
+<li>Keep it on <strong>Auto</strong>. UEDumper detects the version and gets the member offsets from the game itself, so it doesn't rely on the presets for that version.</li>
+<li>Only set a version manually if Auto doesn't work for your game. The presets for that version are then used as they are, and they can still be off for your game's build, so you might have to fix some members in the engine config.</li>
 </ul>
 </li>
 <li>&nbsp;Offsets or signatures<br />
@@ -58,7 +58,7 @@
 <li>Game settings
 <ul>
 <li>There are a few options that change the internal structs of the Engine (CasePreservingName, OutlineNumber, ShortPropertySizes, ...). They are set in the engine config.</li>
-<li>Games that change the internal structs of the Engine (e.g. Fortnite or PUBG) are handled by measuring the member offsets in the game. If a measurement is wrong, single members can be overridden in the engine config.</li>
+<li>Games that change the internal structs of the Engine (e.g. Fortnite or PUBG) are mostly handled by Auto. If a member is still wrong, you can override it in the engine config.</li>
 </ul>
 </li>
 </ol>
@@ -67,7 +67,7 @@
 <p>Everything UEDumper knows about a game lives in <strong>Configs/&lt;executable&gt;.toml</strong> next to the executable. The engine config dialog creates it, and the full format is described in <a href="Docs/EngineConfig.md">Docs/EngineConfig.md</a>.</p>
 <p style="padding-left: 40px;"><span style="text-decoration: underline;">UE Version and Game settings</span></p>
 <p style="padding-left: 40px;">In the <strong>[Engine]</strong> section, keep <code>Version = "Auto"</code> or set a version from 4.0 to 5.9 to use its layout as is. The options for specific internal structs of the engine (<code>CasePreservingName</code>, <code>OutlineNumber</code>, <code>ShortPropertySizes</code>, the ABI) are set there too.</p>
-<p style="padding-left: 40px;">Single member offsets go into <strong>[MemberOffsets]</strong> (for example <code>"UObject.ClassPrivate" = 0x10</code>) and always win over the computed and measured ones.</p>
+<p style="padding-left: 40px;">Single member offsets go into <strong>[MemberOffsets]</strong> (for example <code>"UObject.ClassPrivate" = 0x10</code>) and always take priority over what UEDumper detects.</p>
 <p style="padding-left: 40px;"><span style="text-decoration: underline;">Offsets or signatures</span></p>
 <p style="padding-left: 40px;">In <strong>[Offsets]</strong>, every global is either an RVA (<code>Rva = 0x4B08490</code>) or a byte signature with how to resolve it. Leave them out to let UEDumper search for them; what it finds is saved into the config. <em>Find offsets</em> in the dialog searches for all of them right away.</p>
 <p style="padding-left: 40px;"><span style="text-decoration: underline;">Decryption</span></p>
@@ -129,7 +129,7 @@
 <p>&nbsp;</p>
 <h2>Documentation</h2>
 <ul>
-<li><a href="Docs/EngineConfig.md">Engine config</a>: the config file, how the offsets are found and measured, and decryption.</li>
+<li><a href="Docs/EngineConfig.md">Engine config</a>: the config file, how the offsets are found, and decryption.</li>
 <li><a href="Docs/CommandLine.md">Command line</a>: every <code>UEDumperCLI</code> command and option.</li>
 <li><a href="Docs/Lua.md">Lua</a>: the scripting API and exporting scripts to C++.</li>
 <li><a href="Docs/Mcp.md">MCP server</a>: the tools it offers.</li>
