@@ -27,8 +27,6 @@ namespace Window
 
 	std::filesystem::path GetBaseDirectory();
 
-	std::filesystem::path GetResourceDirectory();
-
 	void Wake();
 
 	bool ProcessEvents(Rml::Context* context);

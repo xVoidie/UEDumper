@@ -217,11 +217,6 @@ std::filesystem::path Window::GetBaseDirectory()
 	return std::filesystem::path(basePath ? basePath : "");
 }
 
-std::filesystem::path Window::GetResourceDirectory()
-{
-	return GetBaseDirectory() / "UI";
-}
-
 void Window::Wake()
 {
 	SDL_Event event{};

@@ -123,7 +123,7 @@ void LogWindow::Bind(Rml::DataModelConstructor& constructor)
 
 void LogWindow::ExportLog()
 {
-	const auto path = Window::GetResourceDirectory().parent_path() / "log.txt";
+	const auto path = Window::GetBaseDirectory() / "log.txt";
 
 	if (!Logger::ExportToFile(path))
 	{

@@ -119,7 +119,24 @@ file(GLOB_RECURSE UEDUMPER_DESKTOP_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/Source/Apps/Desktop/*.hpp"
 )
 
-add_executable(UEDumper ${UEDUMPER_DESKTOP_SOURCES})
+file(GLOB_RECURSE UEDUMPER_UI_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Resources/UI/*")
+
+set(UEDUMPER_UI_SOURCE "${CMAKE_BINARY_DIR}/Generated/UiFiles.cpp")
+
+add_custom_command(
+    OUTPUT "${UEDUMPER_UI_SOURCE}"
+    COMMAND ${CMAKE_COMMAND}
+        -DEMBED_ROOT=${CMAKE_SOURCE_DIR}/Resources/UI
+        -DEMBED_OUTPUT=${UEDUMPER_UI_SOURCE}
+        -DEMBED_HEADER=Apps/Desktop/UiFiles.hpp
+        -DEMBED_NAMESPACE=UiFiles
+        -P "${CMAKE_SOURCE_DIR}/CMake/EmbedFiles.cmake"
+    DEPENDS ${UEDUMPER_UI_FILES} "${CMAKE_SOURCE_DIR}/CMake/EmbedFiles.cmake"
+    COMMENT "Embedding the interface files"
+    VERBATIM
+)
+
+add_executable(UEDumper ${UEDUMPER_DESKTOP_SOURCES} "${UEDUMPER_UI_SOURCE}")
 
 source_group(TREE "${CMAKE_SOURCE_DIR}/Source" PREFIX "Source" FILES ${UEDUMPER_DESKTOP_SOURCES})
 
@@ -163,13 +180,5 @@ set_target_properties(UEDumper UEDumperCLI PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${UEDUMPER_OUTPUT_DIRECTORY}"
     VS_DEBUGGER_WORKING_DIRECTORY "${UEDUMPER_OUTPUT_DIRECTORY}"
 )
-
-add_custom_target(UEDumperResources ALL
-    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_SOURCE_DIR}/Resources/UI" "${UEDUMPER_OUTPUT_DIRECTORY}/UI"
-    COMMENT "Copying UI resources"
-    VERBATIM
-)
-
-add_dependencies(UEDumper UEDumperResources)
 
 set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" PROPERTY VS_STARTUP_PROJECT UEDumper)

@@ -156,7 +156,7 @@ build.bat debug                 # Windows with MSVC
 
 `build.sh --fetch-deps` builds the pinned SDL3 and FreeType instead of the installed ones.
 
-The output goes to `Output/<Platform>/<Configuration>/`, with the interface files copied to `UI/` next to the executable on every build.
+The output goes to `Output/<Platform>/<Configuration>/`. The interface files in `Resources/UI` are embedded into `UEDumper`, so the executable runs on its own.
 
 ## Dependencies
 | Package | Where | Used for |

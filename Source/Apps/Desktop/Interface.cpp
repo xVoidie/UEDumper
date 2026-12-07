@@ -7,6 +7,7 @@
 #include "Apps/Desktop/Workspace.hpp"
 #include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
+#include "Apps/Desktop/UiFiles.hpp"
 #include "Apps/Desktop/Windows/DumpWindow.hpp"
 #include "Apps/Desktop/Windows/EngineConfigDialog.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
@@ -21,9 +22,12 @@
 #include <RmlUi/Core.h>
 #include <RmlUi/Debugger.h>
 
-#include <fstream>
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
 #include <optional>
-#include <sstream>
+#include <unordered_map>
 
 namespace
 {
@@ -117,22 +121,82 @@ namespace
 
 	DocumentListener documentListener;
 
-	bool LoadFonts(const std::filesystem::path& fontDirectory)
+	class EmbeddedFileInterface final : public Rml::FileInterface
 	{
-		std::error_code error;
+	public:
+		Rml::FileHandle Open(const Rml::String& path) override
+		{
+			const auto* file = UiFiles::Find(path);
+			if (!file)
+				return {};
+
+			const auto handle = nextHandle++;
+			openFiles.emplace(handle, OpenFile{ file->contents, 0 });
+
+			return handle;
+		}
+
+		void Close(const Rml::FileHandle handle) override { openFiles.erase(handle); }
+
+		size_t Read(void* buffer, const size_t size, const Rml::FileHandle handle) override
+		{
+			auto& openFile = openFiles.at(handle);
+			const size_t readSize = std::min(size, openFile.contents.size() - openFile.position);
+
+			std::memcpy(buffer, openFile.contents.data() + openFile.position, readSize);
+			openFile.position += readSize;
+
+			return readSize;
+		}
+
+		bool Seek(const Rml::FileHandle handle, const long offset, const int origin) override
+		{
+			auto& openFile = openFiles.at(handle);
+
+			const auto base = origin == SEEK_SET ? 0 : origin == SEEK_CUR ? static_cast<long>(openFile.position)
+			                                                              : static_cast<long>(openFile.contents.size());
+			const auto position = base + offset;
+
+			if (position < 0 || position > static_cast<long>(openFile.contents.size()))
+				return false;
+
+			openFile.position = static_cast<size_t>(position);
+			return true;
+		}
+
+		size_t Tell(const Rml::FileHandle handle) override { return openFiles.at(handle).position; }
+
+		size_t Length(const Rml::FileHandle handle) override { return openFiles.at(handle).contents.size(); }
+
+	private:
+		struct OpenFile
+		{
+			std::string_view contents;
+			size_t position = 0;
+		};
+
+		std::unordered_map<Rml::FileHandle, OpenFile> openFiles;
+		Rml::FileHandle nextHandle = 1;
+	};
+
+	EmbeddedFileInterface fileInterface;
+
+	bool LoadFonts()
+	{
 		int loadedCount = 0;
 
-		for (const auto& entry : std::filesystem::directory_iterator(fontDirectory, error))
+		for (const auto& file : UiFiles::Files())
 		{
-			if (entry.path().extension() != ".ttf")
+			if (!file.path.starts_with("Fonts/") || !file.path.ends_with(".ttf"))
 				continue;
 
-			const bool isFallback = entry.path().filename() == "Inter-Regular.ttf";
+			const bool isFallback = file.path == "Fonts/Inter-Regular.ttf";
+			const Rml::String path(file.path);
 
-			if (Rml::LoadFontFace(entry.path().generic_string(), isFallback))
+			if (Rml::LoadFontFace(path, isFallback))
 				loadedCount++;
 			else
-				Logger::Log(LogLevel::Warning, "INTERFACE", "Could not load font %s", entry.path().string().c_str());
+				Logger::Log(LogLevel::Warning, "INTERFACE", "Could not load font %s", path.c_str());
 		}
 
 		return loadedCount > 0;
@@ -143,17 +207,14 @@ namespace
 		constexpr std::string_view includeOpen = "<include src=\"";
 		constexpr std::string_view includeClose = "\"/>";
 
-		std::ifstream file(path, std::ios::binary);
+		const auto* file = UiFiles::Find(path.lexically_normal().generic_string());
 		if (!file || depth > maximumIncludeDepth)
 		{
-			Logger::Log(LogLevel::Error, "INTERFACE", "Could not read %s", path.string().c_str());
+			Logger::Log(LogLevel::Error, "INTERFACE", "Could not read %s", path.generic_string().c_str());
 			return std::nullopt;
 		}
 
-		std::stringstream buffer;
-		buffer << file.rdbuf();
-
-		auto markup = buffer.str();
+		std::string markup(file->contents);
 		size_t position = markup.find(includeOpen);
 
 		while (position != std::string::npos)
@@ -237,6 +298,7 @@ namespace
 bool Interface::Initialize()
 {
 	Rml::SetSystemInterface(Window::GetSystemInterface());
+	Rml::SetFileInterface(&fileInterface);
 	Rml::SetRenderInterface(Window::GetRenderInterface());
 
 	if (!Rml::Initialise())
@@ -258,11 +320,9 @@ bool Interface::Initialize()
 
 	Rml::Debugger::Initialise(context);
 
-	const auto resourceDirectory = Window::GetResourceDirectory();
-
-	if (!LoadFonts(resourceDirectory / "Fonts"))
+	if (!LoadFonts())
 	{
-		Logger::Log(LogLevel::Error, "INTERFACE", "No fonts found in %s", (resourceDirectory / "Fonts").string().c_str());
+		Logger::Log(LogLevel::Error, "INTERFACE", "No fonts are embedded");
 		return false;
 	}
 
@@ -272,7 +332,7 @@ bool Interface::Initialize()
 		return false;
 	}
 
-	const auto documentPath = resourceDirectory / "Documents" / "Main.rml";
+	const std::filesystem::path documentPath = "Documents/Main.rml";
 	const auto markup = ReadMarkup(documentPath, 0);
 
 	if (markup)
@@ -280,7 +340,7 @@ bool Interface::Initialize()
 
 	if (!document)
 	{
-		Logger::Log(LogLevel::Error, "INTERFACE", "Could not load %s", documentPath.string().c_str());
+		Logger::Log(LogLevel::Error, "INTERFACE", "Could not load %s", documentPath.generic_string().c_str());
 		return false;
 	}
 
