@@ -21,6 +21,10 @@ namespace
 	constexpr int textDataSize = 0x38;
 	constexpr int textSize = 0x18;
 	constexpr int mapSize = 0x50;
+	constexpr int setSize = 0x50;
+	constexpr int scriptInterfaceSize = 16;
+	constexpr int fieldPathSize = 0x20;
+	constexpr int sparseDelegateSize = 1;
 	constexpr int structBaseChainSize = 16;
 
 	std::string Text(const std::string_view text)
@@ -217,6 +221,48 @@ namespace
 			{ { false, PropertyKind::ArrayProperty, Text(UnsignedChar) }, "UnknownData01[0x40]", arraySize, 0x40 },
 		};
 		database.CreateStruct(map);
+
+		auto set = MakeStruct("/Custom/TSet", "TSet", setSize, false);
+		set.noFixedSize = true;
+		set.definedMembers = {
+			{ { true, PropertyKind::ObjectProperty, "TArray" }, "Data", 0, arraySize },
+			{ { false, PropertyKind::ArrayProperty, Text(UnsignedChar) }, "UnknownData01[0x40]", arraySize, 0x40 },
+		};
+		database.CreateStruct(set);
+
+		auto scriptInterface = MakeStruct("/Custom/TScriptInterface", "TScriptInterface", scriptInterfaceSize, true);
+		scriptInterface.definedMembers = {
+			{ { false, PropertyKind::ObjectProperty, "uint64_t*" }, "ObjectPointer", 0, pointerSize },
+			{ { false, PropertyKind::ObjectProperty, "void*" }, "InterfacePointer", pointerSize, pointerSize },
+		};
+		database.CreateStruct(scriptInterface);
+
+		auto fieldPath = MakeStruct("/Custom/FFieldPath", "FFieldPath", fieldPathSize, false);
+		fieldPath.definedMembers = {
+			{ { false, PropertyKind::ObjectProperty, "void*" }, "ResolvedField", 0, pointerSize },
+			{ { true, PropertyKind::StructProperty, "FWeakObjectPtr" }, "ResolvedOwner", pointerSize, weakObjectPtrSize },
+			{ { true, PropertyKind::ObjectProperty, "TArray" }, "Path", pointerSize + weakObjectPtrSize, arraySize },
+		};
+		database.CreateStruct(fieldPath);
+
+		auto delegate = MakeStruct("/Custom/FDelegateProperty", "FDelegateProperty", weakObjectPtrSize + offsets.name.record.size, false);
+		delegate.definedMembers = {
+			{ { true, PropertyKind::StructProperty, "FWeakObjectPtr" }, "Object", 0, weakObjectPtrSize },
+			{ { true, PropertyKind::NameProperty, "FName" }, "FunctionName", weakObjectPtrSize, offsets.name.record.size },
+		};
+		database.CreateStruct(delegate);
+
+		auto inlineDelegate = MakeStruct("/Custom/FMulticastInlineDelegate", "FMulticastInlineDelegate", arraySize, false);
+		inlineDelegate.definedMembers = {
+			{ { true, PropertyKind::ObjectProperty, "TArray" }, "InvocationList", 0, arraySize },
+		};
+		database.CreateStruct(inlineDelegate);
+
+		auto sparseDelegate = MakeStruct("/Custom/FMulticastSparseDelegate", "FMulticastSparseDelegate", sparseDelegateSize, false);
+		sparseDelegate.definedMembers = {
+			{ { false, PropertyKind::Int8Property, Text(UInt8) }, "UnknownData", 0, sparseDelegateSize },
+		};
+		database.CreateStruct(sparseDelegate);
 
 		auto structBaseChain = MakeStruct("/Custom/FStructBaseChain", "FStructBaseChain", structBaseChainSize, false);
 		structBaseChain.noFixedSize = true;

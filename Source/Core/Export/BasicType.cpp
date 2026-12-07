@@ -556,12 +556,23 @@ private:
 )";
 		definedStructs.push_back(definedStruct);
 
+		definedStruct.name = "FDelegateProperty";
+		definedStruct.definition =
+		    R"(
+struct FDelegateProperty
+{
+    FWeakObjectPtr Object;
+    FName FunctionName;
+};
+)";
+		definedStructs.push_back(definedStruct);
+
 		definedStruct.name = "FMulticastInlineDelegate";
 		definedStruct.definition =
 		    R"(
 struct FMulticastInlineDelegate
 {
-    uint8_t UnknownData[0x10];
+    TArray<FDelegateProperty> InvocationList;
 };
 )";
 		definedStructs.push_back(definedStruct);
@@ -572,17 +583,6 @@ struct FMulticastInlineDelegate
 struct FMulticastSparseDelegate
 {
     uint8_t UnknownData;
-};
-)";
-		definedStructs.push_back(definedStruct);
-
-		definedStruct.name = "FDelegateProperty";
-		definedStruct.definition =
-		    R"(
-struct FDelegateProperty
-{
-    FWeakObjectPtr Object;
-    FName FunctionName;
 };
 )";
 		definedStructs.push_back(definedStruct);

@@ -442,6 +442,24 @@ namespace Reflection
 
 		for (auto& package : packages)
 		{
+			const auto resolveType = [this, &package](this const auto& self, FieldType& type, const bool isSubType) -> void
+			{
+				const auto* info = type.clickable ? FindType(type.name) : nullptr;
+
+				if (info)
+				{
+					type.info = info;
+
+					const bool isPointer = type.kind == PropertyKind::ObjectProperty || type.kind == PropertyKind::ClassProperty;
+
+					if (!isSubType || !isPointer)
+						AddDependency(package, *info);
+				}
+
+				for (auto& subType : type.subTypes)
+					self(subType, true);
+			};
+
 			for (auto* structure : package.combinedStructsAndClasses)
 			{
 				for (const auto& member : structure->definedMembers)
@@ -513,41 +531,11 @@ namespace Reflection
 					member.type.info = info;
 
 					for (auto& subType : member.type.subTypes)
-					{
-						if (!subType.clickable)
-							continue;
-
-						const auto* subInfo = FindType(subType.name);
-						if (!subInfo)
-							continue;
-
-						subType.info = subInfo;
-
-						if (subType.kind != PropertyKind::ObjectProperty && subType.kind != PropertyKind::ClassProperty)
-							AddDependency(package, *subInfo);
-					}
+						resolveType(subType, true);
 
 					AddDependency(package, *info);
 				}
 			}
-
-			const auto resolveType = [this, &package](this const auto& self, FieldType& type, const bool isSubType) -> void
-			{
-				const auto* info = type.clickable ? FindType(type.name) : nullptr;
-
-				if (info)
-				{
-					type.info = info;
-
-					const bool isPointer = type.kind == PropertyKind::ObjectProperty || type.kind == PropertyKind::ClassProperty;
-
-					if (!isSubType || !isPointer)
-						AddDependency(package, *info);
-				}
-
-				for (auto& subType : type.subTypes)
-					self(subType, true);
-			};
 
 			for (auto* function : package.functions)
 			{

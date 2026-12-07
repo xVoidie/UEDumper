@@ -64,11 +64,6 @@ namespace
 		return property.Family() == PropertyFamily::UObjectBased;
 	}
 
-	bool IsOldEngine(const Property& property)
-	{
-		return property.GetEngine()->Config().version < EngineVersion::UE4_25;
-	}
-
 	PropertyKind EffectiveKind(const Property& property)
 	{
 		const auto kind = property.Kind();
@@ -120,7 +115,7 @@ namespace
 		case PropertyKind::BoolProperty: return FieldType(false, kind, BoolTypeName(property.As<BoolProperty>()));
 		case PropertyKind::MulticastDelegateProperty:
 		case PropertyKind::MulticastInlineDelegateProperty:
-		case PropertyKind::MulticastSparseDelegateProperty: return FieldType(true, PropertyKind::MulticastDelegateProperty, IsOldEngine(property) ? "UMulticastDelegate" : "FMulticastDelegate");
+		case PropertyKind::MulticastSparseDelegateProperty: return FieldType(true, PropertyKind::MulticastDelegateProperty, TypeResolver::TypeName(property));
 
 		case PropertyKind::ClassProperty:
 			if (property.As<ObjectPropertyBase>().PropertyClass())
@@ -328,8 +323,8 @@ namespace TypeResolver
 		case PropertyKind::ArrayProperty: return "TArray";
 		case PropertyKind::MapProperty: return "TMap";
 		case PropertyKind::SetProperty: return "TSet";
-		case PropertyKind::DelegateProperty: return IsOldEngine(property) ? "UDelegateProperty" : "FDelegateProperty";
-		case PropertyKind::MulticastDelegateProperty: return IsOldEngine(property) ? "UMulticastDelegate" : "FMulticastDelegate";
+		case PropertyKind::DelegateProperty: return "FDelegateProperty";
+		case PropertyKind::MulticastDelegateProperty:
 		case PropertyKind::MulticastInlineDelegateProperty: return "FMulticastInlineDelegate";
 		case PropertyKind::MulticastSparseDelegateProperty: return "FMulticastSparseDelegate";
 
