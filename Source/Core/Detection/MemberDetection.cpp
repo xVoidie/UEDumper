@@ -98,7 +98,14 @@ namespace
 		{
 			auto& object = offsets.object;
 
-			Measure("UObject.ClassPrivate", object.classPrivate, FindClassPrivate());
+			const auto classPrivate = FindClassPrivate();
+			if (!classPrivate)
+			{
+				result.objectsRecognized = false;
+				return;
+			}
+
+			Measure("UObject.ClassPrivate", object.classPrivate, classPrivate);
 			Measure("UObject.InternalIndex", object.internalIndex, FindInternalIndex());
 			Measure("UObject.NamePrivate", object.namePrivate, FindNamePrivate());
 			Measure("UObject.OuterPrivate", object.outerPrivate, FindOuterPrivate());

@@ -179,22 +179,32 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 		const auto detection = MemberDetection::Run(process, objects->ReadAllObjectAddresses(), names, config.version >= EngineVersion::UE4_25, skippedMembers, offsets);
 
-		config.measuredMemberOffsets = detection.changed;
+		if (!detection.objectsRecognized)
+		{
+			const std::string summary = "Member offsets: not measured, the object array doesn't hold UObjects. Check GObjects.";
 
-		std::string changedText;
+			Logger::Log(LogLevel::Warning, "DETECTION", "%s", summary.c_str());
+			detectionSummary += " " + summary;
+		}
+		else
+		{
+			config.measuredMemberOffsets = detection.changed;
 
-		for (const auto& [memberPath, value] : detection.changed)
-			changedText += std::format("{}{} 0x{:X}", changedText.empty() ? "" : ", ", memberPath, value);
+			std::string changedText;
 
-		const auto summary = std::format("Member offsets: {} measured, {} not found, {} differ from the {} layout{}{}.", detection.measured, detection.notFound.size(), detection.changed.size(),
-		                                 EngineVersionName(config.version), changedText.empty() ? "" : ": ", changedText);
+			for (const auto& [memberPath, value] : detection.changed)
+				changedText += std::format("{}{} 0x{:X}", changedText.empty() ? "" : ", ", memberPath, value);
 
-		Logger::Log(LogLevel::Info, "DETECTION", "%s", summary.c_str());
+			const auto summary = std::format("Member offsets: {} measured, {} not found, {} differ from the {} layout{}{}.", detection.measured, detection.notFound.size(), detection.changed.size(),
+			                                 EngineVersionName(config.version), changedText.empty() ? "" : ": ", changedText);
 
-		for (const auto& memberPath : detection.notFound)
-			Logger::Log(LogLevel::Debug, "DETECTION", "Not measured: %s", memberPath.c_str());
+			Logger::Log(LogLevel::Info, "DETECTION", "%s", summary.c_str());
 
-		detectionSummary += " " + summary;
+			for (const auto& memberPath : detection.notFound)
+				Logger::Log(LogLevel::Debug, "DETECTION", "Not measured: %s", memberPath.c_str());
+
+			detectionSummary += " " + summary;
+		}
 	}
 
 	std::unique_ptr<Engine> engine(
