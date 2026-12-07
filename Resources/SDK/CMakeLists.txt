@@ -33,6 +33,8 @@ add_library(SDKExample SHARED Example/Main.cpp)
 
 target_link_libraries(SDKExample PRIVATE sdk)
 
+set_target_properties(SDKExample PROPERTIES PREFIX "")
+
 if (NOT MSVC)
     target_link_options(SDKExample PRIVATE -static)
 endif ()

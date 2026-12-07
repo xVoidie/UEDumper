@@ -195,16 +195,17 @@ namespace
 
 std::string FName::ToString() const
 {
-	using namespace Offsets::Name;
+	constexpr bool isPool = Offsets::NamePool::PoolKind == Offsets::NamePool::Kind::Pool;
+	constexpr bool usesDisplayIndex = !isPool && Offsets::Name::DisplayIndex >= 0;
+	constexpr int indexOffset = usesDisplayIndex ? Offsets::Name::DisplayIndex : Offsets::Name::ComparisonIndex;
 
-	const bool usesDisplayIndex = Offsets::NamePool::PoolKind != Offsets::NamePool::Kind::Pool && DisplayIndex >= 0;
-	const auto index = ReadMember<uint32_t>(this, usesDisplayIndex ? DisplayIndex : ComparisonIndex);
+	const auto index = ReadMember<uint32_t>(this, indexOffset);
 
-	auto text = Offsets::NamePool::PoolKind == Offsets::NamePool::Kind::Pool ? ReadPoolName(index) : ReadLegacyName(index);
+	auto text = isPool ? ReadPoolName(index) : ReadLegacyName(index);
 
-	if (Number >= 0)
+	if (Offsets::Name::Number >= 0)
 	{
-		const auto number = ReadMember<int32_t>(this, Number);
+		const auto number = ReadMember<int32_t>(this, Offsets::Name::Number);
 
 		if (number > 0)
 			text += "_" + std::to_string(number - 1);
