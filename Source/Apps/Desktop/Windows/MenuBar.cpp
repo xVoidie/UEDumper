@@ -11,7 +11,7 @@
 #include "Core/Export/FeatureFlags.hpp"
 #include "Core/Export/MdkGenerator.hpp"
 #include "Core/Export/SdkGenerator.hpp"
-#include "Script/Export/DecryptionExporter.hpp"
+#include "Script/Export/ExportTargets.hpp"
 #include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
@@ -62,19 +62,19 @@ namespace
 			    const auto& config = engine ? engine->Config() : Session::Config();
 
 			    const bool isInternal = featureFlags & FeatureFlags::Sdk::FunctionBodies;
-			    auto runtimeTarget = isInternal ? SdkGenerator::ResolveRuntimeTarget(config, Session::GetEngine()) : SdkGenerator::RuntimeTarget{};
+			    auto runtimeTarget = SdkGenerator::RuntimeTarget{};
 
 			    if (isInternal)
 			    {
-				    auto decryption = DecryptionExporter::TranslateForConfig(config, Session::ConfigDirectory());
+				    auto internalTarget = ExportTargets::InternalSdk(config, Session::GetEngine(), Session::ConfigDirectory());
 
-				    if (!decryption)
+				    if (!internalTarget)
 				    {
-					    error = decryption.error();
+					    error = internalTarget.error();
 					    return false;
 				    }
 
-				    runtimeTarget.decryption = std::move(*decryption);
+				    runtimeTarget = std::move(*internalTarget);
 			    }
 
 			    if (SdkGenerator::Generate(Session::Database(), config, Session::ProjectDirectory(), featureFlags, runtimeTarget, progress))
@@ -85,36 +85,13 @@ namespace
 		    "SDK written to " + (Session::ProjectDirectory() / SdkGenerator::OutputFolderName(featureFlags)).string());
 	}
 
-	std::expected<MdkGenerator::TestTarget, std::string> MdkTestTarget()
-	{
-		MdkGenerator::TestTarget testTarget;
-
-		const auto* engine = Session::GetEngine();
-		const auto* process = engine ? &engine->GetProcess() : nullptr;
-
-		if (process)
-			testTarget.processName = process->Name();
-
-		testTarget.gWorldRva = Engine::ResolveRva(Session::Config(), process, "GWorld");
-		testTarget.gObjectsRva = Engine::ResolveRva(Session::Config(), process, "GObjects");
-		testTarget.gNamesRva = Engine::ResolveRva(Session::Config(), process, "GNames");
-
-		auto decryption = DecryptionExporter::TranslateForConfig(Session::Config(), Session::ConfigDirectory());
-
-		if (!decryption)
-			return std::unexpected(decryption.error());
-
-		testTarget.decryption = std::move(*decryption);
-
-		return testTarget;
-	}
-
 	void GenerateMdk()
 	{
 		RunExport(
 		    "Generating MDK", [](DumpProgress& progress, std::string& error)
 		    {
-			    const auto testTarget = MdkTestTarget();
+			    const auto* engine = Session::GetEngine();
+			    const auto testTarget = ExportTargets::Mdk(Session::Config(), engine ? &engine->GetProcess() : nullptr, Session::ConfigDirectory());
 
 			    if (!testTarget)
 			    {

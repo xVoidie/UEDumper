@@ -1,6 +1,7 @@
 #include "Mcp/McpTools.hpp"
 
 #include "Core/Base/Logger.hpp"
+#include "Core/Engine/Engine.hpp"
 #include "Script/Export/CppExporter.hpp"
 
 #include <algorithm>
@@ -17,42 +18,6 @@ namespace
 	constexpr size_t bytesPerDumpLine = 16;
 	constexpr int defaultLogCount = 50;
 	constexpr int maximumLogCount = 500;
-
-	const Process& RequireProcess(const ScriptEngine::ProcessProvider& processProvider)
-	{
-		const Process* process = processProvider();
-
-		if (!process)
-			throw std::runtime_error("No process is attached. Attach to the game on UEDumper's start screen first.");
-
-		return *process;
-	}
-
-	uint64_t ParseAddress(const Json& value)
-	{
-		if (value.is_number_unsigned())
-			return value.get<uint64_t>();
-
-		if (!value.is_string())
-			throw std::runtime_error("address has to be a string such as \"0x7FF6A1B20000\"");
-
-		std::string text = value.get<std::string>();
-		int base = 10;
-
-		if (text.starts_with("0x") || text.starts_with("0X"))
-		{
-			text.erase(0, 2);
-			base = 16;
-		}
-
-		uint64_t address = 0;
-		const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), address, base);
-
-		if (error != std::errc() || end != text.data() + text.size())
-			throw std::runtime_error("address \"" + value.get<std::string>() + "\" isn't a hex or decimal number");
-
-		return address;
-	}
 
 	Json ModuleJson(const Module& module)
 	{
@@ -99,7 +64,54 @@ namespace
 	}
 }
 
-void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEngine::ProcessProvider processProvider, ExportProvider exportProvider)
+const Process& McpTools::RequireProcess(const ScriptEngine::ProcessProvider& processProvider)
+{
+	const Process* process = processProvider();
+
+	if (!process)
+		throw std::runtime_error("No process is attached. Attach to the game on UEDumper's start screen first.");
+
+	return *process;
+}
+
+uint64_t McpTools::ParseAddress(const nlohmann::json& value)
+{
+	if (value.is_number_unsigned())
+		return value.get<uint64_t>();
+
+	if (!value.is_string())
+		throw std::runtime_error("address has to be a string such as \"0x7FF6A1B20000\"");
+
+	std::string text = value.get<std::string>();
+	int base = 10;
+
+	if (text.starts_with("0x") || text.starts_with("0X"))
+	{
+		text.erase(0, 2);
+		base = 16;
+	}
+
+	uint64_t address = 0;
+	const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), address, base);
+
+	if (error != std::errc() || end != text.data() + text.size())
+		throw std::runtime_error("address \"" + value.get<std::string>() + "\" isn't a hex or decimal number");
+
+	return address;
+}
+
+const Reflection::Database& McpTools::RequireDatabase(const SessionContext& context)
+{
+	if (context.busy)
+		throw std::runtime_error("UEDumper is busy with a dump or an export. Try again when it finishes.");
+
+	if (!context.database)
+		throw std::runtime_error("There is no dump yet. Dump the game or open a project in UEDumper first.");
+
+	return *context.database;
+}
+
+void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEngine::ProcessProvider processProvider, SessionProvider sessionProvider)
 {
 	server.AddTool({
 	    "get_process",
@@ -248,12 +260,10 @@ void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEng
 	        },
 	        { "required", Json::array({ "code", "name" }) },
 	    },
-	    [exportProvider](const Json& arguments) -> McpToolResult
+	    [sessionProvider](const Json& arguments) -> McpToolResult
 	    {
-		    const auto context = exportProvider();
-
-		    if (!context.database)
-			    return { "There is no dump yet. Dump the game or open a project in UEDumper first.", true };
+		    const auto context = sessionProvider();
+		    const auto& database = RequireDatabase(context);
 
 		    const auto code = arguments.at("code").get<std::string>();
 		    const auto scriptName = CppExporter::ScriptName(arguments.at("name").get<std::string>());
@@ -272,7 +282,7 @@ void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEng
 				    if ((target == CppExporter::Target::Mdk && !exportMdk) || (target == CppExporter::Target::Sdk && !exportSdk))
 					    continue;
 
-				    const auto header = CppExporter::Export(code, *context.database, target, scriptName);
+				    const auto header = CppExporter::Export(code, database, target, scriptName);
 				    const auto* targetName = target == CppExporter::Target::Mdk ? "MDK" : "Internal SDK";
 
 				    if (!header)
@@ -284,7 +294,9 @@ void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEng
 			    return { text };
 		    }
 
-		    const auto written = CppExporter::Write(code, *context.database, context.projectDirectory, { scriptName, context.gWorldRva, exportMdk, exportSdk });
+		    const Process* process = context.engine ? &context.engine->GetProcess() : nullptr;
+		    const auto gWorldRva = Engine::ResolveRva(*context.config, process, "GWorld");
+		    const auto written = CppExporter::Write(code, database, context.projectDirectory, { scriptName, gWorldRva, exportMdk, exportSdk });
 
 		    if (!written)
 			    return { written.error(), true };
@@ -318,4 +330,6 @@ void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEng
 		    return { text.empty() ? "The log is empty." : text };
 	    },
 	});
+
+	RegisterDumpTools(server, std::move(processProvider), std::move(sessionProvider));
 }

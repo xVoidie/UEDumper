@@ -134,6 +134,14 @@ The exporter checks the script against the dump and reports every problem with i
 | `run_lua` | Runs Lua with the API above and returns its output |
 | `export_lua` | Exports a Lua script to C++ for the MDK and the internal SDK, or returns the C++ with `write` false |
 | `get_log` | The newest log entries |
+| `find_types` | Searches dumped classes, structs, enums and functions by name or path |
+| `get_type` | One class or struct (supers, size, members with offsets, functions) or enum (values) |
+| `find_objects` | Searches the game's live objects by name, class (optionally with subclasses) or exact path |
+| `inspect_object` | Current values of an object's or struct's reflected members, nested structs expanded to a depth |
+| `get_config` | The engine config as TOML, the resolved offsets, every member offset in effect and the loaded decryption hooks |
+| `scan_pattern` | Finds a byte pattern in the main module's code, optionally following the RIP-relative operand |
+| `generate` | Writes the SDK, internal SDK, MDK, Dumpspace files or FName dump into the project folder |
+| `check_decryption` | Translates the decryption script to C++ like the exports do and reports its hooks or the failing line |
 
 To connect a client, add the address as an HTTP MCP server, for example `claude mcp add --transport http uedumper http://127.0.0.1:8765/mcp`.
 

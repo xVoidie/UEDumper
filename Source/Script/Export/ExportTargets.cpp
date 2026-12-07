@@ -1,0 +1,42 @@
+#include "Script/Export/ExportTargets.hpp"
+
+#include "Core/Engine/Engine.hpp"
+#include "Script/Export/DecryptionExporter.hpp"
+
+namespace ExportTargets
+{
+	std::expected<MdkGenerator::TestTarget, std::string> Mdk(const EngineConfig& config, const Process* process, const std::filesystem::path& configDirectory)
+	{
+		MdkGenerator::TestTarget testTarget;
+
+		if (process)
+			testTarget.processName = process->Name();
+
+		testTarget.gWorldRva = Engine::ResolveRva(config, process, "GWorld");
+		testTarget.gObjectsRva = Engine::ResolveRva(config, process, "GObjects");
+		testTarget.gNamesRva = Engine::ResolveRva(config, process, "GNames");
+
+		auto decryption = DecryptionExporter::TranslateForConfig(config, configDirectory);
+
+		if (!decryption)
+			return std::unexpected(decryption.error());
+
+		testTarget.decryption = std::move(*decryption);
+
+		return testTarget;
+	}
+
+	std::expected<SdkGenerator::RuntimeTarget, std::string> InternalSdk(const EngineConfig& config, Engine* engine, const std::filesystem::path& configDirectory)
+	{
+		auto runtimeTarget = SdkGenerator::ResolveRuntimeTarget(config, engine);
+
+		auto decryption = DecryptionExporter::TranslateForConfig(config, configDirectory);
+
+		if (!decryption)
+			return std::unexpected(decryption.error());
+
+		runtimeTarget.decryption = std::move(*decryption);
+
+		return runtimeTarget;
+	}
+}

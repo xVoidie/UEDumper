@@ -33,16 +33,24 @@ namespace
 		return { Session::GetEngine(), &Session::Database(), Session::DumpGeneration() };
 	}
 
-	McpTools::ExportContext CurrentExport()
+	McpTools::SessionContext CurrentSession()
 	{
-		if (Session::IsBusy() || !Session::HasDump())
-			return {};
+		if (Session::IsBusy())
+			return { .busy = true };
 
-		const auto* engine = Session::GetEngine();
-		const auto& config = engine ? engine->Config() : Session::Config();
-		const auto gWorldRva = Engine::ResolveRva(config, engine ? &engine->GetProcess() : nullptr, "GWorld");
+		McpTools::SessionContext context;
+		context.engine = Session::GetEngine();
+		context.config = context.engine ? &context.engine->Config() : &Session::Config();
+		context.configDirectory = Session::ConfigDirectory();
 
-		return { &Session::Database(), Session::ProjectDirectory(), gWorldRva };
+		if (!Session::HasDump())
+			return context;
+
+		context.database = &Session::Database();
+		context.names = &Session::Names();
+		context.projectDirectory = Session::ProjectDirectory();
+
+		return context;
 	}
 
 	Rml::String McpAddress()
@@ -116,7 +124,7 @@ void Automation::Initialize()
 	mcpServer = std::make_unique<McpServer>();
 
 	mcpServer->SetWakeCallback(&Window::Wake);
-	McpTools::Register(*mcpServer, *scriptEngine, &AttachedProcess, &CurrentExport);
+	McpTools::Register(*mcpServer, *scriptEngine, &AttachedProcess, &CurrentSession);
 
 	ApplyMcpSetting();
 	DirtyMcpStatus();

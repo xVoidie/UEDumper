@@ -10,7 +10,7 @@
 #include "Core/System/Process.hpp"
 #include "Script/DecryptionScript.hpp"
 #include "Script/Export/CppExporter.hpp"
-#include "Script/Export/DecryptionExporter.hpp"
+#include "Script/Export/ExportTargets.hpp"
 #include "Script/ScriptEngine.hpp"
 
 #if UEDUMPER_WINDOWS
@@ -328,45 +328,31 @@ export-lua:
 
 		if (outputs.internalSdk && !run("internal SDK", directory / SdkGenerator::OutputFolderName(FeatureFlags::Sdk::ExperimentalInternal), [&]
 		                                {
-			                                auto runtimeTarget = SdkGenerator::ResolveRuntimeTarget(config, engine);
+			                                const auto runtimeTarget = ExportTargets::InternalSdk(config, engine, ExecutableDirectory() / "Configs");
 
-			                                auto decryption = DecryptionExporter::TranslateForConfig(config, ExecutableDirectory() / "Configs");
-
-			                                if (!decryption)
+			                                if (!runtimeTarget)
 			                                {
-				                                std::fprintf(stderr, "%s\n", decryption.error().c_str());
+				                                std::fprintf(stderr, "%s\n", runtimeTarget.error().c_str());
 				                                return false;
 			                                }
 
-			                                runtimeTarget.decryption = std::move(*decryption);
-
-			                                if (runtimeTarget.processEventIndex < 0)
+			                                if (runtimeTarget->processEventIndex < 0)
 				                                std::fprintf(stderr, "Warning: the ProcessEvent index is unknown, generated functions won't run. Set Engine.ProcessEventIndex in the config.\n");
 
-			                                return SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::ExperimentalInternal, runtimeTarget, progress); }))
+			                                return SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::ExperimentalInternal, *runtimeTarget, progress); }))
 			return false;
 
 		if (outputs.mdk && !run("MDK", directory / "MDK", [&]
 		                        {
-			                        const Process* process = engine ? &engine->GetProcess() : nullptr;
+			                        const auto testTarget = ExportTargets::Mdk(config, engine ? &engine->GetProcess() : nullptr, ExecutableDirectory() / "Configs");
 
-			                        MdkGenerator::TestTarget testTarget;
-			                        testTarget.processName = process ? process->Name() : std::string();
-			                        testTarget.gWorldRva = Engine::ResolveRva(config, process, "GWorld");
-			                        testTarget.gObjectsRva = Engine::ResolveRva(config, process, "GObjects");
-			                        testTarget.gNamesRva = Engine::ResolveRva(config, process, "GNames");
-
-			                        auto decryption = DecryptionExporter::TranslateForConfig(config, ExecutableDirectory() / "Configs");
-
-			                        if (!decryption)
+			                        if (!testTarget)
 			                        {
-				                        std::fprintf(stderr, "%s\n", decryption.error().c_str());
+				                        std::fprintf(stderr, "%s\n", testTarget.error().c_str());
 				                        return false;
 			                        }
 
-			                        testTarget.decryption = std::move(*decryption);
-
-			                        return MdkGenerator::Generate(database, config, directory, testTarget, progress); }))
+			                        return MdkGenerator::Generate(database, config, directory, *testTarget, progress); }))
 			return false;
 
 		if (outputs.dumpspace && !run("Dumpspace files", directory, [&]
