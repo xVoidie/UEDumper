@@ -2,6 +2,8 @@
 
 #include "Core/Base/Logger.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <fstream>
 #include <string>
@@ -17,7 +19,9 @@ namespace DumpspaceGenerator
 	namespace
 	{
 		constexpr uint64_t OutParmFlag = 0x0000000000000100;
-		constexpr int DumpspaceVersion = 10201;
+		constexpr uint64_t ConstParmFlag = 0x0000000000000002;
+		constexpr uint64_t ReferenceParmFlag = 0x0000000008000000;
+		constexpr int DumpspaceVersion = 10202;
 
 		struct Collected
 		{
@@ -41,6 +45,29 @@ namespace DumpspaceGenerator
 			typeArray.push_back(std::move(subTypes));
 
 			return typeArray;
+		}
+
+		std::string ParameterKind(const uint64_t propertyFlags)
+		{
+			const bool isReference = (propertyFlags & ReferenceParmFlag) != 0;
+
+			if (isReference && (propertyFlags & ConstParmFlag))
+				return "const &";
+
+			if (isReference || (propertyFlags & OutParmFlag))
+				return "&";
+
+			return {};
+		}
+
+		std::string OffsetName(const std::string& configName)
+		{
+			std::string offsetName = "OFFSET_";
+
+			for (const char character : configName)
+				offsetName += static_cast<char>(std::toupper(static_cast<unsigned char>(character)));
+
+			return offsetName;
 		}
 
 		void CollectStructs(const std::vector<Reflection::Struct>& structures, Collected& collected)
@@ -69,12 +96,14 @@ namespace DumpspaceGenerator
 					if (member.missed)
 						continue;
 
+					const int arrayDim = std::max(member.arrayDim, 1);
+
 					nlohmann::json memberJson;
 
 					if (member.isBit)
-						memberJson[member.name + " : 1"] = std::make_tuple(TypeToJson(member.type), member.offset, member.size, member.bitOffset);
+						memberJson[member.name] = std::make_tuple(TypeToJson(member.type), member.offset, member.size, 1, member.bitOffset);
 					else
-						memberJson[member.name] = std::make_tuple(TypeToJson(member.type), member.offset, member.size);
+						memberJson[member.name] = std::make_tuple(TypeToJson(member.type), member.offset, member.size / arrayDim, arrayDim);
 
 					membersArray.push_back(std::move(memberJson));
 				}
@@ -98,7 +127,7 @@ namespace DumpspaceGenerator
 
 					for (const auto& parameter : function.parameters)
 					{
-						const std::string parameterKind = parameter.propertyFlags & OutParmFlag ? "&" : "";
+						const auto parameterKind = ParameterKind(parameter.propertyFlags);
 						parameters.push_back(std::make_tuple(TypeToJson(parameter.type), parameterKind, parameter.name));
 					}
 
@@ -143,7 +172,7 @@ namespace DumpspaceGenerator
 			{
 				nlohmann::json credit;
 				credit["dumper_used"] = "UEDumper";
-				credit["dumper_link"] = "https://github.com/Spuckwaffel/UEDumper";
+				credit["dumper_link"] = "https://github.com/Dumpspace-Remakes/UEDumper-Remake";
 				document["credit"] = std::move(credit);
 			}
 
@@ -168,12 +197,15 @@ namespace DumpspaceGenerator
 		for (const auto& offset : config.offsets)
 		{
 			if (offset.rva != 0)
-				collected.offsets.emplace_back(offset.name, offset.rva);
+				collected.offsets.emplace_back(OffsetName(offset.name), offset.rva);
 			else
 				Logger::Log(LogLevel::Warning, "DUMPSPACE", "Offset %s has no resolved RVA, skipping", offset.name.c_str());
 
 			progress.Advance();
 		}
+
+		if (config.processEventIndex >= 0)
+			collected.offsets.emplace_back("INDEX_PROCESSEVENT", config.processEventIndex);
 
 		for (const auto& package : database.Packages())
 		{
