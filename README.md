@@ -7,7 +7,7 @@ The app attaches to a running Unreal Engine game, dumps its packages, and writes
 ## Using it
 1. **Project name:** any name with at least 5 characters creates `Projects/<name>` next to the executable. Generated files and the saved project go there.
 2. **Running game:** *Find* attaches to a running process by executable name, or by PID in hex or decimal. The list button next to it shows the running processes (name, PID, threads and, on Linux, the main thread name); it can be filtered and sorted, and picking one attaches to it. The step then shows the process and the base address of its main module. On Linux, attaching to another user's process needs root or `CAP_SYS_PTRACE`, and with `kernel.yama.ptrace_scope` above 0 also to processes UEDumper didn't start; on Windows, protected processes need administrator rights. Games running under Wine or Proton work; the main module is the game's `.exe`.
-3. **Engine config:** after attaching, UEDumper loads `Configs/<executable>.toml`. Without one, *Set up* opens the engine config dialog: pick the engine version and enter GObjects and GNames as RVAs (`0x4B08490`) or byte signatures (`48 8B 05 ? ? ? ?`). Saving writes the file, so the next run of the same game starts ready. See [Engine config](#engine-config) for everything the file can hold. *Dumpspace* lists the configs other users uploaded to [Dumpspace](https://dumpspace.spuckwaffel.com) with their dumps, shows their files, and *Use config* saves the chosen one as `Configs/<executable>.toml` with its decryption script where the config points, then loads it. A downloaded script path has to stay inside `Configs`.
+3. **Engine config:** after attaching, UEDumper loads `Configs/<executable>.toml`. Without one, *Set up* opens the engine config dialog: pick the engine version, and enter GObjects, GNames and GWorld as RVAs (`0x4B08490`) or byte signatures (`48 8B 05 ? ? ? ?`), or leave them empty. Empty ones are searched for in the game when dumping (see [Finding GNames, GObjects and GWorld](#finding-gnames-gobjects-and-gworld)), and what was found is saved into the config; *Find* next to each field searches right away. Saving writes the file, so the next run of the same game starts ready. See [Engine config](#engine-config) for everything the file can hold. *Dumpspace* lists the configs other users uploaded to [Dumpspace](https://dumpspace.spuckwaffel.com) with their dumps, shows their files, and *Use config* saves the chosen one as `Configs/<executable>.toml` with its decryption script where the config points, then loads it. A downloaded script path has to stay inside `Configs`.
 4. **Dump game:** sets up the engine (resolves the offsets and auto-detects the object array, name pool and FName layout), checks the names, groups the objects into packages and generates them, then opens the editor. If a step fails, the error is shown and *Back* returns to the start screen.
 5. **Project menu:** *Save project* writes `<name>.uedproj`; *Generate SDK*, *Generate internal SDK*, *Generate MDK*, *Generate Dumpspace files* and *Generate FName dump* write into the project folder. *Generate Dumpspace files* also writes the engine config as `UEDumper.toml` and its decryption script as `UEDumper.lua` next to the JSON files, the names Dumpspace expects for an optional config upload. Right-clicking a package saves just that package as a header.
    The MDK folder is a complete CMake project: the MDK library (`Library`, from [MDK-Lib](https://github.com/xVoidie/MDK-Lib)), the generated `Packages` and `MDKImports.h`, and an `MDKTest` command-line program in `Test`. `Test/GameInfo.hpp` holds the process name and the GWorld offset from the engine config, so `./build.sh` (or `build.bat`) followed by `Output/<platform>/Release/MDKTest` attaches to the game and prints the world, level actors, player controller, pawn and its location. `--help` lists the options.
@@ -32,12 +32,14 @@ UEDumperCLI generate --project Projects/OAR-Win64-Shipping/OAR-Win64-Shipping.ue
 UEDumperCLI run-lua --process OAR-Win64-Shipping.exe --project Projects/OAR-Win64-Shipping/OAR-Win64-Shipping.uedproj --script Players.lua
 UEDumperCLI export-lua --project Projects/OAR-Win64-Shipping/OAR-Win64-Shipping.uedproj --script Players.lua
 UEDumperCLI download-config --game "The Finals" --platform Steam --executable Discovery-d.exe
+UEDumperCLI find-offsets --process OAR-Win64-Shipping.exe --save-config
 ```
 
 - `dump` attaches to the process (name, or PID in decimal or `0x` hex), loads `Configs/<executable>.toml` or `--config`, applies `--engine-version`, `--gobjects`, `--gnames` and `--gworld` on top (`--save-config` writes them back), dumps, saves `Projects/<name>/<name>.uedproj` (`--project` sets the name, `--no-save` skips it) and writes the requested files.
 - `generate` writes files from a saved project without the game. The project keeps the ProcessEvent index found while dumping, so the internal SDK works offline too.
 - `run-lua` runs a Lua script against the game with the game object API below. With `--project` it uses the saved types instead of dumping first. There is no time limit.
 - `export-lua` translates a script into C++ (see [Exporting Lua to C++](#exporting-lua-to-c)); `--mdk` and `--internal-sdk` pick the targets, both by default.
+- `find-offsets` searches the game for GNames, GObjects and GWorld, prints each with how it was found and whether it matches the config, and with `--save-config` writes them into it. `dump` and `run-lua` search for the ones the config and the options leave unset, print what they found, and keep it with `--save-config`.
 - `download-config` without `--game` lists the engine configs on Dumpspace (`--filter` narrows it). With `--game` it saves that game's config as `Configs/<executable>.toml`, named after `--process` or `--executable`, with its decryption script where the config points. `--platform` picks one when the game has configs for several.
 - Outputs: `--sdk` (`SDK`), `--internal-sdk` (`InternalSDK`), `--mdk` (`MDK`), `--dumpspace`, `--names`, or `--all`. `--output` changes the folder.
 - Only errors are printed besides the progress lines; `--verbose` prints the full log. The exit code is 0 on success, 1 for usage errors and 2 when attaching, dumping or writing fails.
@@ -145,6 +147,7 @@ The exporter checks the script against the dump and reports every problem with i
 | `generate` | Writes the SDK, internal SDK, MDK, Dumpspace files or FName dump into the project folder |
 | `list_dumpspace_configs` | The engine configs on Dumpspace, optionally filtered by game name |
 | `download_dumpspace_config` | Saves a game's Dumpspace config into `Configs` (named after the attached game or `executable`) and loads it for the attached game, or returns the files with `preview` |
+| `find_offsets` | Searches the attached game for GNames, GObjects and GWorld and compares them with the config; `save` writes them into it and reloads it |
 | `check_decryption` | Translates the decryption script to C++ like the exports do and reports its hooks or the failing line |
 
 To connect a client, add the address as an HTTP MCP server, for example `claude mcp add --transport http uedumper http://127.0.0.1:8765/mcp`.
@@ -195,7 +198,7 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | `Source/Core/ObjectArray` | `ObjectArrayLayout` and `ObjectArray`: reads GObjects, chunked or flat, packed items, chunk padding and an XOR key on the objects pointer |
 | `Source/Core/Objects` | Views over remote objects: `UObject`, `UField`, `UStruct`, `UClass`, `UScriptStruct`, `UFunction`, `UEnum` |
 | `Source/Core/Properties` | `FField`, `FFieldClass`, `Property` (UObject-based before 4.25, FField-based after) and one view per property type, such as `ArrayProperty` and `StructProperty` |
-| `Source/Core/Detection` | Auto-detection of the object array, name pool and FName flags |
+| `Source/Core/Detection` | Auto-detection of the object array, name pool and FName flags, and `OffsetFinder`, which searches the game for GNames, GObjects and GWorld |
 | `Source/Core/Reflection` | The dumped model: `Package`, `Struct`, `Member`, `Enum`, `Function`, `FieldType`, and `Database`, which links types across packages, fills gaps with padding members and tracks user overrides |
 | `Source/Core/Dump` | `PackageGenerator` (walks GObjects into the database), `TypeResolver` (property to C++ type), predefined structs, the FName and struct definition dumps, and `DumpProgress` for progress and cancelling |
 | `Source/Core/Export` | SDK, MDK and Dumpspace generators with the package sorter and the shared `BasicType` definitions |
@@ -251,6 +254,15 @@ Script = "Decryption/Game.lua"  # relative to the Configs folder
 
 Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the configured version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. `[MemberOffsets]` overrides single members for games that changed them.
 
+### Finding GNames, GObjects and GWorld
+GNames and GObjects that the config leaves empty are searched for before the engine is set up, and GWorld once the objects can be read. The search reads the main module's code and data once and validates every candidate with the same detection that reads the layouts:
+
+- **GNames**: every global the code references through a RIP-relative `lea`, `mov`, `cmp` and similar is tried as an `FNamePool`, as an older name array, and as a pointer to either. Candidates are ranked by how many pool blocks start with a valid entry, then by how often they're referenced, and when GObjects is known, the pool that names its first object `CoreUObject` wins. When nothing is referenced directly, the globals used in the functions that reference strings like `ERROR_NAME_SIZE_EXCEEDED` or `FName::AppendString` are tried (functions come from `.pdata`, or a window around the reference on ELF), and last every pointer in writable data that leads to a `None` entry.
+- **GObjects**: every slot in writable data, and every referenced global, that holds an array pointer and a sane count header is read as an object array. It needs a recognized item layout and either 16 of its first 32 objects with a vtable in the module, or a first object that is the `CoreUObject` package; the most convincing array wins.
+- **GWorld**: the one global in writable data that holds a loaded `World` (not its default object). When several do, the one used next to the `UEngine::GetWorldFromContextObject` message or `r.OneFrameThreadLag` is taken.
+
+Encrypted globals aren't found this way; set them in the config or find them with `Find` hooks in the decryption script. A GWorld that the script decrypts is never searched for generically.
+
 ### Decryption
 Games that encrypt pointers, indexes or names get a Lua script under `[Decryption] Script`. Every read the dumper makes goes through one override layer, so the script can replace any value before it is used. It fills the `Decrypt` table; each hook gets the value as read and the address it was read from, and returns the decrypted value. A hook may ignore the value and compute the result itself, for example from wider encrypted data it reads through `Process`:
 
@@ -293,6 +305,20 @@ end
 | `FName.Entry` | `function(bytes, index)`: the raw name bytes before UTF-16 decoding (the whole 1024-byte buffer for the older name arrays, cut at the first zero afterwards) |
 | `GWorld` | The world pointer read from GWorld |
 
+Games whose globals the generic search can't find (see [Finding GNames, GObjects and GWorld](#finding-gnames-gobjects-and-gworld)) can find them in the script. `Find["GNames"]`, `Find["GObjects"]` and `Find["GWorld"]` take no arguments and return the address to store as that offset (before the `.Address` hooks), or nil when nothing was found; when one is set, the generic search for that global is skipped. `Process.FindPattern(signature)` returns every match of an IDA-style signature in the main module's code, so a hook can check each match itself:
+
+```lua
+Find["GNames"] = function()
+	for _, match in ipairs(Process.FindPattern("48 8D 0D ? ? ? ? E8 ? ? ? ? C6 05 ? ? ? ? 01")) do
+		local pool = match + 7 + Process.ReadI32(match + 3)
+
+		if Process.ReadU64(pool + 0x10) ~= 0 then
+			return pool
+		end
+	end
+end
+```
+
 Hooks run in their own Lua state with the `Process` functions, `Bits`, `Hex` and `Log`, and are called one at a time; Lua tables keep state between calls, such as per-object caches of decrypted headers. An unknown hook name stops the engine setup; a hook that fails or returns the wrong type is logged once and the raw value is used. Apart from the two address hooks, layout auto-detection reads raw values, so for games with encrypted names or objects turn `AutoDetect` off and set the layouts in the config. The plain SDK headers only describe the layout and don't decrypt.
 
 #### Decryption in the MDK and the internal SDK
@@ -300,7 +326,7 @@ When the config has a decryption script, generating the MDK or the internal SDK 
 
 - Integers are 64-bit with Lua's wrap-around, shift, comparison, `//` and `%` rules; booleans; tables of integers indexed by integers (`{}`, `{1, 2}`, `t[k]`, `t[k] = v`, `t[k] = nil`, `t[k] == nil`). No floats, strings, `/`, `^`, `..` or `#`.
 - `if`, `while`, numeric `for` with a constant step, `do`, `break`, `return` with several values, and `a and b or c` as a conditional value. Conditions have to be booleans.
-- Functions are defined at the top of the script, take integers, and can't call themselves. Hooks are assigned at the top as `Decrypt["Name"] = function(...)`.
+- Functions are defined at the top of the script, take integers, and can't call themselves. Hooks are assigned at the top as `Decrypt["Name"] = function(...)`. `Find` hooks are left out; only the dumper runs them.
 - `Process.Base`, `Process.Read*` (integer reads), the `Bits` functions except `Pshufb`, `math.min` and `math.max`. `Log` and `print` calls are dropped.
 - Top-level constants become `constexpr`; other top-level code runs once in `MDKDecryption::Initialize()`.
 

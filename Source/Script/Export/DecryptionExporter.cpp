@@ -23,6 +23,8 @@ namespace DecryptionExporter
 
 		constexpr std::string_view decryptTableName = "Decrypt";
 
+		constexpr std::string_view findTableName = "Find";
+
 		constexpr std::array<std::string_view, 98> reservedNames{
 			"alignas",
 			"alignof",
@@ -316,14 +318,14 @@ namespace DecryptionExporter
 			return std::format("{}{} {}", used ? "" : "[[maybe_unused]] ", type, name);
 		}
 
-		bool IsDecryptTarget(const Expression& target)
+		bool IsTableEntry(const Expression& target, const std::string_view tableName)
 		{
 			if (target.kind != ExpressionKind::Index && target.kind != ExpressionKind::Field)
 				return false;
 
 			const auto& table = *target.operands.front();
 
-			return table.kind == ExpressionKind::Name && table.text == decryptTableName;
+			return table.kind == ExpressionKind::Name && table.text == tableName;
 		}
 
 		void CollectAssignedNames(const Block& block, std::set<std::string>& assignedNames)
@@ -542,11 +544,15 @@ namespace DecryptionExporter
 					return;
 
 				case StatementKind::Assign:
-					if (statement.targets.size() == 1 && IsDecryptTarget(*statement.targets.front()))
+					if (statement.targets.size() == 1 && IsTableEntry(*statement.targets.front(), decryptTableName))
 					{
 						TranslateHook(statement);
 						return;
 					}
+
+					if (statement.targets.size() == 1 && IsTableEntry(*statement.targets.front(), findTableName))
+						return;
+
 					break;
 
 				case StatementKind::Return: throw TranslationError(statement.line, "the script can't return a value");
@@ -1080,7 +1086,7 @@ namespace DecryptionExporter
 				const auto& target = *statement.targets.front();
 				const auto& valueExpression = *statement.values.front();
 
-				if (IsDecryptTarget(target))
+				if (IsTableEntry(target, decryptTableName))
 					throw TranslationError(statement.line, "hooks can only be defined at the top of the script");
 
 				if (target.kind == ExpressionKind::Name)

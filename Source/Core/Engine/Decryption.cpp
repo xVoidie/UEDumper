@@ -32,6 +32,24 @@ void Decryption::SetCharacterHook(CharacterHook hook)
 	characterHook = std::move(hook);
 }
 
+bool Decryption::SetFindHook(const std::string& name, FindHook hook)
+{
+	if (std::ranges::find(findHookNames, name) == findHookNames.end())
+		return false;
+
+	findHooks[name] = std::move(hook);
+	return true;
+}
+
+std::optional<uint64_t> Decryption::Find(const std::string_view name) const
+{
+	const auto found = findHooks.find(name);
+	if (found == findHooks.end())
+		return std::nullopt;
+
+	return found->second();
+}
+
 std::vector<std::string> Decryption::Bind(MemberOffsets& offsets)
 {
 	memberHooks.clear();
@@ -83,6 +101,9 @@ std::vector<std::string> Decryption::HookNames() const
 
 	if (characterHook)
 		names.emplace_back(characterHookName);
+
+	for (const auto& [name, hook] : findHooks)
+		names.push_back("Find " + name);
 
 	return names;
 }

@@ -43,6 +43,8 @@ public:
 
 	using CharacterHook = std::function<uint64_t(uint64_t character, uint64_t position, uint64_t length, bool wide)>;
 
+	using FindHook = std::function<std::optional<uint64_t>()>;
+
 	static constexpr std::array<std::string_view, static_cast<size_t>(DecryptionPoint::Count)> pointNames{
 		"GObjects.Address",
 		"GObjects.Objects",
@@ -66,6 +68,8 @@ public:
 
 	static constexpr std::string_view characterHookName = "FName.Character";
 
+	static constexpr std::array<std::string_view, 3> findHookNames{ "GNames", "GObjects", "GWorld" };
+
 	void SetHook(const std::string& name, ValueHook hook);
 
 	void SetNameHook(NameHook hook);
@@ -73,6 +77,8 @@ public:
 	void SetResolveHook(ResolveHook hook);
 
 	void SetCharacterHook(CharacterHook hook);
+
+	[[nodiscard]] bool SetFindHook(const std::string& name, FindHook hook);
 
 	[[nodiscard]] std::vector<std::string> Bind(MemberOffsets& offsets);
 
@@ -118,6 +124,10 @@ public:
 
 	[[nodiscard]] std::optional<std::string> Resolve(const uint32_t index) const { return resolveHook ? resolveHook(index) : std::nullopt; }
 
+	[[nodiscard]] bool HasFindHook(const std::string_view name) const { return findHooks.contains(name); }
+
+	[[nodiscard]] std::optional<uint64_t> Find(std::string_view name) const;
+
 private:
 	std::map<std::string, ValueHook> memberHooksByName;
 	std::array<ValueHook, static_cast<size_t>(DecryptionPoint::Count)> points;
@@ -125,4 +135,5 @@ private:
 	NameHook nameHook;
 	ResolveHook resolveHook;
 	CharacterHook characterHook;
+	std::map<std::string, FindHook, std::less<>> findHooks;
 };

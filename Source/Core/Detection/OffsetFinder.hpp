@@ -1,0 +1,35 @@
+#pragma once
+
+#include "Core/Engine/Decryption.hpp"
+#include "Core/Engine/EngineConfig.hpp"
+#include "Core/System/Process.hpp"
+
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <string>
+#include <vector>
+
+class Engine;
+
+namespace OffsetFinder
+{
+	struct FoundOffset
+	{
+		std::string name;
+		uint64_t rva = 0;
+		std::string method;
+	};
+
+	struct GlobalsSearch
+	{
+		std::vector<FoundOffset> found;
+		std::vector<std::string> failures;
+	};
+
+	[[nodiscard]] GlobalsSearch FindGlobals(const Process& process, const Decryption* decryption, bool findGNames, bool findGObjects, uint64_t knownGNames, uint64_t knownGObjects);
+
+	[[nodiscard]] std::expected<FoundOffset, std::string> FindGWorld(Engine& engine);
+
+	[[nodiscard]] GlobalsSearch FindAll(const Process& process, const EngineConfig& config, const std::shared_ptr<Decryption>& decryption);
+}

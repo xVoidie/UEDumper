@@ -61,33 +61,72 @@ uint64_t Engine::ResolveRva(const EngineConfig& config, const Process* process, 
 	return *address - process->MainModule().baseAddress;
 }
 
+std::optional<uint64_t> Engine::ResolveGlobal(const Process& process, const EngineConfig& config, const std::string& name, const DecryptionPoint point, const Decryption* decryption)
+{
+	const auto* offset = config.FindOffset(name);
+	if (!offset || !offset->IsSet())
+		return std::nullopt;
+
+	const auto location = ResolveOffset(process, *offset);
+	if (!location)
+		return std::nullopt;
+
+	return decryption ? decryption->Apply(point, *location, *location) : *location;
+}
+
 std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption)
 {
-	const auto* gNamesOffset = config.FindOffset("GNames");
-	const auto* gObjectsOffset = config.FindOffset("GObjects");
+	const auto isUnset = [&config](const std::string& name)
+	{
+		const auto* offset = config.FindOffset(name);
 
-	if (!gNamesOffset || !gNamesOffset->IsSet())
-		return std::unexpected("GNames isn't set in the engine config.");
+		return !offset || !offset->IsSet();
+	};
 
-	if (!gObjectsOffset || !gObjectsOffset->IsSet())
-		return std::unexpected("GObjects isn't set in the engine config.");
+	const bool findGNames = isUnset("GNames");
+	const bool findGObjects = isUnset("GObjects");
 
-	const auto gNamesLocation = ResolveOffset(process, *gNamesOffset);
-	if (!gNamesLocation)
+	std::vector<OffsetFinder::FoundOffset> foundOffsets;
+
+	if (findGNames || findGObjects)
+	{
+		const auto knownGNames = ResolveGlobal(process, config, "GNames", DecryptionPoint::GNamesAddress, decryption.get()).value_or(0);
+		const auto knownGObjects = ResolveGlobal(process, config, "GObjects", DecryptionPoint::GObjectsAddress, decryption.get()).value_or(0);
+
+		auto search = OffsetFinder::FindGlobals(process, decryption.get(), findGNames, findGObjects, knownGNames, knownGObjects);
+
+		if (!search.failures.empty())
+		{
+			std::string failures;
+
+			for (const auto& failure : search.failures)
+				failures += (failures.empty() ? "" : "; ") + failure;
+
+			return std::unexpected(std::format("Not set in the engine config and not found: {}.", failures));
+		}
+
+		for (auto& found : search.found)
+		{
+			Logger::Log(LogLevel::Info, "FINDER", "Found %s at RVA 0x%llX (%s)", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str());
+
+			config.SetOffsetRva(found.name, found.rva);
+			foundOffsets.push_back(std::move(found));
+		}
+	}
+
+	const auto gNames = ResolveGlobal(process, config, "GNames", DecryptionPoint::GNamesAddress, decryption.get());
+	if (!gNames)
 		return std::unexpected("GNames couldn't be resolved.");
 
-	const auto gObjectsLocation = ResolveOffset(process, *gObjectsOffset);
-	if (!gObjectsLocation)
+	const auto gObjects = ResolveGlobal(process, config, "GObjects", DecryptionPoint::GObjectsAddress, decryption.get());
+	if (!gObjects)
 		return std::unexpected("GObjects couldn't be resolved.");
 
-	const auto gNames = decryption ? decryption->Apply(DecryptionPoint::GNamesAddress, *gNamesLocation, *gNamesLocation) : *gNamesLocation;
-	const auto gObjects = decryption ? decryption->Apply(DecryptionPoint::GObjectsAddress, *gObjectsLocation, *gObjectsLocation) : *gObjectsLocation;
-
 	Logger::Log(
-	    LogLevel::Info, "ENGINE", "GNames at 0x%llX, GObjects at 0x%llX", static_cast<unsigned long long>(gNames),
-	    static_cast<unsigned long long>(gObjects));
+	    LogLevel::Info, "ENGINE", "GNames at 0x%llX, GObjects at 0x%llX", static_cast<unsigned long long>(*gNames),
+	    static_cast<unsigned long long>(*gObjects));
 
-	auto detectionSummary = LayoutDetection::Run(process, gNames, gObjects, config);
+	auto detectionSummary = LayoutDetection::Run(process, *gNames, *gObjects, config);
 
 	auto offsets = MemberOffsets::Compute(config);
 
@@ -103,11 +142,11 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		return std::unexpected(std::format("Unknown member offsets in the engine config: {}", names));
 	}
 
-	auto objects = ObjectArray::Read(process, gObjects, config.objectArray, decryption.get());
+	auto objects = ObjectArray::Read(process, *gObjects, config.objectArray, decryption.get());
 	if (!objects)
 		return std::unexpected(objects.error());
 
-	NamePool names(process, gNames, config.namePool, config.features.casePreservingName, decryption.get());
+	NamePool names(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get());
 
 	std::unique_ptr<Engine> engine(
 	    new Engine(process, std::move(config), std::move(offsets), std::move(names), std::move(*objects)));
@@ -134,6 +173,27 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 	if (engine->processEventIndex < 0)
 		engine->processEventIndex = ProcessEventDetection::FindIndex(*engine).value_or(-1);
+
+	const auto* gWorldOffset = engine->config.FindOffset("GWorld");
+
+	if (!gWorldOffset || !gWorldOffset->IsSet())
+	{
+		auto gWorld = OffsetFinder::FindGWorld(*engine);
+
+		if (gWorld)
+		{
+			Logger::Log(LogLevel::Info, "FINDER", "Found GWorld at RVA 0x%llX (%s)", static_cast<unsigned long long>(gWorld->rva), gWorld->method.c_str());
+
+			engine->config.SetOffsetRva("GWorld", gWorld->rva);
+			foundOffsets.push_back(std::move(*gWorld));
+		}
+		else
+		{
+			Logger::Log(LogLevel::Warning, "FINDER", "GWorld wasn't found: %s", gWorld.error().c_str());
+		}
+	}
+
+	engine->foundOffsets = std::move(foundOffsets);
 
 	return engine;
 }

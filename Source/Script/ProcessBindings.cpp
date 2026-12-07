@@ -1,5 +1,7 @@
 #include "Script/ProcessBindings.hpp"
 
+#include "Core/System/PatternScanner.hpp"
+
 #include <sol/sol.hpp>
 
 #include <algorithm>
@@ -262,6 +264,23 @@ void ProcessBindings::Register(sol::state& lua, const ScriptEngine::ProcessProvi
 	BindValueAccess<float>(processTable, "Float", attachedProcess);
 	BindValueAccess<double>(processTable, "Double", attachedProcess);
 	BindValueAccess<int64_t>(processTable, "Pointer", attachedProcess);
+
+	processTable.set_function(
+	    "FindPattern",
+	    [attachedProcess](sol::this_state state, const std::string& signature)
+	    {
+		    const auto pattern = BytePattern::Parse(signature);
+		    if (!pattern)
+			    throw std::runtime_error("\"" + signature + "\" isn't a valid byte signature");
+
+		    sol::state_view lua(state);
+		    auto matches = lua.create_table();
+
+		    for (const auto match : PatternScanner(attachedProcess()).FindAll(*pattern))
+			    matches.add(static_cast<int64_t>(match));
+
+		    return matches;
+	    });
 
 	processTable.set_function(
 	    "ReadBytes",

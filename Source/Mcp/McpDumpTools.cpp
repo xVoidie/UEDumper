@@ -1,6 +1,7 @@
 #include "Mcp/McpTools.hpp"
 
 #include "Core/Dump/DumpProgress.hpp"
+#include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Dump/NameDump.hpp"
 #include "Core/Dumpspace/DumpspaceConfigs.hpp"
 #include "Core/Engine/Engine.hpp"
@@ -868,6 +869,66 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 		    }
 
 		    return { text.empty() ? "No config matches." : text };
+	    },
+	});
+
+	server.AddTool({
+	    "find_offsets",
+	    "Searches the attached game for GNames, GObjects and GWorld, the way a dump does when the config leaves them empty, and compares "
+	    "them with the engine config. GWorld needs the engine set up, so it takes a few seconds. With save true the found offsets are "
+	    "written into Configs/<executable>.toml and UEDumper loads it.",
+	    {
+	        { "type", "object" },
+	        { "properties", { { "save", { { "type", "boolean" }, { "description", "Write the found offsets into the engine config (default false)" } } } } },
+	    },
+	    [processProvider, sessionProvider](const Json& arguments) -> McpToolResult
+	    {
+		    const auto& process = RequireProcess(processProvider);
+
+		    const auto context = sessionProvider();
+		    if (context.busy)
+			    return { "UEDumper is busy with a dump or an export. Try again when it finishes.", true };
+
+		    const auto config = context.config ? *context.config : EngineConfig::Default(EngineVersion::UE4_27);
+
+		    auto decryption = DecryptionScript::Load(config, context.configDirectory, processProvider);
+		    if (!decryption)
+			    return { decryption.error(), true };
+
+		    const auto search = OffsetFinder::FindAll(process, config, *decryption);
+
+		    std::string text;
+
+		    for (const auto& found : search.found)
+		    {
+			    const uint64_t configuredRva = Engine::ResolveRva(config, &process, found.name);
+
+			    const std::string comparison = configuredRva == found.rva ? "matches the config" : configuredRva ? std::format("the config has 0x{:X}", configuredRva)
+				                                                                                                 : "not in the config";
+
+			    text += std::format("{} 0x{:X} ({}; {})\n", found.name, found.rva, found.method, comparison);
+		    }
+
+		    for (const auto& failure : search.failures)
+			    text += failure + "\n";
+
+		    if (!arguments.value("save", false) || search.found.empty())
+			    return { text };
+
+		    auto savedConfig = config;
+
+		    for (const auto& found : search.found)
+			    savedConfig.SetOffsetRva(found.name, found.rva);
+
+		    const auto configPath = context.configDirectory / (std::filesystem::path(process.Name()).stem().string() + ".toml");
+
+		    if (!savedConfig.Save(configPath))
+			    return { text + "Couldn't write " + configPath.string(), true };
+
+		    if (context.reloadConfig)
+			    context.reloadConfig();
+
+		    return { text + "Saved " + configPath.string() };
 	    },
 	});
 

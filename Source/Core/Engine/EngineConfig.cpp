@@ -300,3 +300,16 @@ const OffsetLocation* EngineConfig::FindOffset(const std::string& name) const
 
 	return nullptr;
 }
+
+void EngineConfig::SetOffsetRva(const std::string& name, const uint64_t rva)
+{
+	const auto existing = std::ranges::find(offsets, name, &OffsetLocation::name);
+
+	if (existing != offsets.end())
+	{
+		*existing = OffsetLocation{ .name = name, .rva = rva };
+		return;
+	}
+
+	offsets.push_back({ .name = name, .rva = rva });
+}

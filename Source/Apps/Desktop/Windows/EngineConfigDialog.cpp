@@ -2,13 +2,19 @@
 
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/State.hpp"
+#include "Core/Base/Logger.hpp"
+#include "Core/Detection/OffsetFinder.hpp"
 #include "Core/System/BytePattern.hpp"
+#include "Script/DecryptionScript.hpp"
 
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/StringUtilities.h>
 
+#include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <format>
+#include <future>
 #include <optional>
 
 namespace
@@ -24,6 +30,10 @@ namespace
 	bool casePreservingName = false;
 	bool outlineNumber = false;
 	Rml::String errorText;
+	Rml::String findingName;
+	Rml::String findStatus;
+	bool findFailed = false;
+	std::future<OffsetFinder::GlobalsSearch> findJob;
 
 	Rml::String OffsetText(const OffsetLocation* offset)
 	{
@@ -75,38 +85,45 @@ namespace
 		return offset;
 	}
 
-	bool Apply()
+	Rml::String& OffsetField(const std::string& name)
 	{
-		auto& config = Session::Config();
+		if (name == "GNames")
+			return gNamesText;
+
+		if (name == "GWorld")
+			return gWorldText;
+
+		return gObjectsText;
+	}
+
+	std::optional<EngineConfig> BuildConfig()
+	{
+		auto config = Session::Config();
 
 		const auto version = ParseEngineVersion(versionName);
 
 		if (!version)
 		{
 			errorText = "Pick an engine version.";
-			return false;
+			return std::nullopt;
 		}
 
 		std::vector<OffsetLocation> offsets;
 		std::string error;
 
-		for (const auto& [name, text, required] : { std::tuple{ "GObjects", gObjectsText, true }, std::tuple{ "GNames", gNamesText, true }, std::tuple{ "GWorld", gWorldText, false } })
+		for (const std::string name : { "GObjects", "GNames", "GWorld" })
 		{
-			if (Rml::StringUtilities::StripWhitespace(text).empty())
-			{
-				if (!required)
-					continue;
+			const auto& text = OffsetField(name);
 
-				errorText = std::string(name) + " is required.";
-				return false;
-			}
+			if (Rml::StringUtilities::StripWhitespace(text).empty())
+				continue;
 
 			auto offset = ParseOffset(name, text, error);
 
 			if (!offset)
 			{
 				errorText = error;
-				return false;
+				return std::nullopt;
 			}
 
 			offsets.push_back(std::move(*offset));
@@ -135,11 +152,73 @@ namespace
 		config.features.outlineNumber = outlineNumber;
 		config.namePool = NamePoolLayout::Default(config.version, casePreservingName);
 
+		return config;
+	}
+
+	bool Apply()
+	{
+		auto config = BuildConfig();
+		if (!config)
+			return false;
+
+		Session::Config() = std::move(*config);
+
 		return Session::SaveConfig();
+	}
+
+	void DirtyFind()
+	{
+		State::Dirty("config_finding");
+		State::Dirty("config_find_status");
+		State::Dirty("config_find_failed");
+	}
+
+	void StartFind(const std::string& name)
+	{
+		if (findJob.valid() || !State::process)
+			return;
+
+		errorText.clear();
+		State::Dirty("config_error");
+
+		if (Session::IsBusy())
+		{
+			findFailed = true;
+			findStatus = "Wait until the current dump or export finishes.";
+			DirtyFind();
+			return;
+		}
+
+		auto config = BuildConfig();
+		if (!config)
+			return;
+
+		findingName = name;
+		findFailed = false;
+		findStatus = "Searching the game for " + name + "…";
+		DirtyFind();
+
+		findJob = std::async(std::launch::async, [config = std::move(*config), name, configDirectory = Session::ConfigDirectory(), process = &*State::process]() -> OffsetFinder::GlobalsSearch
+		                     {
+			                     auto decryption = DecryptionScript::Load(config, configDirectory, [process]()
+			                                                              { return process; });
+			                     if (!decryption)
+				                     return { {}, { name + ": " + decryption.error() } };
+
+			                     if (name == "GWorld")
+				                     return OffsetFinder::FindAll(*process, config, *decryption);
+
+			                     return OffsetFinder::FindGlobals(*process, decryption->get(), name == "GNames", name == "GObjects", 0, 0); });
 	}
 
 	void ConfigAction(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList& arguments)
 	{
+		if (arguments.size() >= 2 && arguments[0].Get<Rml::String>() == "find")
+		{
+			StartFind(arguments[1].Get<Rml::String>());
+			return;
+		}
+
 		if (arguments.empty() || arguments[0].Get<Rml::String>() != "save")
 			return;
 
@@ -177,6 +256,11 @@ void EngineConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("config_case_preserving", &casePreservingName);
 	constructor.Bind("config_outline_number", &outlineNumber);
 	constructor.Bind("config_error", &errorText);
+	constructor.Bind("config_find_status", &findStatus);
+	constructor.Bind("config_find_failed", &findFailed);
+
+	constructor.BindFunc("config_finding", [](Rml::Variant& value)
+	                     { value = !findingName.empty(); });
 
 	constructor.BindFunc("config_path", [](Rml::Variant& value)
 	                     { value = State::DisplayPath(Session::ConfigPath()); });
@@ -188,10 +272,14 @@ void EngineConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 	                     { value = Session::ConfigPath().filename().string(); });
 
 	constructor.BindFunc("config_gobjects_text", [](Rml::Variant& value)
-	                     { value = OffsetText(Session::Config().FindOffset("GObjects")); });
+	                     {
+		                     const auto text = OffsetText(Session::Config().FindOffset("GObjects"));
+		                     value = text.empty() ? Rml::String("Searched when dumping") : text; });
 
 	constructor.BindFunc("config_gnames_text", [](Rml::Variant& value)
-	                     { value = OffsetText(Session::Config().FindOffset("GNames")); });
+	                     {
+		                     const auto text = OffsetText(Session::Config().FindOffset("GNames"));
+		                     value = text.empty() ? Rml::String("Searched when dumping") : text; });
 
 	constructor.BindEventCallback("engine_config", &ConfigAction);
 }
@@ -211,6 +299,46 @@ void EngineConfigDialog::Open()
 	outlineNumber = config.features.outlineNumber;
 	errorText.clear();
 
+	if (findingName.empty())
+	{
+		findStatus.clear();
+		findFailed = false;
+	}
+
 	State::Model().DirtyAllVariables();
 	State::OpenDialog("engine-config");
+}
+
+void EngineConfigDialog::Update()
+{
+	if (!findJob.valid() || findJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+		return;
+
+	const auto search = findJob.get();
+	const auto found = std::ranges::find(search.found, findingName, &OffsetFinder::FoundOffset::name);
+
+	if (found != search.found.end())
+	{
+		OffsetField(findingName) = std::format("0x{:X}", found->rva);
+
+		findFailed = false;
+		findStatus = std::format("Found {} at 0x{:X} through {}.", found->name, found->rva, found->method);
+	}
+	else
+	{
+		const auto failure = std::ranges::find_if(search.failures, [](const std::string& line)
+		                                          { return line.starts_with(findingName + ":"); });
+
+		findFailed = true;
+		findStatus = failure != search.failures.end() ? *failure : findingName + " wasn't found.";
+
+		Logger::Log(LogLevel::Warning, "FINDER", "%s", findStatus.c_str());
+	}
+
+	findingName.clear();
+
+	DirtyFind();
+	State::Dirty("config_gobjects");
+	State::Dirty("config_gnames");
+	State::Dirty("config_gworld");
 }

@@ -94,6 +94,36 @@ namespace
 		};
 	}
 
+	Decryption::FindHook MakeFindHook(const std::shared_ptr<ScriptState>& state, const size_t functionIndex, const std::string& hookName)
+	{
+		return [state, functionIndex, hookName]() -> std::optional<uint64_t>
+		{
+			const std::scoped_lock lock(state->mutex);
+
+			const auto result = state->functions[functionIndex]();
+
+			if (!result.valid())
+			{
+				const sol::error error = result;
+				Logger::Log(LogLevel::Error, "DECRYPTION", "Find[\"%s\"] failed: %s", hookName.c_str(), error.what());
+
+				return std::nullopt;
+			}
+
+			if (result.get_type() == sol::type::lua_nil)
+				return std::nullopt;
+
+			const auto integer = ResultInteger(result);
+			if (!integer)
+			{
+				Logger::Log(LogLevel::Error, "DECRYPTION", "Find[\"%s\"] has to return an address or nil", hookName.c_str());
+				return std::nullopt;
+			}
+
+			return static_cast<uint64_t>(*integer);
+		};
+	}
+
 	Decryption::ResolveHook MakeResolveHook(const std::shared_ptr<ScriptState>& state, const size_t functionIndex)
 	{
 		return [state, functionIndex](const uint32_t index) -> std::optional<std::string>
@@ -210,6 +240,7 @@ std::expected<std::shared_ptr<Decryption>, std::string> DecryptionScript::Load(c
 	lua["print"] = lua["Log"];
 
 	sol::table hooks = lua.create_named_table("Decrypt");
+	sol::table findHooks = lua.create_named_table("Find");
 
 	const auto result = lua.safe_script_file(scriptPath.string(), sol::script_pass_on_error);
 
@@ -239,6 +270,20 @@ std::expected<std::shared_ptr<Decryption>, std::string> DecryptionScript::Load(c
 			decryption->SetCharacterHook(MakeCharacterHook(state, functionIndex));
 		else
 			decryption->SetHook(hookName, MakeValueHook(state, functionIndex, hookName));
+	}
+
+	for (const auto& [key, value] : findHooks)
+	{
+		if (!key.is<std::string>() || value.get_type() != sol::type::function)
+			return std::unexpected(std::format("{}: every Find entry has to be Find[\"GNames\"], Find[\"GObjects\"] or Find[\"GWorld\"] = function", scriptPath.string()));
+
+		const auto hookName = key.as<std::string>();
+		const size_t functionIndex = state->functions.size();
+
+		state->functions.push_back(value.as<sol::protected_function>());
+
+		if (!decryption->SetFindHook(hookName, MakeFindHook(state, functionIndex, hookName)))
+			return std::unexpected(std::format("{}: Find[\"{}\"] isn't known; use GNames, GObjects or GWorld", scriptPath.string(), hookName));
 	}
 
 	std::string hookNames;

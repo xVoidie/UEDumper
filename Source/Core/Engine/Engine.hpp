@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Engine/Decryption.hpp"
 #include "Core/Engine/EngineConfig.hpp"
 #include "Core/Layout/MemberOffsets.hpp"
@@ -14,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 class UObject;
 class UClass;
@@ -38,6 +40,8 @@ public:
 	[[nodiscard]] const ObjectArray& Objects() const { return objects; }
 
 	[[nodiscard]] const std::string& DetectionSummary() const { return detectionSummary; }
+
+	[[nodiscard]] const std::vector<OffsetFinder::FoundOffset>& FoundOffsets() const { return foundOffsets; }
 
 	[[nodiscard]] int ProcessEventIndex() const { return processEventIndex; }
 
@@ -77,6 +81,8 @@ public:
 
 	[[nodiscard]] static uint64_t ResolveRva(const EngineConfig& config, const Process* process, const std::string& offsetName);
 
+	[[nodiscard]] static std::optional<uint64_t> ResolveGlobal(const Process& process, const EngineConfig& config, const std::string& name, DecryptionPoint point, const Decryption* decryption);
+
 private:
 	Engine(const Process& process, EngineConfig config, MemberOffsets offsets, NamePool names, ObjectArray objects);
 
@@ -86,6 +92,7 @@ private:
 	NamePool names;
 	ObjectArray objects;
 	std::string detectionSummary;
+	std::vector<OffsetFinder::FoundOffset> foundOffsets;
 	int processEventIndex = -1;
 	std::shared_ptr<Decryption> decryption;
 };

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <string_view>
 
 namespace
 {
@@ -80,6 +81,37 @@ namespace
 	constexpr uint32_t elfSignature = 0x464C457F;
 	constexpr uint32_t elfLoadableSegment = 1;
 	constexpr uint32_t elfExecutableFlag = 1;
+
+	struct PeRuntimeFunction
+	{
+		uint32_t beginAddress;
+		uint32_t endAddress;
+		uint32_t unwindData;
+	};
+
+	static_assert(sizeof(PeRuntimeFunction) == 12);
+
+	std::vector<PeSectionHeader> ReadPeSections(const Process& process, const uint64_t imageBase)
+	{
+		const auto dosHeader = process.Read<DosHeader>(imageBase);
+		const uint64_t ntHeaderAddress = imageBase + dosHeader.newHeaderOffset;
+
+		if (dosHeader.magic != dosSignature || process.Read<uint32_t>(ntHeaderAddress) != ntSignature)
+			return {};
+
+		const auto fileHeader = process.Read<PeFileHeader>(ntHeaderAddress + sizeof(uint32_t));
+		const uint64_t sectionTable = ntHeaderAddress + sizeof(uint32_t) + sizeof(PeFileHeader) + fileHeader.sizeOfOptionalHeader;
+
+		std::vector<PeSectionHeader> sections(fileHeader.numberOfSections);
+		process.Read(sectionTable, sections.data(), sections.size() * sizeof(PeSectionHeader));
+
+		return sections;
+	}
+
+	std::string_view SectionName(const PeSectionHeader& section)
+	{
+		return std::string_view(section.name, strnlen(section.name, sizeof(section.name)));
+	}
 }
 
 PatternScanner::PatternScanner(const Process& process) : process(process)
@@ -97,24 +129,17 @@ PatternScanner::PatternScanner(const Process& process) : process(process)
 
 void PatternScanner::ReadPeCodeRegions(const uint64_t imageBase)
 {
-	const auto dosHeader = process.Read<DosHeader>(imageBase);
-	const uint64_t ntHeaderAddress = imageBase + dosHeader.newHeaderOffset;
+	const auto sections = ReadPeSections(process, imageBase);
 
-	if (process.Read<uint32_t>(ntHeaderAddress) != ntSignature)
+	if (sections.empty())
 	{
 		Logger::Log(LogLevel::Error, "SCANNER", "The PE image at 0x%llX has no NT signature", static_cast<unsigned long long>(imageBase));
 		return;
 	}
 
-	const auto fileHeader = process.Read<PeFileHeader>(ntHeaderAddress + sizeof(uint32_t));
-	const uint64_t sectionTable = ntHeaderAddress + sizeof(uint32_t) + sizeof(PeFileHeader) + fileHeader.sizeOfOptionalHeader;
-
-	std::vector<PeSectionHeader> sections(fileHeader.numberOfSections);
-	process.Read(sectionTable, sections.data(), sections.size() * sizeof(PeSectionHeader));
-
 	for (const auto& section : sections)
 	{
-		if (std::string_view(section.name, strnlen(section.name, sizeof(section.name))) != ".text")
+		if (SectionName(section) != ".text")
 			continue;
 
 		CodeRegion region{ imageBase + section.virtualAddress, std::vector<uint8_t>(section.virtualSize) };
@@ -172,6 +197,54 @@ std::optional<uint64_t> PatternScanner::Find(const BytePattern& pattern) const
 	}
 
 	return std::nullopt;
+}
+
+std::vector<uint64_t> PatternScanner::FindAll(const BytePattern& pattern) const
+{
+	std::vector<uint64_t> matches;
+
+	for (const auto& region : codeRegions)
+	{
+		if (region.bytes.size() < pattern.Size())
+			continue;
+
+		const size_t lastStart = region.bytes.size() - pattern.Size();
+
+		for (size_t index = 0; index <= lastStart; index++)
+		{
+			if (pattern.Matches(region.bytes.data() + index))
+				matches.push_back(region.start + index);
+		}
+	}
+
+	return matches;
+}
+
+std::vector<PatternScanner::FunctionRange> PatternScanner::ReadFunctionRanges() const
+{
+	const uint64_t imageBase = process.MainModule().baseAddress;
+	const uint64_t imageSize = process.MainModule().size;
+
+	std::vector<FunctionRange> ranges;
+
+	for (const auto& section : ReadPeSections(process, imageBase))
+	{
+		if (SectionName(section) != ".pdata")
+			continue;
+
+		std::vector<PeRuntimeFunction> functions(section.virtualSize / sizeof(PeRuntimeFunction));
+		process.Read(imageBase + section.virtualAddress, functions.data(), functions.size() * sizeof(PeRuntimeFunction));
+
+		for (const auto& function : functions)
+		{
+			if (function.beginAddress < function.endAddress && function.endAddress <= imageSize)
+				ranges.push_back({ imageBase + function.beginAddress, imageBase + function.endAddress });
+		}
+	}
+
+	std::ranges::sort(ranges, {}, &FunctionRange::start);
+
+	return ranges;
 }
 
 std::optional<uint64_t> PatternScanner::FollowRelative(

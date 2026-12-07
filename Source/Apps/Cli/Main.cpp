@@ -1,6 +1,7 @@
 #include "Core/Base/Logger.hpp"
 #include "Core/Dump/NameDump.hpp"
 #include "Core/Dump/PackageGenerator.hpp"
+#include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Dumpspace/DumpspaceConfigs.hpp"
 #include "Core/Engine/Engine.hpp"
 #include "Core/Export/DumpspaceGenerator.hpp"
@@ -47,6 +48,7 @@ Commands:
   run-lua                   Run a Lua script against the game with the dumped types
   export-lua                Translate a Lua script into C++ for the MDK and the internal SDK
   download-config           List the engine configs on Dumpspace, or save one into Configs
+  find-offsets              Search the game for GNames, GObjects and GWorld
 
 Common options:
   --sdk                     Write the SDK (functions as comments)
@@ -71,8 +73,9 @@ dump:
   --gobjects RVA            GObjects RVA, overrides the config
   --gnames RVA              GNames RVA, overrides the config
   --gworld RVA              GWorld RVA, overrides the config
-  --save-config             Write the config with the overrides back to the config file
+  --save-config             Write the config with the overrides and the found offsets back to the config file
   --no-save                 Don't write <name>.uedproj
+  GNames, GObjects and GWorld that neither the config nor an option sets are searched for in the game.
 
 generate:
   --project FILE            Saved project file (.uedproj) (required)
@@ -88,6 +91,11 @@ export-lua:
   --script FILE             Lua script (required)
   --mdk, --internal-sdk     Targets (default: both), written to MDK/Scripts and InternalSDK/Scripts
   --output DIR              Folder holding MDK and InternalSDK (default: the project's folder)
+
+find-offsets:
+  --process NAME|PID        Game to search (required)
+  --config, --engine-version as for dump; the version is needed to find GWorld
+  --save-config             Write the found offsets into the config
 
 download-config:
   --game NAME               Game to download the config of; without it, the configs are listed
@@ -301,19 +309,6 @@ download-config:
 		return options;
 	}
 
-	void SetOffsetRva(EngineConfig& config, const std::string& name, const uint64_t rva)
-	{
-		const auto existing = std::ranges::find(config.offsets, name, &OffsetLocation::name);
-
-		if (existing != config.offsets.end())
-		{
-			*existing = OffsetLocation{ .name = name, .rva = rva };
-			return;
-		}
-
-		config.offsets.push_back({ .name = name, .rva = rva });
-	}
-
 	std::string Seconds(const std::chrono::steady_clock::time_point start)
 	{
 		const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
@@ -482,13 +477,13 @@ download-config:
 		}
 
 		if (options.gObjectsRva)
-			SetOffsetRva(config, "GObjects", *options.gObjectsRva);
+			config.SetOffsetRva("GObjects", *options.gObjectsRva);
 
 		if (options.gNamesRva)
-			SetOffsetRva(config, "GNames", *options.gNamesRva);
+			config.SetOffsetRva("GNames", *options.gNamesRva);
 
 		if (options.gWorldRva)
-			SetOffsetRva(config, "GWorld", *options.gWorldRva);
+			config.SetOffsetRva("GWorld", *options.gWorldRva);
 
 		if (options.saveConfig)
 		{
@@ -506,7 +501,7 @@ download-config:
 		return config;
 	}
 
-	std::unique_ptr<Engine> SetUpEngine(const Process& process, const EngineConfig& config, const std::filesystem::path& configPath)
+	std::unique_ptr<Engine> SetUpEngine(const Process& process, const EngineConfig& config, const std::filesystem::path& configPath, const bool saveFoundOffsets)
 	{
 		const auto engineStart = std::chrono::steady_clock::now();
 
@@ -526,9 +521,27 @@ download-config:
 			std::error_code errorCode;
 
 			if (!configPath.empty() && !std::filesystem::exists(configPath, errorCode))
-				std::fprintf(stderr, "There's no engine config at %s. Pass --engine-version, --gobjects and --gnames (and --save-config to keep them).\n", configPath.string().c_str());
+				std::fprintf(stderr, "There's no engine config at %s. Pass --engine-version, and --gobjects and --gnames if they aren't found (--save-config keeps them).\n", configPath.string().c_str());
 
 			return nullptr;
+		}
+
+		const auto& foundOffsets = (*engine)->FoundOffsets();
+
+		for (const auto& found : foundOffsets)
+			std::printf("Found %s at RVA 0x%llX (%s)\n", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str());
+
+		if (saveFoundOffsets && !foundOffsets.empty())
+		{
+			auto savedConfig = config;
+
+			for (const auto& found : foundOffsets)
+				savedConfig.SetOffsetRva(found.name, found.rva);
+
+			if (savedConfig.Save(configPath))
+				std::printf("Saved the found offsets to %s\n", configPath.string().c_str());
+			else
+				std::fprintf(stderr, "Couldn't write %s\n", configPath.string().c_str());
 		}
 
 		const int processEventIndex = (*engine)->ProcessEventIndex();
@@ -580,7 +593,7 @@ download-config:
 		if (!config)
 			return exitFailure;
 
-		const auto engine = SetUpEngine(*process, *config, configPath);
+		const auto engine = SetUpEngine(*process, *config, configPath, options.saveConfig);
 		if (!engine)
 			return exitFailure;
 
@@ -669,7 +682,7 @@ download-config:
 			config = std::move(*prepared);
 		}
 
-		const auto engine = SetUpEngine(*process, config, configPath);
+		const auto engine = SetUpEngine(*process, config, configPath, options.saveConfig && options.project.empty());
 		if (!engine)
 			return exitFailure;
 
@@ -697,6 +710,68 @@ download-config:
 		}
 
 		return exitSuccess;
+	}
+
+	int FindOffsets(const Options& options)
+	{
+		const auto process = AttachProcess(options, "find-offsets");
+		if (!process)
+			return exitFailure;
+
+		const auto configPath = ConfigPathFor(options, *process);
+
+		auto prepareOptions = options;
+		prepareOptions.saveConfig = false;
+
+		auto config = PrepareConfig(prepareOptions, configPath);
+		if (!config)
+			return exitFailure;
+
+		auto decryption = DecryptionScript::Load(*config, ExecutableDirectory() / "Configs", [&process]()
+		                                         { return &*process; });
+		if (!decryption)
+		{
+			std::fprintf(stderr, "%s\n", decryption.error().c_str());
+			return exitFailure;
+		}
+
+		const auto searchStart = std::chrono::steady_clock::now();
+
+		const auto search = OffsetFinder::FindAll(*process, *config, *decryption);
+
+		for (const auto& found : search.found)
+		{
+			const uint64_t configuredRva = Engine::ResolveRva(*config, &*process, found.name);
+
+			const std::string comparison = configuredRva == found.rva ? "matches the config" : configuredRva ? std::format("the config has 0x{:X}", configuredRva)
+			                                                                                                 : "not in the config";
+
+			std::printf("%-9s 0x%-10llX %s; %s\n", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str(), comparison.c_str());
+		}
+
+		for (const auto& failure : search.failures)
+			std::printf("%s\n", failure.c_str());
+
+		std::printf("Searched in %s\n", Seconds(searchStart).c_str());
+
+		if (options.saveConfig && !search.found.empty())
+		{
+			for (const auto& found : search.found)
+				config->SetOffsetRva(found.name, found.rva);
+
+			std::error_code errorCode;
+			std::filesystem::create_directories(configPath.parent_path(), errorCode);
+
+			if (!config->Save(configPath))
+			{
+				std::fprintf(stderr, "Couldn't write %s\n", configPath.string().c_str());
+				return exitFailure;
+			}
+
+			std::printf("Saved %s\n", configPath.string().c_str());
+		}
+
+		return search.failures.empty() ? exitSuccess : exitFailure;
 	}
 
 	int DownloadConfig(const Options& options)
@@ -906,6 +981,9 @@ int main(const int argumentCount, char** argumentValues)
 
 	if (options->command == "download-config")
 		return DownloadConfig(*options);
+
+	if (options->command == "find-offsets")
+		return FindOffsets(*options);
 
 	std::fprintf(stderr, "Unknown command \"%s\".\n\n%s", options->command.c_str(), usageText);
 	return exitUsage;

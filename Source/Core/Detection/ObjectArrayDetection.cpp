@@ -273,25 +273,32 @@ bool ObjectArrayDetection::DetectItemLayout(const Process& process, const uint64
 	return true;
 }
 
+std::optional<uint64_t> ObjectArrayDetection::DetectArrayHeader(const Process& process, const uint64_t gObjects, ObjectArrayLayout& layout)
+{
+	const auto objectsAddress = process.Read<uint64_t>(gObjects) ^ layout.pointerXorKey;
+	const auto firstChunk = PointerValidation::IsPlausiblePointer(objectsAddress) ? process.Read<uint64_t>(objectsAddress) : 0;
+
+	if (DetectInlineChunks(process, gObjects, layout))
+		return objectsAddress;
+
+	if (PointerValidation::IsPlausiblePointer(firstChunk) && DetectChunkedHeader(process, gObjects, layout))
+		return firstChunk + layout.chunkPadding;
+
+	if (DetectFlatHeader(process, gObjects, layout))
+		return process.Read<uint64_t>(gObjects + layout.objectsOffset) ^ layout.pointerXorKey;
+
+	return std::nullopt;
+}
+
 bool ObjectArrayDetection::DetectObjectArray(const Process& process, const uint64_t gObjects, ObjectArrayLayout& layout)
 {
 	auto candidate = layout;
 
-	const auto objectsAddress = process.Read<uint64_t>(gObjects) ^ candidate.pointerXorKey;
-	const auto firstChunk = PointerValidation::IsPlausiblePointer(objectsAddress) ? process.Read<uint64_t>(objectsAddress) : 0;
-
-	uint64_t firstItems = 0;
-
-	if (DetectInlineChunks(process, gObjects, candidate))
-		firstItems = objectsAddress;
-	else if (PointerValidation::IsPlausiblePointer(firstChunk) && DetectChunkedHeader(process, gObjects, candidate))
-		firstItems = firstChunk + candidate.chunkPadding;
-	else if (DetectFlatHeader(process, gObjects, candidate))
-		firstItems = process.Read<uint64_t>(gObjects + candidate.objectsOffset) ^ candidate.pointerXorKey;
-	else
+	const auto firstItems = DetectArrayHeader(process, gObjects, candidate);
+	if (!firstItems)
 		return false;
 
-	if (!DetectItemLayout(process, firstItems, candidate))
+	if (!DetectItemLayout(process, *firstItems, candidate))
 	{
 		Logger::Log(LogLevel::Warning, "DETECTION", "Could not detect the FUObjectItem layout; keeping stride 0x%X with UObject* at +0x%X", candidate.itemStride,
 		            candidate.objectPointerOffset);

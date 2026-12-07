@@ -128,10 +128,7 @@ bool Session::SaveConfig()
 
 bool Session::IsConfigReady()
 {
-	const auto* gNames = config.FindOffset("GNames");
-	const auto* gObjects = config.FindOffset("GObjects");
-
-	return gNames && gNames->IsSet() && gObjects && gObjects->IsSet();
+	return configSource == ConfigSource::Loaded;
 }
 
 std::filesystem::path Session::ProjectsDirectory()
@@ -284,6 +281,15 @@ bool Session::CreateEngine(DumpProgress& jobProgress, std::string& error)
 	}
 
 	engine = std::move(*created);
+
+	if (!engine->FoundOffsets().empty())
+	{
+		for (const auto& found : engine->FoundOffsets())
+			config.SetOffsetRva(found.name, found.rva);
+
+		SaveConfig();
+	}
+
 	config = engine->Config();
 
 	jobProgress.Finish();

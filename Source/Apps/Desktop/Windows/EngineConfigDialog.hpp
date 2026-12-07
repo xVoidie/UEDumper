@@ -7,4 +7,6 @@ namespace EngineConfigDialog
 	void Bind(Rml::DataModelConstructor& constructor);
 
 	void Open();
+
+	void Update();
 }

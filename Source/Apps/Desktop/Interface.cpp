@@ -369,6 +369,7 @@ void Interface::Update()
 	Palette::Update(model);
 	ProcessPicker::Update(model);
 	DumpspaceConfigDialog::Update(model);
+	EngineConfigDialog::Update();
 	LogWindow::Update(model);
 	Automation::Update(model);
 

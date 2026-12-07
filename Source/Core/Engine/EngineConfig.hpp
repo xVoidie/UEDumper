@@ -73,4 +73,6 @@ struct EngineConfig
 	[[nodiscard]] std::string ToToml() const;
 
 	[[nodiscard]] const OffsetLocation* FindOffset(const std::string& name) const;
+
+	void SetOffsetRva(const std::string& name, uint64_t rva);
 };
