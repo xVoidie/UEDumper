@@ -39,8 +39,8 @@
 <ol>
 <li>UE Version
 <ul>
-<li>With <strong>Auto</strong>, the version is read from the engine's branch string in the game (<code>++UE4+Release-4.27</code>).</li>
-<li>If that fails, you can find the correct UE version by right-clicking the shipping application and navigating to Properties&rarr;Details.</li>
+<li>Keep it on <strong>Auto</strong>. The version is detected in the game, and the member offsets are measured on the live objects instead of taken from that version's preset.</li>
+<li>Set a version manually only when the measurement fails. Its preset layout is then used as is, which can still be wrong for that game's build, so single members may need fixing in the engine config.</li>
 </ul>
 </li>
 <li>&nbsp;Offsets or signatures<br />
