@@ -87,13 +87,19 @@ std::optional<uint64_t> Engine::ResolveGlobal(const Process& process, const Engi
 
 std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption)
 {
+	bool versionFound = true;
+
 	if (config.autoVersion)
 	{
 		const auto version = VersionDetection::Run(process);
-		if (!version)
-			return std::unexpected(version.error());
 
-		if (*version != config.version)
+		if (!version)
+		{
+			versionFound = false;
+
+			Logger::Log(LogLevel::Warning, "DETECTION", "%s The property layout is read from the game instead.", version.error().c_str());
+		}
+		else if (*version != config.version)
 		{
 			config.version = *version;
 
@@ -104,7 +110,8 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 				config.objectArray = ObjectArrayLayout::Default(config.version, config.features.stats);
 		}
 
-		Logger::Log(LogLevel::Info, "DETECTION", "Detected Unreal Engine %s in the game", std::string(EngineVersionName(config.version)).c_str());
+		if (version)
+			Logger::Log(LogLevel::Info, "DETECTION", "Detected Unreal Engine %s in the game", std::string(EngineVersionName(config.version)).c_str());
 	}
 
 	const bool findGNames = !IsOffsetSet(config, "GNames");
@@ -199,7 +206,30 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 	{
 		skippedMembers.merge(hookedMembers);
 
-		const auto detection = MemberDetection::Run(process, objects->ReadAllObjectAddresses(), names, config.version >= EngineVersion::UE4_25, skippedMembers, offsets);
+		const auto objectAddresses = objects->ReadAllObjectAddresses();
+
+		auto detection = MemberDetection::Run(process, objectAddresses, names, config.version >= EngineVersion::UE4_25, skippedMembers, offsets);
+
+		const bool familyDiffers = detection.usesFieldProperties != (config.version >= EngineVersion::UE4_25);
+
+		if (!versionFound && detection.objectsRecognized && familyDiffers)
+		{
+			config.version = detection.usesFieldProperties ? EngineVersion::UE4_27 : EngineVersion::UE4_24;
+
+			offsets = MemberOffsets::Compute(config);
+			offsets.ApplyOverrides(config.memberOffsetOverrides);
+
+			detection = MemberDetection::Run(process, objectAddresses, names, config.version >= EngineVersion::UE4_25, skippedMembers, offsets);
+		}
+
+		if (!versionFound && detection.objectsRecognized)
+		{
+			const auto familySummary = std::format("Properties are {}: using the Unreal Engine {} layout as the base.", detection.usesFieldProperties ? "FFields" : "UObjects",
+			                                       EngineVersionName(config.version));
+
+			Logger::Log(LogLevel::Info, "DETECTION", "%s", familySummary.c_str());
+			detectionSummary += " " + familySummary;
+		}
 
 		if (!detection.objectsRecognized)
 		{

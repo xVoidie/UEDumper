@@ -124,5 +124,5 @@ std::expected<EngineVersion, std::string> VersionDetection::Run(const Process& p
 		}
 	}
 
-	return std::unexpected("The engine version wasn't found in the game (no \"++UE4+Release-\" or \"++UE5+Release-\" branch string). Pick it in the engine config.");
+	return std::unexpected("The engine version wasn't found in the game (no \"++UE4+Release-\" or \"++UE5+Release-\" branch string).");
 }

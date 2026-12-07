@@ -121,6 +121,8 @@ namespace
 
 			IndexObjects();
 
+			result.usesFieldProperties = !objectsByName.contains("IntProperty");
+
 			auto& structure = offsets.structure;
 
 			Measure("UStruct.SuperStruct", structure.superStruct, FindSuperStruct());

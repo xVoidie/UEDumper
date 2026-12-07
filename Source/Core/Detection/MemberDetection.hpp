@@ -18,6 +18,7 @@ namespace MemberDetection
 		std::vector<std::string> notFound;
 		std::map<std::string, int> measured;
 		bool objectsRecognized = true;
+		bool usesFieldProperties = false;
 	};
 
 	[[nodiscard]] Result Run(const Process& process, const std::vector<uint64_t>& objects, NamePool& names, bool fieldBased, const std::set<std::string>& skipped, MemberOffsets& offsets);
