@@ -49,6 +49,7 @@ struct EngineConfig
 	CompilerAbi abi = CompilerAbi::Msvc;
 	EngineFeatures features;
 	int processEventIndex = -1;
+	int drawTransitionIndex = -1;
 
 	std::vector<OffsetLocation> offsets;
 

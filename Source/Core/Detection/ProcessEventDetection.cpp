@@ -127,3 +127,20 @@ std::optional<int> ProcessEventDetection::FindIndex(Engine& engine)
 	Logger::Log(LogLevel::Warning, "DETECTION", "Could not find the ProcessEvent vtable index. Set Engine.ProcessEventIndex in the engine config.");
 	return std::nullopt;
 }
+
+std::optional<uint64_t> ProcessEventDetection::FunctionAt(Engine& engine, const int index)
+{
+	const auto& process = engine.GetProcess();
+
+	const auto object = engine.ObjectAt(0);
+	if (!object || index < 0 || index >= maximumVtableEntries)
+		return std::nullopt;
+
+	const auto vtable = process.Read<uint64_t>(object.Address());
+	const auto entry = process.Read<uint64_t>(vtable + static_cast<uint64_t>(index) * sizeof(uint64_t));
+
+	if (!process.IsInsideMainModule(entry))
+		return std::nullopt;
+
+	return ResolveJumpThunk(process, entry);
+}

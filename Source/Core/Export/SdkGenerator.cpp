@@ -1064,7 +1064,10 @@ namespace SdkGenerator
 			stream << std::format("\tinline constexpr uintptr_t GObjects = 0x{:X};\n", runtimeTarget.gObjectsRva);
 			stream << std::format("\tinline constexpr uintptr_t GNames = 0x{:X};\n", runtimeTarget.gNamesRva);
 			stream << std::format("\tinline constexpr uintptr_t GWorld = 0x{:X};\n", runtimeTarget.gWorldRva);
-			stream << std::format("\tinline constexpr int ProcessEventIndex = {};\n\n", hex(runtimeTarget.processEventIndex));
+			stream << std::format("\tinline constexpr int ProcessEventIndex = {};\n", hex(runtimeTarget.processEventIndex));
+			stream << std::format("\tinline constexpr uintptr_t ProcessEvent = 0x{:X};\n", runtimeTarget.processEventRva);
+			stream << std::format("\tinline constexpr uintptr_t DrawTransition = 0x{:X};\n", runtimeTarget.drawTransitionRva);
+			stream << std::format("\tinline constexpr int DrawTransitionIndex = {};\n\n", hex(runtimeTarget.drawTransitionIndex));
 
 			stream << "\tnamespace ObjectArray\n\t{\n";
 			stream << std::format("\t\tinline constexpr bool Chunked = {};\n", boolText(objectArray.chunked));
@@ -1127,6 +1130,9 @@ namespace SdkGenerator
 		runtimeTarget.gNamesRva = Engine::ResolveRva(config, process, "GNames");
 		runtimeTarget.gWorldRva = Engine::ResolveRva(config, process, "GWorld");
 		runtimeTarget.processEventIndex = engine ? engine->ProcessEventIndex() : config.processEventIndex;
+		runtimeTarget.processEventRva = Engine::ResolveRva(config, process, "ProcessEvent");
+		runtimeTarget.drawTransitionRva = Engine::ResolveRva(config, process, "DrawTransition");
+		runtimeTarget.drawTransitionIndex = config.drawTransitionIndex;
 
 		return runtimeTarget;
 	}

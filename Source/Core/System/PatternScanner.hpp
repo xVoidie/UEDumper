@@ -20,6 +20,7 @@ public:
 	{
 		uint64_t start = 0;
 		uint64_t end = 0;
+		uint64_t unwindInfo = 0;
 	};
 
 	explicit PatternScanner(const Process& process);

@@ -4,6 +4,7 @@
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Workspace.hpp"
 #include "Core/Base/Logger.hpp"
+#include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Dump/PackageGenerator.hpp"
 #include "Core/Project/ProjectFile.hpp"
 #include "Script/DecryptionScript.hpp"
@@ -285,7 +286,7 @@ bool Session::CreateEngine(DumpProgress& jobProgress, std::string& error)
 	if (!engine->FoundOffsets().empty())
 	{
 		for (const auto& found : engine->FoundOffsets())
-			config.SetOffsetRva(found.name, found.rva);
+			OffsetFinder::Apply(config, found);
 
 		SaveConfig();
 	}

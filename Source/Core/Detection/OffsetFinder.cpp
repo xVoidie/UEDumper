@@ -7,6 +7,7 @@
 #include "Core/NamePool/NamePool.hpp"
 #include "Core/ObjectArray/ObjectArray.hpp"
 #include "Core/Objects/UClass.hpp"
+#include "Core/System/BytePattern.hpp"
 #include "Core/System/PatternScanner.hpp"
 
 #include <algorithm>
@@ -60,6 +61,9 @@ namespace
 	constexpr int nameWalkDepth = 3;
 	constexpr size_t nameWalkSize = 0x30;
 	constexpr uint64_t anchorWindow = 0x400;
+	constexpr uint64_t maximumFunctionSize = 0x10000;
+	constexpr int maximumUnwindChain = 8;
+	constexpr uint8_t unwindChainFlag = 0x4;
 
 	constexpr auto immediateSizes = []
 	{
@@ -168,6 +172,11 @@ namespace
 			}
 
 			std::ranges::sort(dataRegions, {}, &ImageRegion::start);
+
+			functions = scanner.ReadFunctionRanges();
+
+			if (functions.empty())
+				CollectCallTargets();
 		}
 
 		[[nodiscard]] const Process& GetProcess() const { return process; }
@@ -215,66 +224,148 @@ namespace
 			return references;
 		}
 
+		[[nodiscard]] std::unordered_set<uint64_t> StringAddresses(const std::string_view text) const
+		{
+			std::unordered_set<uint64_t> addresses;
+
+			const std::vector<uint8_t> narrowText(text.begin(), text.end());
+
+			std::vector<uint8_t> wideText;
+
+			for (const char character : text)
+			{
+				wideText.push_back(static_cast<uint8_t>(character));
+				wideText.push_back(0);
+			}
+
+			for (const auto& bytes : { narrowText, wideText })
+			{
+				const std::boyer_moore_horspool_searcher searcher(bytes.begin(), bytes.end());
+
+				for (const auto& region : dataRegions)
+				{
+					for (auto found = std::search(region.bytes.begin(), region.bytes.end(), searcher); found != region.bytes.end();
+					     found = std::search(found + 1, region.bytes.end(), searcher))
+						addresses.insert(region.start + static_cast<uint64_t>(found - region.bytes.begin()));
+				}
+			}
+
+			return addresses;
+		}
+
+		[[nodiscard]] std::vector<std::pair<uint64_t, uint64_t>> ReferencesTo(const std::unordered_set<uint64_t>& targets) const
+		{
+			std::vector<std::pair<uint64_t, uint64_t>> references;
+
+			if (targets.empty())
+				return references;
+
+			for (const auto& region : scanner.CodeRegions())
+			{
+				ForEachRipReference(region, 0, region.bytes.size(), [&](const uint64_t instruction, const uint64_t target)
+				                    {
+					                    if (targets.contains(target))
+						                    references.emplace_back(instruction, target); });
+			}
+
+			return references;
+		}
+
+		[[nodiscard]] PatternScanner::FunctionRange FunctionContaining(const uint64_t address) const
+		{
+			if (!functions.empty())
+			{
+				const auto function = std::ranges::upper_bound(functions, address, {}, &PatternScanner::FunctionRange::start);
+
+				if (function != functions.begin() && address < std::prev(function)->end)
+					return *std::prev(function);
+
+				return { address > anchorWindow ? address - anchorWindow : 0, address + anchorWindow };
+			}
+
+			const auto next = std::ranges::upper_bound(callTargets, address);
+
+			if (next == callTargets.begin() || address - *std::prev(next) > maximumFunctionSize)
+				return { address > anchorWindow ? address - anchorWindow : 0, address + anchorWindow };
+
+			return { *std::prev(next), next != callTargets.end() ? *next : address + anchorWindow };
+		}
+
+		[[nodiscard]] uint64_t PrimaryFunction(PatternScanner::FunctionRange function) const
+		{
+			for (int depth = 0; depth < maximumUnwindChain && function.unwindInfo; depth++)
+			{
+				std::array<uint8_t, 4> header{};
+				Read(function.unwindInfo, header.data(), header.size());
+
+				if (!((header[0] >> 3) & unwindChainFlag))
+					break;
+
+				const uint64_t chainedEntry = function.unwindInfo + 4 + ((header[2] + 1ull) & ~1ull) * sizeof(uint16_t);
+
+				std::array<uint32_t, 3> parent{};
+				Read(chainedEntry, parent.data(), sizeof(parent));
+
+				if (!parent[0] || parent[0] >= parent[1])
+					break;
+
+				function = { base + parent[0], base + parent[1], base + parent[2] };
+			}
+
+			return function.start;
+		}
+
+		[[nodiscard]] bool IsFunctionStart(const uint64_t address) const
+		{
+			if (!functions.empty())
+			{
+				const auto function = std::ranges::lower_bound(functions, address, {}, &PatternScanner::FunctionRange::start);
+
+				return function != functions.end() && function->start == address;
+			}
+
+			return std::ranges::binary_search(callTargets, address);
+		}
+
+		[[nodiscard]] std::span<const uint8_t> CodeAt(const uint64_t address, const size_t size) const
+		{
+			for (const auto& region : scanner.CodeRegions())
+			{
+				if (address < region.start || address >= region.start + region.bytes.size())
+					continue;
+
+				const size_t offset = address - region.start;
+
+				return std::span(region.bytes).subspan(offset, std::min(size, region.bytes.size() - offset));
+			}
+
+			return {};
+		}
+
+		[[nodiscard]] std::vector<uint64_t> FindPattern(const BytePattern& pattern) const { return scanner.FindAll(pattern); }
+
 		[[nodiscard]] std::unordered_set<uint64_t> AnchorTargets(const std::span<const std::string_view> anchors) const
 		{
 			std::unordered_set<uint64_t> stringAddresses;
 
 			for (const auto anchor : anchors)
-			{
-				const std::vector<uint8_t> narrowText(anchor.begin(), anchor.end());
-
-				std::vector<uint8_t> wideText;
-
-				for (const char character : anchor)
-				{
-					wideText.push_back(static_cast<uint8_t>(character));
-					wideText.push_back(0);
-				}
-
-				for (const auto& text : { narrowText, wideText })
-				{
-					const std::boyer_moore_horspool_searcher searcher(text.begin(), text.end());
-
-					for (const auto& region : dataRegions)
-					{
-						for (auto found = std::search(region.bytes.begin(), region.bytes.end(), searcher); found != region.bytes.end();
-						     found = std::search(found + 1, region.bytes.end(), searcher))
-							stringAddresses.insert(region.start + static_cast<uint64_t>(found - region.bytes.begin()));
-					}
-				}
-			}
+				stringAddresses.merge(StringAddresses(anchor));
 
 			std::unordered_set<uint64_t> targets;
 
-			if (stringAddresses.empty())
-				return targets;
-
-			const auto functions = scanner.ReadFunctionRanges();
-
-			for (const auto& region : scanner.CodeRegions())
+			for (const auto& [reference, stringAddress] : ReferencesTo(stringAddresses))
 			{
-				std::vector<uint64_t> stringReferences;
+				const auto function = FunctionContaining(reference);
 
-				ForEachRipReference(region, 0, region.bytes.size(), [&](const uint64_t instruction, const uint64_t target)
-				                    {
-					                    if (stringAddresses.contains(target))
-						                    stringReferences.push_back(instruction); });
-
-				for (const auto reference : stringReferences)
+				for (const auto& region : scanner.CodeRegions())
 				{
-					uint64_t functionStart = reference > region.start + anchorWindow ? reference - anchorWindow : region.start;
-					uint64_t functionEnd = reference + anchorWindow;
+					const uint64_t regionEnd = region.start + region.bytes.size();
 
-					const auto function = std::ranges::upper_bound(functions, reference, {}, &PatternScanner::FunctionRange::start);
+					if (function.end <= region.start || function.start >= regionEnd)
+						continue;
 
-					if (function != functions.begin() && reference < std::prev(function)->end)
-					{
-						functionStart = std::prev(function)->start;
-						functionEnd = std::prev(function)->end;
-					}
-
-					const size_t beginOffset = functionStart > region.start ? functionStart - region.start : 0;
-					const size_t endOffset = functionEnd > region.start ? functionEnd - region.start : 0;
+					const size_t beginOffset = function.start > region.start ? function.start - region.start : 0;
+					const size_t endOffset = std::min(function.end, regionEnd) - region.start;
 
 					ForEachRipReference(region, beginOffset, endOffset, [&](uint64_t, const uint64_t target)
 					                    { targets.insert(target); });
@@ -285,6 +376,33 @@ namespace
 		}
 
 	private:
+		void CollectCallTargets()
+		{
+			for (const auto& region : scanner.CodeRegions())
+			{
+				const auto& code = region.bytes;
+
+				for (size_t offset = 0; offset + 5 <= code.size(); offset++)
+				{
+					if (code[offset] != 0xE8)
+						continue;
+
+					int32_t displacement = 0;
+					std::memcpy(&displacement, code.data() + offset + 1, sizeof(displacement));
+
+					const auto target = region.start + offset + 5 + static_cast<int64_t>(displacement);
+
+					if ((target & 0xF) == 0 && target >= region.start && target < region.start + code.size())
+						callTargets.push_back(target);
+				}
+			}
+
+			std::ranges::sort(callTargets);
+
+			const auto duplicates = std::ranges::unique(callTargets);
+			callTargets.erase(duplicates.begin(), duplicates.end());
+		}
+
 		[[nodiscard]] const ImageRegion* DataRegionAt(const uint64_t address, const size_t size) const
 		{
 			const auto next = std::ranges::upper_bound(dataRegions, address, {}, &ImageRegion::start);
@@ -301,6 +419,8 @@ namespace
 		uint64_t base = 0;
 		uint64_t end = 0;
 		std::vector<ImageRegion> dataRegions;
+		std::vector<PatternScanner::FunctionRange> functions;
+		std::vector<uint64_t> callTargets;
 	};
 
 	struct NamePoolCandidate
@@ -763,76 +883,320 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(
 	return search;
 }
 
-std::expected<OffsetFinder::FoundOffset, std::string> OffsetFinder::FindGWorld(Engine& engine)
+namespace
 {
-	const auto& process = engine.GetProcess();
-	const auto* decryption = engine.GetDecryption();
+	constexpr std::array<std::string_view, 5> transitionAnchors{
+		"LoadingMessage",
+		"SavingMessage",
+		"Waiting to connect...",
+		"PrecachingMessage",
+		"ConnectingMessage",
+	};
 
-	const ModuleImage image(process);
+	constexpr std::array<std::string_view, 7> transitionSignatures{
+		"40 55 56 57 48 8D 6C 24 ? 48 81 EC ? ? ? ? 80 B9 ? ? ? ? 00 48 8B F2 48 8B F9",
+		"48 8B C4 48 89 58 ? 48 89 70 ? 48 89 78 ? 4C 89 70 ? 55 48 8B EC 48 83 EC ? 80 B9 ? ? ? ? ? 4C 8B F2",
+		"48 89 54 24 ? 55 57 41 54 41 55 48 8D AC 24",
+		"48 89 74 24 ? 57 48 83 EC ? 80 B9 ? ? ? ? ? 48 8B F2 48 8B F9 0F 85 ? ? ? ? 8B 41",
+		"48 89 74 24 ? 57 48 81 EC ? ? ? ? 80 B9 ? ? ? ? ? 48 8B F2 48 8B F9 0F 85",
+		"48 89 74 24 ? 57 48 81 EC ? ? ? ? 80 B9 ? ? ? ? ? 48 8B F2",
+		"48 89 5C 24 ? 48 89 74 24 ? 57 48 81 EC ? ? ? ? 48 8B F2 48 8B F9 80 B9",
+	};
 
-	if (decryption && decryption->HasFindHook("GWorld"))
+	constexpr int firstTransitionIndex = 0x40;
+	constexpr int lastTransitionIndex = 0xBF;
+	constexpr int maximumBranchDepth = 4;
+	constexpr size_t maximumVisitedFunctions = 64;
+	constexpr size_t branchScanSize = 0x1000;
+
+	uint64_t ResolveThunk(const ModuleImage& image, const uint64_t entry)
 	{
-		const auto found = FindWithHook(process, *decryption, "GWorld");
-		if (!found)
-			return std::unexpected(found.error());
+		const auto code = image.CodeAt(entry, 6);
 
-		return FoundOffset{ "GWorld", *found - image.Base(), "the decryption script's Find hook" };
-	}
+		int32_t displacement = 0;
 
-	if (decryption && decryption->HasHook(DecryptionPoint::GWorld))
-		return std::unexpected("GWorld is encrypted (the decryption script has a GWorld hook); add Find[\"GWorld\"] to find it");
-
-	const auto worldClass = engine.FindClass("World");
-	if (!worldClass)
-		return std::unexpected("there's no World class among the objects");
-
-	std::unordered_set<uint64_t> worlds;
-
-	engine.ForEachObject([&](const UObject& object)
-	                     {
-		                     if (object.IsA(*worldClass) && !object.NameString().starts_with("Default__"))
-			                     worlds.insert(object.Address()); });
-
-	if (worlds.empty())
-		return std::unexpected("no World is loaded yet");
-
-	std::unordered_set<uint64_t> holders;
-
-	for (const auto& region : image.DataRegions())
-	{
-		if (!region.writable)
-			continue;
-
-		for (size_t offset = 0; offset + sizeof(uint64_t) <= region.bytes.size(); offset += sizeof(uint64_t))
+		if (code.size() >= 5 && code[0] == 0xE9)
 		{
-			uint64_t value = 0;
-			std::memcpy(&value, region.bytes.data() + offset, sizeof(value));
-
-			if (worlds.contains(value))
-				holders.insert(region.start + offset);
+			std::memcpy(&displacement, code.data() + 1, sizeof(displacement));
+			return entry + 5 + static_cast<int64_t>(displacement);
 		}
+
+		if (code.size() >= 2 && code[0] == 0xEB)
+			return entry + 2 + static_cast<int8_t>(code[1]);
+
+		if (code.size() >= 6 && code[0] == 0xFF && code[1] == 0x25)
+		{
+			std::memcpy(&displacement, code.data() + 2, sizeof(displacement));
+			return image.GetProcess().Read<uint64_t>(entry + 6 + static_cast<int64_t>(displacement));
+		}
+
+		return entry;
 	}
 
-	if (holders.size() == 1)
-		return FoundOffset{ "GWorld", *holders.begin() - image.Base(), "the only global holding the World" };
-
-	std::unordered_set<uint64_t> referenced;
-
-	for (const auto target : image.AnchorTargets(worldAnchors))
+	std::vector<uint64_t> BranchTargets(const ModuleImage& image, const uint64_t function)
 	{
-		const bool holdsWorld = holders.empty() ? image.IsData(target) && worlds.contains(image.ReadPointer(target)) : holders.contains(target);
+		const auto range = image.FunctionContaining(function);
+		const uint64_t functionSize = range.end > function ? range.end - function : branchScanSize;
+		const auto code = image.CodeAt(function, std::min<uint64_t>(functionSize, branchScanSize));
 
-		if (holdsWorld)
-			referenced.insert(target);
+		std::vector<uint64_t> targets;
+
+		for (size_t offset = 0; offset + 5 <= code.size(); offset++)
+		{
+			if (code[offset] != 0xE8 && code[offset] != 0xE9)
+				continue;
+
+			int32_t displacement = 0;
+			std::memcpy(&displacement, code.data() + offset + 1, sizeof(displacement));
+
+			const auto target = function + offset + 5 + static_cast<int64_t>(displacement);
+
+			if (target != function && image.IsFunctionStart(target))
+				targets.push_back(target);
+		}
+
+		return targets;
 	}
 
-	if (referenced.size() == 1)
-		return FoundOffset{ "GWorld", *referenced.begin() - image.Base(), "string references" };
+	std::optional<uint64_t> FindTransitionHelper(const ModuleImage& image)
+	{
+		std::unordered_map<uint64_t, size_t> anchorByString;
 
-	if (holders.empty())
-		return std::unexpected("no global holds the World object");
+		for (size_t anchorIndex = 0; anchorIndex < transitionAnchors.size(); anchorIndex++)
+		{
+			for (const auto address : image.StringAddresses(transitionAnchors[anchorIndex]))
+				anchorByString.emplace(address, anchorIndex);
+		}
 
-	return std::unexpected(std::format("{} globals hold the World object and string references didn't single one out", holders.size()));
+		std::unordered_set<uint64_t> strings;
+
+		for (const auto& [address, anchorIndex] : anchorByString)
+			strings.insert(address);
+
+		std::unordered_map<uint64_t, std::pair<std::unordered_set<size_t>, int>> functionScores;
+
+		for (const auto& [reference, stringAddress] : image.ReferencesTo(strings))
+		{
+			auto& [anchors, referenceCount] = functionScores[image.PrimaryFunction(image.FunctionContaining(reference))];
+
+			anchors.insert(anchorByString.at(stringAddress));
+			referenceCount++;
+		}
+
+		const auto best = std::ranges::max_element(functionScores, [](const auto& left, const auto& right)
+		                                           { return std::pair(left.second.first.size(), left.second.second) < std::pair(right.second.first.size(), right.second.second); });
+
+		if (best == functionScores.end() || best->second.first.size() < 2)
+			return std::nullopt;
+
+		return best->first;
+	}
+
+	bool ReachesFunction(const ModuleImage& image, const uint64_t start, const std::function<bool(uint64_t)>& isTarget, const int depth)
+	{
+		std::vector<uint64_t> frontier{ start };
+		std::unordered_set<uint64_t> visited{ start };
+
+		for (int level = 0; level <= depth && !frontier.empty(); level++)
+		{
+			if (std::ranges::any_of(frontier, isTarget))
+				return true;
+
+			std::vector<uint64_t> next;
+
+			for (const auto function : frontier)
+			{
+				for (const auto target : BranchTargets(image, function))
+				{
+					if (visited.size() < maximumVisitedFunctions && visited.insert(target).second)
+						next.push_back(target);
+				}
+			}
+
+			frontier = std::move(next);
+		}
+
+		return false;
+	}
+
+	std::expected<OffsetFinder::FoundOffset, std::string> SearchWorld(Engine& engine, const ModuleImage& image)
+	{
+		const auto& process = engine.GetProcess();
+		const auto* decryption = engine.GetDecryption();
+
+		if (decryption && decryption->HasFindHook("GWorld"))
+		{
+			const auto found = FindWithHook(process, *decryption, "GWorld");
+			if (!found)
+				return std::unexpected(found.error());
+
+			return OffsetFinder::FoundOffset{ "GWorld", *found - image.Base(), "the decryption script's Find hook" };
+		}
+
+		if (decryption && decryption->HasHook(DecryptionPoint::GWorld))
+			return std::unexpected("GWorld is encrypted (the decryption script has a GWorld hook); add Find[\"GWorld\"] to find it");
+
+		const auto worldClass = engine.FindClass("World");
+		if (!worldClass)
+			return std::unexpected("there's no World class among the objects");
+
+		std::unordered_set<uint64_t> worlds;
+
+		engine.ForEachObject([&](const UObject& object)
+		                     {
+			                     if (object.IsA(*worldClass) && !object.NameString().starts_with("Default__"))
+				                     worlds.insert(object.Address()); });
+
+		if (worlds.empty())
+			return std::unexpected("no World is loaded yet");
+
+		std::unordered_set<uint64_t> holders;
+
+		for (const auto& region : image.DataRegions())
+		{
+			if (!region.writable)
+				continue;
+
+			for (size_t offset = 0; offset + sizeof(uint64_t) <= region.bytes.size(); offset += sizeof(uint64_t))
+			{
+				uint64_t value = 0;
+				std::memcpy(&value, region.bytes.data() + offset, sizeof(value));
+
+				if (worlds.contains(value))
+					holders.insert(region.start + offset);
+			}
+		}
+
+		if (holders.size() == 1)
+			return OffsetFinder::FoundOffset{ "GWorld", *holders.begin() - image.Base(), "the only global holding the World" };
+
+		std::unordered_set<uint64_t> referenced;
+
+		for (const auto target : image.AnchorTargets(worldAnchors))
+		{
+			const bool holdsWorld = holders.empty() ? image.IsData(target) && worlds.contains(image.ReadPointer(target)) : holders.contains(target);
+
+			if (holdsWorld)
+				referenced.insert(target);
+		}
+
+		if (referenced.size() == 1)
+			return OffsetFinder::FoundOffset{ "GWorld", *referenced.begin() - image.Base(), "string references" };
+
+		if (holders.empty())
+			return std::unexpected("no global holds the World object");
+
+		return std::unexpected(std::format("{} globals hold the World object and string references didn't single one out", holders.size()));
+	}
+
+	std::expected<OffsetFinder::FoundOffset, std::string> SearchDrawTransition(Engine& engine, const ModuleImage& image)
+	{
+		const auto& process = engine.GetProcess();
+
+		uint64_t defaultViewport = 0;
+
+		engine.ForEachObject([&](const UObject& object)
+		                     {
+			                     if (!defaultViewport && object.NameString() == "Default__GameViewportClient" && object.Class().NameString() == "GameViewportClient")
+				                     defaultViewport = object.Address(); });
+
+		if (!defaultViewport)
+			return std::unexpected("there's no Default__GameViewportClient among the objects");
+
+		const auto vtable = process.Read<uint64_t>(defaultViewport);
+		if (!image.IsInside(vtable))
+			return std::unexpected("Default__GameViewportClient has no vtable in the main module");
+
+		std::array<uint64_t, lastTransitionIndex - firstTransitionIndex + 1> entries{};
+		process.Read(vtable + firstTransitionIndex * sizeof(uint64_t), entries.data(), sizeof(entries));
+
+		const auto found = [&](const size_t entryIndex, const std::string& reason)
+		{
+			const int index = firstTransitionIndex + static_cast<int>(entryIndex);
+
+			return OffsetFinder::FoundOffset{ "DrawTransition", entries[entryIndex] - image.Base(), std::format("GameViewportClient vtable index 0x{:X}, {}", index, reason), index };
+		};
+
+		const auto knownPrologue = BytePattern::Parse(std::string(transitionSignatures.front()));
+
+		const auto helper = FindTransitionHelper(image);
+
+		if (helper && knownPrologue)
+		{
+			const auto isTarget = [&](const uint64_t function)
+			{
+				const auto code = image.CodeAt(function, knownPrologue->Size());
+
+				return function == *helper || (code.size() == knownPrologue->Size() && knownPrologue->Matches(code.data()));
+			};
+
+			for (int depth = 0; depth <= maximumBranchDepth; depth++)
+			{
+				for (size_t entryIndex = 0; entryIndex < entries.size(); entryIndex++)
+				{
+					if (image.IsInside(entries[entryIndex]) && ReachesFunction(image, ResolveThunk(image, entries[entryIndex]), isTarget, depth))
+						return found(entryIndex, "reaches the loading screen strings");
+				}
+			}
+		}
+
+		for (const auto signature : transitionSignatures)
+		{
+			const auto pattern = BytePattern::Parse(std::string(signature));
+			if (!pattern)
+				continue;
+
+			for (const auto match : image.FindPattern(*pattern))
+			{
+				const auto function = image.IsFunctionStart(match) ? match : image.FunctionContaining(match).start;
+
+				for (size_t entryIndex = 0; entryIndex < entries.size(); entryIndex++)
+				{
+					if (entries[entryIndex] == function || ResolveThunk(image, entries[entryIndex]) == function)
+						return found(entryIndex, "a known prologue");
+				}
+			}
+		}
+
+		if (!helper)
+			return std::unexpected("the loading screen strings aren't referenced together, and no known prologue is in the vtable");
+
+		return std::unexpected("no GameViewportClient vtable entry reaches the loading screen strings");
+	}
+}
+
+void OffsetFinder::Apply(EngineConfig& config, const FoundOffset& found)
+{
+	config.SetOffsetRva(found.name, found.rva);
+
+	if (found.name == "DrawTransition")
+		config.drawTransitionIndex = found.vtableIndex;
+}
+
+OffsetFinder::GlobalsSearch OffsetFinder::FindEngineOffsets(Engine& engine, const bool findGWorld, const bool findDrawTransition)
+{
+	GlobalsSearch search;
+
+	if (!findGWorld && !findDrawTransition)
+		return search;
+
+	const ModuleImage image(engine.GetProcess());
+
+	const auto record = [&search](const std::string& name, std::expected<FoundOffset, std::string> result)
+	{
+		if (result)
+			search.found.push_back(std::move(*result));
+		else
+			search.failures.push_back(name + ": " + result.error());
+	};
+
+	if (findGWorld)
+		record("GWorld", SearchWorld(engine, image));
+
+	if (findDrawTransition)
+		record("DrawTransition", SearchDrawTransition(engine, image));
+
+	return search;
 }
 
 OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const EngineConfig& config, const std::shared_ptr<Decryption>& decryption)
@@ -842,31 +1206,29 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 	auto engineConfig = config;
 
 	for (const auto& found : search.found)
-		engineConfig.SetOffsetRva(found.name, found.rva);
+		Apply(engineConfig, found);
+
+	std::erase_if(engineConfig.offsets, [](const OffsetLocation& offset)
+	              { return offset.name == "GWorld" || offset.name == "ProcessEvent" || offset.name == "DrawTransition"; });
+
+	engineConfig.processEventIndex = -1;
+	engineConfig.drawTransitionIndex = -1;
 
 	auto engine = Engine::Create(process, engineConfig, decryption);
 
 	if (!engine)
 	{
-		search.failures.push_back("GWorld: the engine couldn't be set up to look for it: " + engine.error());
+		search.failures.push_back("GWorld, ProcessEvent and DrawTransition: the engine couldn't be set up to look for them: " + engine.error());
 		return search;
 	}
 
-	const auto& engineFound = (*engine)->FoundOffsets();
-	const auto foundWorld = std::ranges::find(engineFound, "GWorld", &FoundOffset::name);
-
-	if (foundWorld != engineFound.end())
+	for (const auto& found : (*engine)->FoundOffsets())
 	{
-		search.found.push_back(*foundWorld);
-		return search;
+		if (!std::ranges::contains(search.found, found.name, &FoundOffset::name))
+			search.found.push_back(found);
 	}
 
-	auto gWorld = FindGWorld(**engine);
-
-	if (gWorld)
-		search.found.push_back(std::move(*gWorld));
-	else
-		search.failures.push_back("GWorld: " + gWorld.error());
+	std::ranges::copy((*engine)->OffsetFailures(), std::back_inserter(search.failures));
 
 	return search;
 }

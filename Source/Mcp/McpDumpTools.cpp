@@ -874,7 +874,7 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 
 	server.AddTool({
 	    "find_offsets",
-	    "Searches the attached game for GNames, GObjects and GWorld, the way a dump does when the config leaves them empty, and compares "
+	    "Searches the attached game for GNames, GObjects, GWorld, ProcessEvent and DrawTransition, the way a dump does when the config leaves them empty, and compares "
 	    "them with the engine config. GWorld needs the engine set up, so it takes a few seconds. With save true the found offsets are "
 	    "written into Configs/<executable>.toml and UEDumper loads it.",
 	    {
@@ -918,7 +918,7 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 		    auto savedConfig = config;
 
 		    for (const auto& found : search.found)
-			    savedConfig.SetOffsetRva(found.name, found.rva);
+			    OffsetFinder::Apply(savedConfig, found);
 
 		    const auto configPath = context.configDirectory / (std::filesystem::path(process.Name()).stem().string() + ".toml");
 

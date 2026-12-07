@@ -43,6 +43,8 @@ public:
 
 	[[nodiscard]] const std::vector<OffsetFinder::FoundOffset>& FoundOffsets() const { return foundOffsets; }
 
+	[[nodiscard]] const std::vector<std::string>& OffsetFailures() const { return offsetFailures; }
+
 	[[nodiscard]] int ProcessEventIndex() const { return processEventIndex; }
 
 	[[nodiscard]] bool UsesFieldProperties() const { return config.version >= EngineVersion::UE4_25; }
@@ -81,6 +83,8 @@ public:
 
 	[[nodiscard]] static uint64_t ResolveRva(const EngineConfig& config, const Process* process, const std::string& offsetName);
 
+	[[nodiscard]] static bool IsOffsetSet(const EngineConfig& config, const std::string& name);
+
 	[[nodiscard]] static std::optional<uint64_t> ResolveGlobal(const Process& process, const EngineConfig& config, const std::string& name, DecryptionPoint point, const Decryption* decryption);
 
 private:
@@ -93,6 +97,7 @@ private:
 	ObjectArray objects;
 	std::string detectionSummary;
 	std::vector<OffsetFinder::FoundOffset> foundOffsets;
+	std::vector<std::string> offsetFailures;
 	int processEventIndex = -1;
 	std::shared_ptr<Decryption> decryption;
 };

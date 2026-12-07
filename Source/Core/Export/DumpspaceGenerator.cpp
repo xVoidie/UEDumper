@@ -241,6 +241,9 @@ namespace DumpspaceGenerator
 		if (config.processEventIndex >= 0)
 			collected.offsets.emplace_back("INDEX_PROCESSEVENT", config.processEventIndex);
 
+		if (config.drawTransitionIndex >= 0)
+			collected.offsets.emplace_back("INDEX_DRAWTRANSITION", config.drawTransitionIndex);
+
 		for (const auto& package : database.Packages())
 		{
 			if (progress.IsCancelled())

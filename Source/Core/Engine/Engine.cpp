@@ -8,6 +8,7 @@
 
 #include <cstring>
 #include <format>
+#include <iterator>
 #include <vector>
 
 Engine::Engine(const Process& process, EngineConfig config, MemberOffsets offsets, NamePool names, ObjectArray objects) : process(process), config(std::move(config)), offsets(std::move(offsets)), names(std::move(names)),
@@ -61,6 +62,13 @@ uint64_t Engine::ResolveRva(const EngineConfig& config, const Process* process, 
 	return *address - process->MainModule().baseAddress;
 }
 
+bool Engine::IsOffsetSet(const EngineConfig& config, const std::string& name)
+{
+	const auto* offset = config.FindOffset(name);
+
+	return offset && offset->IsSet();
+}
+
 std::optional<uint64_t> Engine::ResolveGlobal(const Process& process, const EngineConfig& config, const std::string& name, const DecryptionPoint point, const Decryption* decryption)
 {
 	const auto* offset = config.FindOffset(name);
@@ -76,15 +84,8 @@ std::optional<uint64_t> Engine::ResolveGlobal(const Process& process, const Engi
 
 std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption)
 {
-	const auto isUnset = [&config](const std::string& name)
-	{
-		const auto* offset = config.FindOffset(name);
-
-		return !offset || !offset->IsSet();
-	};
-
-	const bool findGNames = isUnset("GNames");
-	const bool findGObjects = isUnset("GObjects");
+	const bool findGNames = !IsOffsetSet(config, "GNames");
+	const bool findGObjects = !IsOffsetSet(config, "GObjects");
 
 	std::vector<OffsetFinder::FoundOffset> foundOffsets;
 
@@ -109,7 +110,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		{
 			Logger::Log(LogLevel::Info, "FINDER", "Found %s at RVA 0x%llX (%s)", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str());
 
-			config.SetOffsetRva(found.name, found.rva);
+			OffsetFinder::Apply(config, found);
 			foundOffsets.push_back(std::move(found));
 		}
 	}
@@ -174,26 +175,41 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 	if (engine->processEventIndex < 0)
 		engine->processEventIndex = ProcessEventDetection::FindIndex(*engine).value_or(-1);
 
-	const auto* gWorldOffset = engine->config.FindOffset("GWorld");
+	auto& engineConfig = engine->config;
 
-	if (!gWorldOffset || !gWorldOffset->IsSet())
+	OffsetFinder::GlobalsSearch engineSearch;
+
+	if (!IsOffsetSet(engineConfig, "ProcessEvent"))
 	{
-		auto gWorld = OffsetFinder::FindGWorld(*engine);
+		const auto function = ProcessEventDetection::FunctionAt(*engine, engine->processEventIndex);
 
-		if (gWorld)
-		{
-			Logger::Log(LogLevel::Info, "FINDER", "Found GWorld at RVA 0x%llX (%s)", static_cast<unsigned long long>(gWorld->rva), gWorld->method.c_str());
-
-			engine->config.SetOffsetRva("GWorld", gWorld->rva);
-			foundOffsets.push_back(std::move(*gWorld));
-		}
+		if (function)
+			engineSearch.found.push_back({ "ProcessEvent", *function - process.MainModule().baseAddress, std::format("UObject vtable index 0x{:X}", engine->processEventIndex) });
 		else
-		{
-			Logger::Log(LogLevel::Warning, "FINDER", "GWorld wasn't found: %s", gWorld.error().c_str());
-		}
+			engineSearch.failures.emplace_back("ProcessEvent: its UObject vtable index wasn't found");
 	}
 
+	const bool findGWorld = !IsOffsetSet(engineConfig, "GWorld");
+	const bool findDrawTransition = !IsOffsetSet(engineConfig, "DrawTransition") || engineConfig.drawTransitionIndex < 0;
+
+	auto offsetsSearch = OffsetFinder::FindEngineOffsets(*engine, findGWorld, findDrawTransition);
+
+	std::ranges::move(offsetsSearch.found, std::back_inserter(engineSearch.found));
+	std::ranges::move(offsetsSearch.failures, std::back_inserter(engineSearch.failures));
+
+	for (auto& found : engineSearch.found)
+	{
+		Logger::Log(LogLevel::Info, "FINDER", "Found %s at RVA 0x%llX (%s)", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str());
+
+		OffsetFinder::Apply(engineConfig, found);
+		foundOffsets.push_back(std::move(found));
+	}
+
+	for (const auto& failure : engineSearch.failures)
+		Logger::Log(LogLevel::Warning, "FINDER", "Not found: %s", failure.c_str());
+
 	engine->foundOffsets = std::move(foundOffsets);
+	engine->offsetFailures = std::move(engineSearch.failures);
 
 	return engine;
 }

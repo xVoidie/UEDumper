@@ -5,7 +5,6 @@
 #include "Core/System/Process.hpp"
 
 #include <cstdint>
-#include <expected>
 #include <memory>
 #include <string>
 #include <vector>
@@ -19,6 +18,7 @@ namespace OffsetFinder
 		std::string name;
 		uint64_t rva = 0;
 		std::string method;
+		int vtableIndex = -1;
 	};
 
 	struct GlobalsSearch
@@ -29,7 +29,9 @@ namespace OffsetFinder
 
 	[[nodiscard]] GlobalsSearch FindGlobals(const Process& process, const Decryption* decryption, bool findGNames, bool findGObjects, uint64_t knownGNames, uint64_t knownGObjects);
 
-	[[nodiscard]] std::expected<FoundOffset, std::string> FindGWorld(Engine& engine);
+	[[nodiscard]] GlobalsSearch FindEngineOffsets(Engine& engine, bool findGWorld, bool findDrawTransition);
+
+	void Apply(EngineConfig& config, const FoundOffset& found);
 
 	[[nodiscard]] GlobalsSearch FindAll(const Process& process, const EngineConfig& config, const std::shared_ptr<Decryption>& decryption);
 }

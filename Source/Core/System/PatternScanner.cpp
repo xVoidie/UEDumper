@@ -238,7 +238,7 @@ std::vector<PatternScanner::FunctionRange> PatternScanner::ReadFunctionRanges() 
 		for (const auto& function : functions)
 		{
 			if (function.beginAddress < function.endAddress && function.endAddress <= imageSize)
-				ranges.push_back({ imageBase + function.beginAddress, imageBase + function.endAddress });
+				ranges.push_back({ imageBase + function.beginAddress, imageBase + function.endAddress, imageBase + function.unwindData });
 		}
 	}
 

@@ -13,7 +13,9 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <cstring>
 #include <limits>
+#include <map>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -29,11 +31,21 @@ namespace
 	constexpr std::string_view levelFullName = "/Script/Engine.Level";
 	constexpr std::string_view actorFullName = "/Script/Engine.Actor";
 	constexpr std::string_view urlFullName = "/Script/Engine.URL";
+	constexpr std::string_view componentFullName = "/Script/Engine.ActorComponent";
 	constexpr std::string_view textFullName = "/Custom/FText";
 	constexpr std::string_view coreUObjectPath = "/Script/CoreUObject.";
 
 	constexpr int actorsArraySize = 0x10;
 	constexpr int32_t maximumActorCount = 100000;
+	constexpr int ownedComponentsArrayStride = 0x08;
+	constexpr int ownedComponentsSetStride = 0x10;
+	constexpr int ownedComponentsSetSize = 0x50;
+	constexpr int ownedComponentsWindowTail = 0x60;
+	constexpr int ownedComponentsDefaultStart = 0x100;
+	constexpr int ownedComponentsDefaultEnd = 0x500;
+	constexpr int32_t maximumComponentCount = 4096;
+	constexpr int sampledComponentCount = 32;
+	constexpr size_t sampledActorCount = 400;
 
 	struct ArrayHeader
 	{
@@ -433,6 +445,168 @@ namespace
 			Logger::Log(LogLevel::Info, "CORE", "Added ULevel::Actors at 0x%X", actorsOffset);
 	}
 
+	struct OwnedComponentsLayout
+	{
+		int offset = -1;
+		int stride = 0;
+	};
+
+	std::pair<int, int> OwnedComponentsWindow(const Reflection::Struct& actor)
+	{
+		const auto memberOffset = [&actor](const std::string_view name)
+		{
+			const auto member = std::ranges::find(actor.definedMembers, name, &Reflection::Member::name);
+
+			return member != actor.definedMembers.end() ? member->offset : 0;
+		};
+
+		const int rootComponent = memberOffset("RootComponent");
+		const int start = rootComponent ? rootComponent : memberOffset("OnEndPlay");
+		const int end = std::max(memberOffset("InstanceComponents"), memberOffset("BlueprintCreatedComponents"));
+
+		if (!start || start >= end)
+			return { ownedComponentsDefaultStart, ownedComponentsDefaultEnd };
+
+		return { start & ~7, end + ownedComponentsWindowTail };
+	}
+
+	OwnedComponentsLayout FindOwnedComponentsLayout(Engine& engine, const Reflection::Struct& actor, const UClass& actorClass, const UClass& componentClass, const std::vector<uint64_t>& objectAddresses)
+	{
+		const auto& process = engine.GetProcess();
+		const std::unordered_set<uint64_t> knownObjects(objectAddresses.begin(), objectAddresses.end());
+
+		std::vector<uint64_t> actors;
+		std::vector<uint64_t> defaultActors;
+
+		for (const auto objectAddress : objectAddresses)
+		{
+			if (actors.size() >= sampledActorCount)
+				break;
+
+			if (!objectAddress)
+				continue;
+
+			const UObject object(&engine, objectAddress);
+
+			if (!object.IsA(actorClass))
+				continue;
+
+			if (!object.NameString().starts_with("Default__"))
+				actors.push_back(objectAddress);
+			else if (defaultActors.size() < sampledActorCount)
+				defaultActors.push_back(objectAddress);
+		}
+
+		if (actors.empty())
+			actors = std::move(defaultActors);
+
+		const auto rootMember = std::ranges::find(actor.definedMembers, std::string("RootComponent"), &Reflection::Member::name);
+		const int rootOffset = rootMember != actor.definedMembers.end() ? rootMember->offset : -1;
+
+		const auto isComponentOf = [&](const uint64_t candidate, const uint64_t owner)
+		{
+			if (!knownObjects.contains(candidate))
+				return false;
+
+			const UObject component(&engine, candidate);
+
+			return component.Outer().Address() == owner && component.IsA(componentClass);
+		};
+
+		const auto [windowStart, windowEnd] = OwnedComponentsWindow(actor);
+
+		std::map<std::pair<int, int>, int> votes;
+
+		for (const auto actorAddress : actors)
+		{
+			const auto rootComponent = rootOffset >= 0 ? process.Read<uint64_t>(actorAddress + rootOffset) : 0;
+
+			for (int offset = windowStart; offset < windowEnd; offset += 8)
+			{
+				ArrayHeader header;
+				process.Read(actorAddress + offset, &header, sizeof(header));
+
+				const bool isContainer = header.count >= 2 && header.count <= header.capacity && header.capacity <= maximumComponentCount;
+
+				if (!isContainer || !PointerValidation::IsPlausiblePointer(header.data))
+					continue;
+
+				const int sampleCount = std::min(header.count, sampledComponentCount);
+
+				for (const int stride : { ownedComponentsSetStride, ownedComponentsArrayStride })
+				{
+					std::vector<uint8_t> elements(static_cast<size_t>(sampleCount) * stride);
+					process.Read(header.data, elements.data(), elements.size());
+
+					std::vector<uint64_t> components(static_cast<size_t>(sampleCount));
+
+					for (size_t index = 0; index < components.size(); index++)
+						std::memcpy(&components[index], elements.data() + index * stride, sizeof(uint64_t));
+
+					if (rootComponent && !std::ranges::contains(components, rootComponent))
+						continue;
+
+					const bool allComponents = std::ranges::all_of(components, [&](const uint64_t component)
+					                                               { return isComponentOf(component, actorAddress); });
+
+					if (allComponents)
+					{
+						votes[{ offset, stride }]++;
+						break;
+					}
+				}
+			}
+		}
+
+		if (votes.empty())
+			return {};
+
+		const auto best = std::ranges::max_element(votes, {}, &std::pair<const std::pair<int, int>, int>::second);
+
+		return { best->first.first, best->first.second };
+	}
+
+	void AddActorOwnedComponentsMember(Engine& engine, Reflection::Database& database, const std::vector<uint64_t>& objectAddresses)
+	{
+		auto* actor = database.FindStruct(std::string(actorFullName));
+		const auto* component = database.FindStruct(std::string(componentFullName));
+
+		if (!actor || !component)
+		{
+			Logger::Log(LogLevel::Warning, "CORE", "AActor or UActorComponent was not found; skipping AActor::OwnedComponents");
+			return;
+		}
+
+		const bool hasOwnedComponents = std::ranges::any_of(actor->definedMembers, [](const Reflection::Member& member)
+		                                                    { return member.name == "OwnedComponents"; });
+
+		if (hasOwnedComponents)
+			return;
+
+		const UClass actorClass(&engine, actor->memoryAddress);
+		const UClass componentClass(&engine, component->memoryAddress);
+
+		const auto layout = FindOwnedComponentsLayout(engine, *actor, actorClass, componentClass, objectAddresses);
+		if (layout.offset < 0)
+		{
+			Logger::Log(LogLevel::Warning, "CORE", "Could not find AActor::OwnedComponents");
+			return;
+		}
+
+		const bool isSet = layout.stride == ownedComponentsSetStride;
+		const FieldType componentType(true, PropertyKind::ObjectProperty, component->cppName);
+
+		Reflection::Member ownedComponents;
+		ownedComponents.type = isSet ? FieldType(true, PropertyKind::SetProperty, "TSet", { componentType }) : FieldType(true, PropertyKind::ArrayProperty, "TArray", { componentType });
+		ownedComponents.name = "OwnedComponents";
+		ownedComponents.offset = layout.offset;
+		ownedComponents.size = isSet ? ownedComponentsSetSize : actorsArraySize;
+		ownedComponents.arrayDim = 1;
+
+		if (database.AddMember(*actor, ownedComponents))
+			Logger::Log(LogLevel::Info, "CORE", "Added AActor::OwnedComponents (%s) at 0x%X", isSet ? "TSet" : "TArray", layout.offset);
+	}
+
 	void WarnAboutDuplicateEnums(const Reflection::Package& package, std::unordered_map<std::string, std::string>& usedNames)
 	{
 		for (const auto& enumeration : package.enums)
@@ -611,6 +785,7 @@ namespace PackageGenerator
 		std::ranges::sort(packages, Reflection::Package::Compare);
 
 		AddLevelActorsMember(engine, database, objectAddresses);
+		AddActorOwnedComponentsMember(engine, database, objectAddresses);
 
 		database.Finish();
 

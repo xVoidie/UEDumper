@@ -48,7 +48,7 @@ Commands:
   run-lua                   Run a Lua script against the game with the dumped types
   export-lua                Translate a Lua script into C++ for the MDK and the internal SDK
   download-config           List the engine configs on Dumpspace, or save one into Configs
-  find-offsets              Search the game for GNames, GObjects and GWorld
+  find-offsets              Search the game for GNames, GObjects, GWorld, ProcessEvent and DrawTransition
 
 Common options:
   --sdk                     Write the SDK (functions as comments)
@@ -75,7 +75,7 @@ dump:
   --gworld RVA              GWorld RVA, overrides the config
   --save-config             Write the config with the overrides and the found offsets back to the config file
   --no-save                 Don't write <name>.uedproj
-  GNames, GObjects and GWorld that neither the config nor an option sets are searched for in the game.
+  GNames, GObjects, GWorld, ProcessEvent and DrawTransition that neither the config nor an option sets are searched for in the game.
 
 generate:
   --project FILE            Saved project file (.uedproj) (required)
@@ -536,7 +536,7 @@ download-config:
 			auto savedConfig = config;
 
 			for (const auto& found : foundOffsets)
-				savedConfig.SetOffsetRva(found.name, found.rva);
+				OffsetFinder::Apply(savedConfig, found);
 
 			if (savedConfig.Save(configPath))
 				std::printf("Saved the found offsets to %s\n", configPath.string().c_str());
@@ -746,7 +746,7 @@ download-config:
 			const std::string comparison = configuredRva == found.rva ? "matches the config" : configuredRva ? std::format("the config has 0x{:X}", configuredRva)
 			                                                                                                 : "not in the config";
 
-			std::printf("%-9s 0x%-10llX %s; %s\n", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str(), comparison.c_str());
+			std::printf("%-15s 0x%-10llX %s; %s\n", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str(), comparison.c_str());
 		}
 
 		for (const auto& failure : search.failures)
@@ -757,7 +757,7 @@ download-config:
 		if (options.saveConfig && !search.found.empty())
 		{
 			for (const auto& found : search.found)
-				config->SetOffsetRva(found.name, found.rva);
+				OffsetFinder::Apply(*config, found);
 
 			std::error_code errorCode;
 			std::filesystem::create_directories(configPath.parent_path(), errorCode);

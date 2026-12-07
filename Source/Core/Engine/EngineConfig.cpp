@@ -97,6 +97,7 @@ namespace
 		ReadValue(engine["Stats"], features.stats);
 		ReadValue(engine["ShortPropertySizes"], features.shortPropertySizes);
 		ReadValue(engine["ProcessEventIndex"], config.processEventIndex);
+		ReadValue(engine["DrawTransitionIndex"], config.drawTransitionIndex);
 
 		if (const auto* offsets = table["Offsets"].as_table())
 		{
@@ -206,6 +207,7 @@ std::string EngineConfig::ToToml() const
 		{ "Stats", features.stats },
 		{ "ShortPropertySizes", features.shortPropertySizes },
 		{ "ProcessEventIndex", processEventIndex },
+		{ "DrawTransitionIndex", drawTransitionIndex },
 	};
 
 	toml::table offsetTables;
