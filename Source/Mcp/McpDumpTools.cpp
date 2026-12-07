@@ -4,6 +4,7 @@
 #include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Dump/NameDump.hpp"
 #include "Core/Dump/ObjectDump.hpp"
+#include "Core/Dump/VTableDump.hpp"
 #include "Core/Export/IdaMappingGenerator.hpp"
 #include "Core/Dumpspace/DumpspaceConfigs.hpp"
 #include "Core/Engine/Engine.hpp"
@@ -42,7 +43,7 @@ namespace
 	constexpr uint64_t outParameterFlag = 0x100;
 	constexpr uint64_t returnParameterFlag = 0x400;
 
-	const std::vector<std::string> generateOutputs{ "sdk", "internal_sdk", "mdk", "dumpspace", "ida_mappings", "names", "objects" };
+	const std::vector<std::string> generateOutputs{ "sdk", "internal_sdk", "mdk", "dumpspace", "ida_mappings", "names", "objects", "vtables" };
 
 	std::string Lowercase(std::string_view text)
 	{
@@ -444,6 +445,17 @@ namespace
 			return IdaMappingGenerator::OutputPath(directory);
 		}
 
+		if (output == "vtables")
+		{
+			if (!context.engine)
+				return std::unexpected("The vtable dump needs the running game. Run dump first.");
+
+			if (!VTableDump::Generate(*context.engine, directory, progress))
+				return std::unexpected("Writing VTables.txt failed. get_log has the details.");
+
+			return directory / "VTables.txt";
+		}
+
 		if (output == "objects")
 		{
 			if (!context.engine)
@@ -811,7 +823,8 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 	    "Writes outputs from the current dump into the project folder: sdk (external SDK headers), internal_sdk (DLL SDK with "
 	    "callable functions), mdk (memory development kit for external tools), dumpspace (Dumpspace JSON files), ida_mappings "
 	    "(IDAMappings/mappings.idmap for IDA; vtables only with the game attached), names "
-	    "(FNames.txt) and objects (GObjects.txt: index, address and full name of every object; needs the running game). Runs to completion before returning; UEDumper's window doesn't respond meanwhile.",
+	    "(FNames.txt), objects (GObjects.txt: index, address and full name of every object) and vtables (VTables.txt: vtable RVA "
+	    "of every class, from its default object); objects and vtables need the running game. Runs to completion before returning; UEDumper's window doesn't respond meanwhile.",
 	    {
 	        { "type", "object" },
 	        {

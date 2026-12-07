@@ -22,6 +22,7 @@
 					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate_ida_mappings')"><span>Generate IDA mappings</span></button>
 					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate_fnames')"><span>Generate FName dump</span></button>
 					<button class="menu-item" data-attrif-disabled="!has_engine" data-event-click="menu_action('generate_gobjects')"><span>Generate GObjects dump</span></button>
+					<button class="menu-item" data-attrif-disabled="!has_engine" data-event-click="menu_action('generate_vtables')"><span>Generate vtable dump</span></button>
 				</div>
 			</div>
 		</div>

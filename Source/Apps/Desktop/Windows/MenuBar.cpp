@@ -7,6 +7,7 @@
 #include "Apps/Desktop/Workspace.hpp"
 #include "Core/Dump/NameDump.hpp"
 #include "Core/Dump/ObjectDump.hpp"
+#include "Core/Dump/VTableDump.hpp"
 #include "Core/Export/IdaMappingGenerator.hpp"
 #include "Core/Dump/StructDefinitionsDump.hpp"
 #include "Core/Export/DumpspaceGenerator.hpp"
@@ -159,6 +160,27 @@ namespace
 		    "GObjects.txt written to " + Session::ProjectDirectory().string());
 	}
 
+	void GenerateVTables()
+	{
+		RunExport(
+		    "Generating vtable dump", [](DumpProgress& progress, std::string& error)
+		    {
+			    auto* engine = Session::GetEngine();
+
+			    if (!engine)
+			    {
+				    error = "The vtable dump needs the game attached and dumped.";
+				    return false;
+			    }
+
+			    if (VTableDump::Generate(*engine, Session::ProjectDirectory(), progress))
+				    return true;
+
+			    error = "Writing VTables.txt failed. The log has the details.";
+			    return false; },
+		    "VTables.txt written to " + Session::ProjectDirectory().string());
+	}
+
 	void GenerateIdaMappings()
 	{
 		RunExport(
@@ -275,6 +297,8 @@ namespace
 			GenerateNames();
 		else if (action == "generate_gobjects")
 			GenerateObjects();
+		else if (action == "generate_vtables")
+			GenerateVTables();
 		else if (action == "generate_ida_mappings")
 			GenerateIdaMappings();
 		else if (action == "engine_config")

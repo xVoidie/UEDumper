@@ -1,6 +1,7 @@
 #include "Core/Base/Logger.hpp"
 #include "Core/Dump/NameDump.hpp"
 #include "Core/Dump/ObjectDump.hpp"
+#include "Core/Dump/VTableDump.hpp"
 #include "Core/Export/IdaMappingGenerator.hpp"
 #include "Core/Dump/PackageGenerator.hpp"
 #include "Core/Detection/OffsetFinder.hpp"
@@ -59,6 +60,7 @@ Common options:
   --dumpspace               Write the Dumpspace files
   --names                   Write the FName dump
   --objects                 Write the GObjects dump (needs the running game, so not with generate)
+  --vtables                 Write the vtable dump (needs the running game, so not with generate)
   --idmap                   Write the IDA mappings (IDAMappings/mappings.idmap; vtables need the running game)
   --all                     Write all of the above
   --output DIR              Folder for the generated files (default: Projects/<name> next to UEDumperCLI)
@@ -119,8 +121,9 @@ download-config:
 		bool names = false;
 		bool objects = false;
 		bool idaMappings = false;
+		bool vtables = false;
 
-		[[nodiscard]] bool Any() const { return sdk || internalSdk || mdk || dumpspace || names || objects || idaMappings; }
+		[[nodiscard]] bool Any() const { return sdk || internalSdk || mdk || dumpspace || names || objects || idaMappings || vtables; }
 	};
 
 	struct Options
@@ -246,13 +249,17 @@ download-config:
 			{
 				options.outputs.objects = true;
 			}
+			else if (argument == "--vtables")
+			{
+				options.outputs.vtables = true;
+			}
 			else if (argument == "--idmap")
 			{
 				options.outputs.idaMappings = true;
 			}
 			else if (argument == "--all")
 			{
-				options.outputs = { true, true, true, true, true, true, true };
+				options.outputs = { true, true, true, true, true, true, true, true };
 				options.allOutputs = true;
 			}
 			else if (argument == "--verbose")
@@ -405,6 +412,10 @@ download-config:
 
 		if (outputs.objects && engine && !run("GObjects dump", directory, [&]
 		                                      { return ObjectDump::Generate(*engine, directory, progress); }))
+			return false;
+
+		if (outputs.vtables && engine && !run("vtable dump", directory, [&]
+		                                      { return VTableDump::Generate(*engine, directory, progress); }))
 			return false;
 
 		return true;
@@ -889,7 +900,7 @@ download-config:
 			return exitUsage;
 		}
 
-		if (options.outputs.sdk || options.outputs.dumpspace || options.outputs.names || options.outputs.objects || options.outputs.idaMappings)
+		if (options.outputs.sdk || options.outputs.dumpspace || options.outputs.names || options.outputs.objects || options.outputs.idaMappings || options.outputs.vtables)
 		{
 			std::fprintf(stderr, "export-lua only takes --mdk and --internal-sdk.\n");
 			return exitUsage;
@@ -952,9 +963,9 @@ download-config:
 			return exitUsage;
 		}
 
-		if (options.outputs.objects && !options.allOutputs)
+		if ((options.outputs.objects || options.outputs.vtables) && !options.allOutputs)
 		{
-			std::fprintf(stderr, "The GObjects dump needs the running game. Use dump --objects instead.\n");
+			std::fprintf(stderr, "The GObjects and vtable dumps need the running game. Use dump instead.\n");
 			return exitUsage;
 		}
 
@@ -977,6 +988,7 @@ download-config:
 
 		auto outputs = options.outputs;
 		outputs.objects = false;
+		outputs.vtables = false;
 
 		return WriteOutputs(outputs, database, loaded->config, loaded->names, outputDirectory, nullptr) ? exitSuccess : exitFailure;
 	}
