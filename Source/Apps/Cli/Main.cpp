@@ -1,6 +1,7 @@
 #include "Core/Base/Logger.hpp"
 #include "Core/Dump/NameDump.hpp"
 #include "Core/Dump/PackageGenerator.hpp"
+#include "Core/Dumpspace/DumpspaceConfigs.hpp"
 #include "Core/Engine/Engine.hpp"
 #include "Core/Export/DumpspaceGenerator.hpp"
 #include "Core/Export/FeatureFlags.hpp"
@@ -45,6 +46,7 @@ Commands:
   generate                  Write files from a saved project (.uedproj) without the game
   run-lua                   Run a Lua script against the game with the dumped types
   export-lua                Translate a Lua script into C++ for the MDK and the internal SDK
+  download-config           List the engine configs on Dumpspace, or save one into Configs
 
 Common options:
   --sdk                     Write the SDK (functions as comments)
@@ -86,6 +88,13 @@ export-lua:
   --script FILE             Lua script (required)
   --mdk, --internal-sdk     Targets (default: both), written to MDK/Scripts and InternalSDK/Scripts
   --output DIR              Folder holding MDK and InternalSDK (default: the project's folder)
+
+download-config:
+  --game NAME               Game to download the config of; without it, the configs are listed
+  --platform NAME           Platform (Steam, Epic, ...) when the game has configs for several
+  --process NAME|PID        Name the config after this running game's executable
+  --executable NAME         Or name it after this executable, such as Discovery-d.exe
+  --filter TEXT             Only list games whose name contains TEXT
 )";
 
 	struct Outputs
@@ -105,6 +114,9 @@ export-lua:
 		std::string process;
 		std::string project;
 		std::string filter;
+		std::string game;
+		std::string platform;
+		std::string executable;
 		std::filesystem::path configPath;
 		std::filesystem::path outputDirectory;
 		std::filesystem::path scriptPath;
@@ -230,7 +242,8 @@ export-lua:
 				options.saveProject = false;
 			}
 			else if (argument == "--process" || argument == "--project" || argument == "--filter" || argument == "--config" ||
-			         argument == "--output" || argument == "--engine-version" || argument == "--script")
+			         argument == "--output" || argument == "--engine-version" || argument == "--script" || argument == "--game" || argument == "--platform" ||
+			         argument == "--executable")
 			{
 				const auto value = nextValue();
 				if (!value)
@@ -248,6 +261,12 @@ export-lua:
 					options.outputDirectory = std::filesystem::path(*value);
 				else if (argument == "--script")
 					options.scriptPath = std::filesystem::path(*value);
+				else if (argument == "--game")
+					options.game = *value;
+				else if (argument == "--platform")
+					options.platform = *value;
+				else if (argument == "--executable")
+					options.executable = *value;
 				else
 				{
 					options.engineVersion = ParseEngineVersion(*value);
@@ -680,6 +699,77 @@ export-lua:
 		return exitSuccess;
 	}
 
+	int DownloadConfig(const Options& options)
+	{
+		const auto entries = DumpspaceConfigs::List();
+		if (!entries)
+		{
+			std::fprintf(stderr, "%s\n", entries.error().c_str());
+			return exitFailure;
+		}
+
+		if (options.game.empty())
+		{
+			std::printf("%-40s  %-9s  %-16s  %s\n", "Game", "Platform", "Uploader", "Decryption script");
+
+			for (const auto& entry : *entries)
+			{
+				const bool matches = options.filter.empty() || std::ranges::search(entry.gameName, options.filter, [](const unsigned char left, const unsigned char right)
+				                                                                   { return std::tolower(left) == std::tolower(right); })
+				                                                       .begin() != entry.gameName.end();
+
+				if (matches)
+					std::printf("%-40s  %-9s  %-16s  %s\n", entry.gameName.c_str(), entry.platform.c_str(), entry.uploader.c_str(), entry.hasDecryption ? "yes" : "no");
+			}
+
+			return exitSuccess;
+		}
+
+		std::string executableStem;
+
+		if (!options.executable.empty())
+			executableStem = std::filesystem::path(options.executable).stem().string();
+		else if (!options.process.empty())
+		{
+			const auto process = AttachProcess(options, "download-config");
+			if (!process)
+				return exitFailure;
+
+			executableStem = std::filesystem::path(process->Name()).stem().string();
+		}
+		else
+		{
+			std::fprintf(stderr, "download-config needs --process or --executable to name the config.\n");
+			return exitUsage;
+		}
+
+		const auto entry = DumpspaceConfigs::Find(*entries, options.game, options.platform);
+		if (!entry)
+		{
+			std::fprintf(stderr, "%s\n", entry.error().c_str());
+			return exitFailure;
+		}
+
+		const auto files = DumpspaceConfigs::Download(*entry);
+		if (!files)
+		{
+			std::fprintf(stderr, "%s\n", files.error().c_str());
+			return exitFailure;
+		}
+
+		const auto installed = DumpspaceConfigs::Install(*files, ExecutableDirectory() / "Configs", executableStem);
+		if (!installed)
+		{
+			std::fprintf(stderr, "%s\n", installed.error().c_str());
+			return exitFailure;
+		}
+
+		std::printf("Saved the Dumpspace config of %s (%s) as %s%s\n", entry->gameName.c_str(), entry->platform.c_str(), installed->string().c_str(),
+		            files->decryption.empty() ? "" : ", with its decryption script");
+
+		return exitSuccess;
+	}
+
 	int ExportLua(const Options& options)
 	{
 		if (options.project.empty() || options.scriptPath.empty())
@@ -813,6 +903,9 @@ int main(const int argumentCount, char** argumentValues)
 
 	if (options->command == "export-lua")
 		return ExportLua(*options);
+
+	if (options->command == "download-config")
+		return DownloadConfig(*options);
 
 	std::fprintf(stderr, "Unknown command \"%s\".\n\n%s", options->command.c_str(), usageText);
 	return exitUsage;

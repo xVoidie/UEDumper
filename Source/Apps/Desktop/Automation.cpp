@@ -42,6 +42,14 @@ namespace
 		context.engine = Session::GetEngine();
 		context.config = context.engine ? &context.engine->Config() : &Session::Config();
 		context.configDirectory = Session::ConfigDirectory();
+		context.reloadConfig = []
+		{
+			if (!State::process)
+				return;
+
+			Session::LoadConfigFor(*State::process);
+			State::Model().DirtyAllVariables();
+		};
 
 		if (!Session::HasDump())
 			return context;

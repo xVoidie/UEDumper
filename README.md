@@ -31,12 +31,14 @@ UEDumperCLI dump --process 0x730F6 --engine-version 4.27 --gobjects 0x4B08490 --
 UEDumperCLI generate --project Projects/OAR-Win64-Shipping/OAR-Win64-Shipping.uedproj --mdk --internal-sdk
 UEDumperCLI run-lua --process OAR-Win64-Shipping.exe --project Projects/OAR-Win64-Shipping/OAR-Win64-Shipping.uedproj --script Players.lua
 UEDumperCLI export-lua --project Projects/OAR-Win64-Shipping/OAR-Win64-Shipping.uedproj --script Players.lua
+UEDumperCLI download-config --game "The Finals" --platform Steam --executable Discovery-d.exe
 ```
 
 - `dump` attaches to the process (name, or PID in decimal or `0x` hex), loads `Configs/<executable>.toml` or `--config`, applies `--engine-version`, `--gobjects`, `--gnames` and `--gworld` on top (`--save-config` writes them back), dumps, saves `Projects/<name>/<name>.uedproj` (`--project` sets the name, `--no-save` skips it) and writes the requested files.
 - `generate` writes files from a saved project without the game. The project keeps the ProcessEvent index found while dumping, so the internal SDK works offline too.
 - `run-lua` runs a Lua script against the game with the game object API below. With `--project` it uses the saved types instead of dumping first. There is no time limit.
 - `export-lua` translates a script into C++ (see [Exporting Lua to C++](#exporting-lua-to-c)); `--mdk` and `--internal-sdk` pick the targets, both by default.
+- `download-config` without `--game` lists the engine configs on Dumpspace (`--filter` narrows it). With `--game` it saves that game's config as `Configs/<executable>.toml`, named after `--process` or `--executable`, with its decryption script where the config points. `--platform` picks one when the game has configs for several.
 - Outputs: `--sdk` (`SDK`), `--internal-sdk` (`InternalSDK`), `--mdk` (`MDK`), `--dumpspace`, `--names`, or `--all`. `--output` changes the folder.
 - Only errors are printed besides the progress lines; `--verbose` prints the full log. The exit code is 0 on success, 1 for usage errors and 2 when attaching, dumping or writing fails.
 
@@ -141,6 +143,8 @@ The exporter checks the script against the dump and reports every problem with i
 | `get_config` | The engine config as TOML, the resolved offsets, every member offset in effect and the loaded decryption hooks |
 | `scan_pattern` | Finds a byte pattern in the main module's code, optionally following the RIP-relative operand |
 | `generate` | Writes the SDK, internal SDK, MDK, Dumpspace files or FName dump into the project folder |
+| `list_dumpspace_configs` | The engine configs on Dumpspace, optionally filtered by game name |
+| `download_dumpspace_config` | Saves a game's Dumpspace config into `Configs` (named after the attached game or `executable`) and loads it for the attached game, or returns the files with `preview` |
 | `check_decryption` | Translates the decryption script to C++ like the exports do and reports its hooks or the failing line |
 
 To connect a client, add the address as an HTTP MCP server, for example `claude mcp add --transport http uedumper http://127.0.0.1:8765/mcp`.

@@ -21,6 +21,7 @@ namespace McpTools
 		const std::unordered_map<uint32_t, std::string>* names = nullptr;
 		std::filesystem::path projectDirectory;
 		std::filesystem::path configDirectory;
+		std::function<void()> reloadConfig;
 	};
 
 	using SessionProvider = std::function<SessionContext()>;

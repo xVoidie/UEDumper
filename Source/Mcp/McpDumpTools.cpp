@@ -2,6 +2,7 @@
 
 #include "Core/Dump/DumpProgress.hpp"
 #include "Core/Dump/NameDump.hpp"
+#include "Core/Dumpspace/DumpspaceConfigs.hpp"
 #include "Core/Engine/Engine.hpp"
 #include "Core/Export/DumpspaceGenerator.hpp"
 #include "Core/Export/FeatureFlags.hpp"
@@ -837,6 +838,109 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 		    }
 
 		    return { text, failed };
+	    },
+	});
+
+	server.AddTool({
+	    "list_dumpspace_configs",
+	    "Lists the UEDumper engine configs other users uploaded to Dumpspace with their dumps: game, platform, uploader and whether a "
+	    "decryption script comes with it. download_dumpspace_config saves one.",
+	    {
+	        { "type", "object" },
+	        { "properties", { { "filter", { { "type", "string" }, { "description", "Part of the game name (case-insensitive)" } } } } },
+	    },
+	    [](const Json& arguments) -> McpToolResult
+	    {
+		    const auto entries = DumpspaceConfigs::List();
+		    if (!entries)
+			    return { entries.error(), true };
+
+		    const auto filter = Lowercase(arguments.value("filter", std::string()));
+
+		    std::string text;
+
+		    for (const auto& entry : *entries)
+		    {
+			    if (!filter.empty() && !ContainsLowercase(entry.gameName, filter))
+				    continue;
+
+			    text += std::format("{} | {} | {} | {}{}\n", entry.gameName, entry.platform, entry.engine, entry.uploader, entry.hasDecryption ? " | decryption script" : "");
+		    }
+
+		    return { text.empty() ? "No config matches." : text };
+	    },
+	});
+
+	server.AddTool({
+	    "download_dumpspace_config",
+	    "Downloads a game's engine config (and decryption script) from Dumpspace and saves it as Configs/<executable>.toml, the script "
+	    "where the config points. It's named after the attached game unless executable is given; for the attached game, UEDumper "
+	    "loads it right away. With preview true the files are returned instead of saved.",
+	    {
+	        { "type", "object" },
+	        {
+	            "properties",
+	            {
+	                { "game", { { "type", "string" }, { "description", "Game name as list_dumpspace_configs shows it; a unique part works too" } } },
+	                { "platform", { { "type", "string" }, { "description", "Platform, when the game has configs for several (Steam, Epic, ...)" } } },
+	                { "executable", { { "type", "string" }, { "description", "Executable to name the config after, such as Discovery-d.exe (default: the attached game)" } } },
+	                { "preview", { { "type", "boolean" }, { "description", "Return the files without saving them (default false)" } } },
+	            },
+	        },
+	        { "required", Json::array({ "game" }) },
+	    },
+	    [processProvider, sessionProvider](const Json& arguments) -> McpToolResult
+	    {
+		    const auto context = sessionProvider();
+		    if (context.busy)
+			    return { "UEDumper is busy with a dump or an export. Try again when it finishes.", true };
+
+		    const bool preview = arguments.value("preview", false);
+		    const Process* process = processProvider();
+
+		    auto executable = arguments.value("executable", std::string());
+
+		    if (executable.empty() && process)
+			    executable = process->Name();
+
+		    if (executable.empty() && !preview)
+			    return { "No game is attached. Attach to it first or pass executable.", true };
+
+		    const auto entries = DumpspaceConfigs::List();
+		    if (!entries)
+			    return { entries.error(), true };
+
+		    const auto entry = DumpspaceConfigs::Find(*entries, arguments.at("game").get<std::string>(), arguments.value("platform", std::string()));
+		    if (!entry)
+			    return { entry.error(), true };
+
+		    const auto files = DumpspaceConfigs::Download(*entry);
+		    if (!files)
+			    return { files.error(), true };
+
+		    if (preview)
+		    {
+			    auto text = std::format("{} ({}) UEDumper.toml:\n{}\n", entry->gameName, entry->platform, files->config);
+
+			    if (!files->decryption.empty())
+				    text += std::format("\nUEDumper.lua:\n{}\n", files->decryption);
+
+			    return { text };
+		    }
+
+		    const auto executableStem = std::filesystem::path(executable).stem().string();
+
+		    const auto installed = DumpspaceConfigs::Install(*files, context.configDirectory, executableStem);
+		    if (!installed)
+			    return { installed.error(), true };
+
+		    const bool isAttachedGame = process && std::filesystem::path(process->Name()).stem().string() == executableStem;
+
+		    if (isAttachedGame && context.reloadConfig)
+			    context.reloadConfig();
+
+		    return { std::format("Saved the Dumpspace config of {} ({}) as {}{}{}", entry->gameName, entry->platform, installed->string(),
+			                     files->decryption.empty() ? "" : ", with its decryption script", isAttachedGame ? ". UEDumper loaded it." : ".") };
 	    },
 	});
 
