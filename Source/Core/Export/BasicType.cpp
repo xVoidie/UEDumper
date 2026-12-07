@@ -218,7 +218,7 @@ private:
     void* InterfacePointer;
 
 public:
-    inline uint64_t* GetObject() const
+    inline uint64_t* GetObjectPointer() const
     {
         return ObjectPointer;
     }
