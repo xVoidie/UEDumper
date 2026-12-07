@@ -307,7 +307,7 @@ namespace Live
 
 		[[nodiscard]] std::string ReadFName(uint64_t address) const;
 
-		[[nodiscard]] std::string DecodeFName(std::span<const std::byte> nameBytes) const;
+		[[nodiscard]] std::string DecodeFName(std::span<const std::byte> nameBytes, uint64_t address) const;
 
 		[[nodiscard]] WeakObjectReference ReadWeakObject(uint64_t address) const;
 

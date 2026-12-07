@@ -10,24 +10,35 @@ namespace
 	constexpr int32_t maximumPlausibleObjects = 50000000;
 }
 
-ObjectArray::ObjectArray(const Process& process, const uint64_t address, const ObjectArrayLayout& layout) : process(&process), address(address), layout(layout)
+ObjectArray::ObjectArray(const Process& process, const uint64_t address, const ObjectArrayLayout& layout, const Decryption* decryption) : process(&process), decryption(decryption), address(address), layout(layout)
 {
 }
 
-std::expected<ObjectArray, std::string> ObjectArray::Read(
-    const Process& process, const uint64_t address, const ObjectArrayLayout& layout)
+std::expected<ObjectArray, std::string> ObjectArray::Read(const Process& process, const uint64_t address, const ObjectArrayLayout& layout, const Decryption* decryption)
 {
 	if (!address)
 		return std::unexpected("The GObjects address isn't set.");
 
-	ObjectArray array(process, address, layout);
+	ObjectArray array(process, address, layout, decryption);
+
+	const auto readCount = [&](const DecryptionPoint point, const int offset)
+	{
+		const uint64_t countAddress = address + offset;
+		const auto count = static_cast<uint32_t>(process.Read<int32_t>(countAddress));
+
+		return static_cast<int32_t>(array.Decrypt(point, count, countAddress));
+	};
 
 	array.objects = ListAddress(process, address, layout);
-	array.maxElements = process.Read<int32_t>(address + layout.maxElementsOffset);
-	array.numElements = process.Read<int32_t>(address + layout.numElementsOffset);
+
+	if (!layout.inlineChunks)
+		array.objects = array.Decrypt(DecryptionPoint::GObjectsObjects, array.objects, address + layout.objectsOffset);
+
+	array.maxElements = readCount(DecryptionPoint::GObjectsMaxElements, layout.maxElementsOffset);
+	array.numElements = readCount(DecryptionPoint::GObjectsNumElements, layout.numElementsOffset);
 
 	if (layout.chunked)
-		array.numChunks = process.Read<int32_t>(address + layout.numChunksOffset);
+		array.numChunks = readCount(DecryptionPoint::GObjectsNumChunks, layout.numChunksOffset);
 
 	if (!array.objects)
 		return std::unexpected(std::format("GObjects at 0x{:X} has no object list. The GObjects offset is probably wrong.", address));
@@ -71,6 +82,11 @@ uint64_t ObjectArray::DecodeItem(const uint8_t* item, const ObjectArrayLayout& l
 	return objectPointer;
 }
 
+uint64_t ObjectArray::Decrypt(const DecryptionPoint point, const uint64_t value, const uint64_t valueAddress) const
+{
+	return decryption ? decryption->Apply(point, value, valueAddress) : value;
+}
+
 uint64_t ObjectArray::ItemAddress(const int32_t index) const
 {
 	if (!layout.chunked)
@@ -79,7 +95,8 @@ uint64_t ObjectArray::ItemAddress(const int32_t index) const
 	const int32_t chunkIndex = index / layout.elementsPerChunk;
 	const int32_t withinChunkIndex = index % layout.elementsPerChunk;
 
-	const auto chunk = process->Read<uint64_t>(objects + 8ull * chunkIndex);
+	const uint64_t chunkPointerAddress = objects + 8ull * chunkIndex;
+	const auto chunk = Decrypt(DecryptionPoint::GObjectsChunk, process->Read<uint64_t>(chunkPointerAddress), chunkPointerAddress);
 	if (!chunk)
 		return 0;
 
@@ -98,7 +115,7 @@ uint64_t ObjectArray::ObjectAddress(const int32_t index) const
 	std::vector<uint8_t> itemBytes(static_cast<size_t>(layout.itemStride));
 	process->Read(item, itemBytes.data(), itemBytes.size());
 
-	return DecodeItem(itemBytes.data(), layout);
+	return Decrypt(DecryptionPoint::GObjectsItem, DecodeItem(itemBytes.data(), layout), item);
 }
 
 std::vector<uint64_t> ObjectArray::ReadAllObjectAddresses() const
@@ -106,10 +123,14 @@ std::vector<uint64_t> ObjectArray::ReadAllObjectAddresses() const
 	const auto itemStride = static_cast<size_t>(layout.itemStride);
 
 	std::vector<uint8_t> items(static_cast<size_t>(numElements) * itemStride);
+	std::vector<uint64_t> itemAddresses(decryption ? static_cast<size_t>(numElements) : 0);
 
 	if (!layout.chunked)
 	{
 		process->Read(objects, items.data(), items.size());
+
+		for (size_t index = 0; index < itemAddresses.size(); index++)
+			itemAddresses[index] = objects + index * itemStride;
 	}
 	else
 	{
@@ -123,18 +144,30 @@ std::vector<uint64_t> ObjectArray::ReadAllObjectAddresses() const
 			const int32_t firstIndex = chunkIndex * layout.elementsPerChunk;
 			const int32_t itemCount = std::min(layout.elementsPerChunk, numElements - firstIndex);
 
-			if (!chunks[chunkIndex])
+			const auto chunk = Decrypt(DecryptionPoint::GObjectsChunk, chunks[chunkIndex], objects + 8ull * chunkIndex);
+			if (!chunk)
 				continue;
 
-			process->Read(
-			    chunks[chunkIndex] + layout.chunkPadding, items.data() + firstIndex * itemStride, itemCount * itemStride);
+			const uint64_t firstItem = chunk + layout.chunkPadding;
+
+			process->Read(firstItem, items.data() + firstIndex * itemStride, itemCount * itemStride);
+
+			if (!decryption)
+				continue;
+
+			for (int32_t offset = 0; offset < itemCount; offset++)
+				itemAddresses[firstIndex + offset] = firstItem + offset * itemStride;
 		}
 	}
 
 	std::vector<uint64_t> objectAddresses(static_cast<size_t>(numElements));
 
 	for (int32_t index = 0; index < numElements; index++)
-		objectAddresses[index] = DecodeItem(items.data() + index * itemStride, layout);
+	{
+		const auto objectAddress = DecodeItem(items.data() + index * itemStride, layout);
+
+		objectAddresses[index] = decryption ? decryption->Apply(DecryptionPoint::GObjectsItem, objectAddress, itemAddresses[index]) : objectAddress;
+	}
 
 	return objectAddresses;
 }

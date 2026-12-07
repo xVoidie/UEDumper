@@ -10,12 +10,12 @@ namespace
 	constexpr int maximumSuperDepth = 256;
 }
 
-uint64_t UObject::ReadPointer(const int offset) const
+uint64_t UObject::ReadPointer(const int& offset) const
 {
 	return ReadMember<uint64_t>(offset);
 }
 
-FName UObject::ReadName(const int offset) const
+FName UObject::ReadName(const int& offset) const
 {
 	if (!engine || !address || offset < 0)
 		return {};

@@ -411,7 +411,8 @@ namespace
 			    if (!gWorldRva)
 				    throw std::runtime_error("GWorld isn't set in the engine config");
 
-			    const auto world = process.Read<uint64_t>(process.MainModule().baseAddress + gWorldRva);
+			    const uint64_t gWorld = process.MainModule().baseAddress + gWorldRva;
+			    const auto world = context.engine->Decrypt(DecryptionPoint::GWorld, process.Read<uint64_t>(gWorld), gWorld);
 			    if (!world)
 				    return sol::make_object(state, sol::lua_nil);
 

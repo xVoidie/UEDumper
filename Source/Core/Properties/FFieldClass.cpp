@@ -21,7 +21,7 @@ uint64_t FFieldClass::Id() const
 	if (!*this)
 		return 0;
 
-	return engine->GetProcess().Read<uint64_t>(address + engine->Offsets().fieldClass.id);
+	return engine->ReadMember<uint64_t>(address, engine->Offsets().fieldClass.id);
 }
 
 uint64_t FFieldClass::CastFlags() const
@@ -29,7 +29,7 @@ uint64_t FFieldClass::CastFlags() const
 	if (!*this)
 		return 0;
 
-	return engine->GetProcess().Read<uint64_t>(address + engine->Offsets().fieldClass.castFlags);
+	return engine->ReadMember<uint64_t>(address, engine->Offsets().fieldClass.castFlags);
 }
 
 FFieldClass FFieldClass::SuperClass() const
@@ -37,5 +37,5 @@ FFieldClass FFieldClass::SuperClass() const
 	if (!*this)
 		return {};
 
-	return FFieldClass(engine, engine->GetProcess().Read<uint64_t>(address + engine->Offsets().fieldClass.superClass));
+	return FFieldClass(engine, engine->ReadMember<uint64_t>(address, engine->Offsets().fieldClass.superClass));
 }

@@ -120,7 +120,7 @@ std::string Live::FieldValue::AsString() const
 		return {};
 
 	if (info.type.kind == PropertyKind::NameProperty)
-		return reader->DecodeFName(GetBytes());
+		return reader->DecodeFName(GetBytes(), address);
 
 	if (info.type.name == "FText")
 		return reader->ReadFText(address);
@@ -509,12 +509,12 @@ std::string Live::ValueReader::ReadFName(const uint64_t address) const
 	return engine.Names().ToString(engine.ReadName(address));
 }
 
-std::string Live::ValueReader::DecodeFName(const std::span<const std::byte> nameBytes) const
+std::string Live::ValueReader::DecodeFName(const std::span<const std::byte> nameBytes, const uint64_t address) const
 {
 	if (nameBytes.size() < static_cast<size_t>(layout.NameSize()))
 		return {};
 
-	return engine.Names().ToString(FName::Decode(reinterpret_cast<const uint8_t*>(nameBytes.data()), engine.Offsets().name));
+	return engine.Names().ToString(engine.DecodeName(reinterpret_cast<const uint8_t*>(nameBytes.data()), address));
 }
 
 Live::WeakObjectReference Live::ValueReader::ReadWeakObject(const uint64_t address) const

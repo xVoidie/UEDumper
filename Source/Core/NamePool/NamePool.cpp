@@ -2,7 +2,6 @@
 
 #include "Core/Base/Logger.hpp"
 
-#include <array>
 #include <cstring>
 
 namespace
@@ -66,7 +65,7 @@ namespace
 	}
 }
 
-NamePool::NamePool(const Process& process, const uint64_t address, const NamePoolLayout& layout, const bool casePreservingName) : process(process), address(address), layout(layout), casePreservingName(casePreservingName)
+NamePool::NamePool(const Process& process, const uint64_t address, const NamePoolLayout& layout, const bool casePreservingName, const Decryption* decryption) : process(process), address(address), layout(layout), casePreservingName(casePreservingName), decryption(decryption)
 {
 }
 
@@ -76,9 +75,6 @@ const std::string& NamePool::Resolve(const uint32_t index)
 		return cached->second;
 
 	auto name = layout.IsLegacy() ? ReadLegacyEntry(index) : ReadPoolEntry(index);
-
-	if (decryptor && !name.empty())
-		decryptor(name);
 
 	return cache.emplace(index, std::move(name)).first->second;
 }
@@ -95,12 +91,6 @@ std::string NamePool::ToString(const FName& name)
 	return text;
 }
 
-void NamePool::SetDecryptor(Decryptor newDecryptor)
-{
-	decryptor = std::move(newDecryptor);
-	cache.clear();
-}
-
 void NamePool::ClearCache()
 {
 	cache.clear();
@@ -111,13 +101,17 @@ std::string NamePool::ReadPoolEntry(const uint32_t index) const
 	const uint32_t blockIndex = index >> layout.blockBits;
 	const uint32_t slotIndex = index & ((1u << layout.blockBits) - 1);
 
-	const auto block = process.Read<uint64_t>(address + layout.blocksOffset + 8ull * blockIndex);
+	const auto block = ReadPointer(DecryptionPoint::GNamesBlock, address + layout.blocksOffset + 8ull * blockIndex);
 	if (!block)
 		return {};
 
 	const uint64_t entry = block + static_cast<uint64_t>(slotIndex) * layout.entryStride + layout.entryHeaderOffset;
 
-	const auto header = process.Read<uint16_t>(entry);
+	auto header = process.Read<uint16_t>(entry);
+
+	if (decryption)
+		header = static_cast<uint16_t>(decryption->Apply(DecryptionPoint::FNameHeader, header, entry));
+
 	const bool isWide = (header & 1) != 0;
 	const int length = header >> layout.lengthShift;
 
@@ -130,18 +124,18 @@ std::string NamePool::ReadPoolEntry(const uint32_t index) const
 		return {};
 	}
 
-	if (isWide)
-	{
-		std::u16string wideName(static_cast<size_t>(length), u'\0');
-		process.Read(entry + sizeof(header), wideName.data(), wideName.size() * sizeof(char16_t));
+	std::string bytes(static_cast<size_t>(length) * (isWide ? sizeof(char16_t) : sizeof(char)), '\0');
+	process.Read(entry + sizeof(header), bytes.data(), bytes.size());
 
-		return Utf16ToUtf8(wideName.data(), wideName.size());
-	}
+	bytes = DecryptName(std::move(bytes), index);
 
-	std::string name(static_cast<size_t>(length), '\0');
-	process.Read(entry + sizeof(header), name.data(), name.size());
+	if (!isWide)
+		return bytes;
 
-	return name;
+	std::u16string wideName(bytes.size() / sizeof(char16_t), u'\0');
+	std::memcpy(wideName.data(), bytes.data(), wideName.size() * sizeof(char16_t));
+
+	return Utf16ToUtf8(wideName.data(), wideName.size());
 }
 
 std::string NamePool::ReadLegacyEntry(const uint32_t index) const
@@ -153,29 +147,47 @@ std::string NamePool::ReadLegacyEntry(const uint32_t index) const
 
 	if (layout.kind == NamePoolKind::LegacyFlat)
 	{
-		entries = process.Read<uint64_t>(arrayAddress);
+		entries = ReadPointer(DecryptionPoint::GNamesBlock, arrayAddress);
 	}
 	else
 	{
 		const uint32_t chunkIndex = index / legacyElementsPerChunk;
 		entryIndex = index % legacyElementsPerChunk;
 
-		const uint64_t chunkTable = layout.kind == NamePoolKind::LegacyChunkTable ? process.Read<uint64_t>(arrayAddress) : arrayAddress;
+		const uint64_t chunkTable = layout.kind == NamePoolKind::LegacyChunkTable ? ReadPointer(DecryptionPoint::GNamesBlock, arrayAddress) : arrayAddress;
 		if (!chunkTable)
 			return {};
 
-		entries = process.Read<uint64_t>(chunkTable + 8ull * chunkIndex);
+		entries = ReadPointer(DecryptionPoint::GNamesBlock, chunkTable + 8ull * chunkIndex);
 	}
 
 	if (!entries)
 		return {};
 
-	const auto entry = process.Read<uint64_t>(entries + 8ull * entryIndex);
+	const auto entry = ReadPointer(DecryptionPoint::GNamesEntry, entries + 8ull * entryIndex);
 	if (!entry)
 		return {};
 
-	std::array<char, legacyNameLength + 1> name{};
-	process.Read(entry + layout.legacyNameOffset, name.data(), legacyNameLength);
+	std::string name(legacyNameLength, '\0');
+	process.Read(entry + layout.legacyNameOffset, name.data(), name.size());
 
-	return std::string(name.data(), strnlen(name.data(), legacyNameLength));
+	name = DecryptName(std::move(name), index);
+	name.resize(strnlen(name.data(), name.size()));
+
+	return name;
+}
+
+uint64_t NamePool::ReadPointer(const DecryptionPoint point, const uint64_t pointerAddress) const
+{
+	const auto pointer = process.Read<uint64_t>(pointerAddress);
+
+	return decryption ? decryption->Apply(point, pointer, pointerAddress) : pointer;
+}
+
+std::string NamePool::DecryptName(std::string bytes, const uint32_t index) const
+{
+	if (!decryption || !decryption->HasNameHook())
+		return bytes;
+
+	return decryption->ApplyName(std::move(bytes), index);
 }

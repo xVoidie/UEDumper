@@ -60,6 +60,8 @@ struct EngineConfig
 
 	std::map<std::string, int> memberOffsetOverrides;
 
+	std::string decryptionScript;
+
 	static EngineConfig Default(EngineVersion version);
 
 	static std::expected<EngineConfig, std::string> Load(const std::filesystem::path& path);

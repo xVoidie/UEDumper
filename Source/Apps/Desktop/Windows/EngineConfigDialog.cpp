@@ -18,6 +18,7 @@ namespace
 	Rml::String gObjectsText;
 	Rml::String gNamesText;
 	Rml::String gWorldText;
+	Rml::String decryptionScriptText;
 	bool detectObjectArray = true;
 	bool detectNamePool = true;
 	bool casePreservingName = false;
@@ -127,6 +128,7 @@ namespace
 		}
 
 		config.offsets = std::move(offsets);
+		config.decryptionScript = Rml::StringUtilities::StripWhitespace(decryptionScriptText);
 		config.detectObjectArray = detectObjectArray;
 		config.detectNamePool = detectNamePool;
 		config.features.casePreservingName = casePreservingName;
@@ -169,6 +171,7 @@ void EngineConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("config_gobjects", &gObjectsText);
 	constructor.Bind("config_gnames", &gNamesText);
 	constructor.Bind("config_gworld", &gWorldText);
+	constructor.Bind("config_decryption_script", &decryptionScriptText);
 	constructor.Bind("config_detect_objects", &detectObjectArray);
 	constructor.Bind("config_detect_names", &detectNamePool);
 	constructor.Bind("config_case_preserving", &casePreservingName);
@@ -201,6 +204,7 @@ void EngineConfigDialog::Open()
 	gObjectsText = OffsetText(config.FindOffset("GObjects"));
 	gNamesText = OffsetText(config.FindOffset("GNames"));
 	gWorldText = OffsetText(config.FindOffset("GWorld"));
+	decryptionScriptText = config.decryptionScript;
 	detectObjectArray = config.detectObjectArray;
 	detectNamePool = config.detectNamePool;
 	casePreservingName = config.features.casePreservingName;

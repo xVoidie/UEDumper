@@ -14,7 +14,6 @@ std::vector<std::pair<std::string, int64_t>> UEnum::Entries() const
 	std::vector<std::pair<std::string, int64_t>> entries;
 
 	const auto& enumOffsets = engine->Offsets().enumeration;
-	const auto& nameOffsets = engine->Offsets().name;
 
 	const bool hasSeparateValues = enumOffsets.valuesPointerOffset >= 0;
 	const uint64_t pointerMask = hasSeparateValues ? ~uint64_t{ 1 } : ~uint64_t{ 0 };
@@ -57,7 +56,7 @@ std::vector<std::pair<std::string, int64_t>> UEnum::Entries() const
 		else if (enumOffsets.entryValueSize == 8)
 			std::memcpy(&value, entry + enumOffsets.entryValueOffset, sizeof(value));
 
-		entries.emplace_back(engine->Names().ToString(FName::Decode(entry, nameOffsets)), value);
+		entries.emplace_back(engine->Names().ToString(engine->DecodeName(entry, namesData + entrySize * index)), value);
 	}
 
 	return entries;

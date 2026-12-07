@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Engine/Decryption.hpp"
 #include "Core/ObjectArray/ObjectArrayLayout.hpp"
 #include "Core/System/Process.hpp"
 
@@ -11,8 +12,7 @@
 class ObjectArray
 {
 public:
-	static std::expected<ObjectArray, std::string> Read(
-	    const Process& process, uint64_t address, const ObjectArrayLayout& layout);
+	static std::expected<ObjectArray, std::string> Read(const Process& process, uint64_t address, const ObjectArrayLayout& layout, const Decryption* decryption = nullptr);
 
 	[[nodiscard]] uint64_t Address() const { return address; }
 
@@ -31,11 +31,14 @@ public:
 	[[nodiscard]] static uint64_t DecodeItem(const uint8_t* item, const ObjectArrayLayout& layout);
 
 private:
-	ObjectArray(const Process& process, uint64_t address, const ObjectArrayLayout& layout);
+	ObjectArray(const Process& process, uint64_t address, const ObjectArrayLayout& layout, const Decryption* decryption);
+
+	[[nodiscard]] uint64_t Decrypt(DecryptionPoint point, uint64_t value, uint64_t valueAddress) const;
 
 	[[nodiscard]] uint64_t ItemAddress(int32_t index) const;
 
 	const Process* process = nullptr;
+	const Decryption* decryption = nullptr;
 	uint64_t address = 0;
 	ObjectArrayLayout layout;
 	uint64_t objects = 0;

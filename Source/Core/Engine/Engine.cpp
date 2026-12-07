@@ -60,7 +60,7 @@ uint64_t Engine::ResolveRva(const EngineConfig& config, const Process* process, 
 	return *address - process->MainModule().baseAddress;
 }
 
-std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config)
+std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption)
 {
 	const auto* gNamesOffset = config.FindOffset("GNames");
 	const auto* gObjectsOffset = config.FindOffset("GObjects");
@@ -99,14 +99,31 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		return std::unexpected(std::format("Unknown member offsets in the engine config: {}", names));
 	}
 
-	auto objects = ObjectArray::Read(process, *gObjects, config.objectArray);
+	auto objects = ObjectArray::Read(process, *gObjects, config.objectArray, decryption.get());
 	if (!objects)
 		return std::unexpected(objects.error());
 
-	NamePool names(process, *gNames, config.namePool, config.features.casePreservingName);
+	NamePool names(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get());
 
 	std::unique_ptr<Engine> engine(
 	    new Engine(process, std::move(config), std::move(offsets), std::move(names), std::move(*objects)));
+
+	if (decryption)
+	{
+		const auto unknownHooks = decryption->Bind(engine->offsets);
+
+		if (!unknownHooks.empty())
+		{
+			std::string hookNames;
+
+			for (const auto& name : unknownHooks)
+				hookNames += (hookNames.empty() ? "" : ", ") + name;
+
+			return std::unexpected(std::format("Unknown decryption hooks: {}", hookNames));
+		}
+
+		engine->decryption = std::move(decryption);
+	}
 
 	engine->detectionSummary = std::move(detectionSummary);
 	engine->processEventIndex = engine->config.processEventIndex;
@@ -122,7 +139,30 @@ FName Engine::ReadName(const uint64_t address) const
 	std::vector<uint8_t> nameBytes(static_cast<size_t>(offsets.name.record.size));
 	process.Read(address, nameBytes.data(), nameBytes.size());
 
-	return FName::Decode(nameBytes.data(), offsets.name);
+	return DecodeName(nameBytes.data(), address);
+}
+
+FName Engine::DecodeName(const uint8_t* bytes, const uint64_t address) const
+{
+	auto name = FName::Decode(bytes, offsets.name);
+
+	if (!decryption)
+		return name;
+
+	const auto& nameOffsets = offsets.name;
+
+	if (nameOffsets.comparisonIndex >= 0)
+		name.comparisonIndex = decryption->ApplyMember(nameOffsets.comparisonIndex, name.comparisonIndex, address + nameOffsets.comparisonIndex);
+
+	if (nameOffsets.number >= 0)
+		name.number = decryption->ApplyMember(nameOffsets.number, name.number, address + nameOffsets.number);
+
+	if (nameOffsets.displayIndex >= 0)
+		name.displayIndex = decryption->ApplyMember(nameOffsets.displayIndex, name.displayIndex, address + nameOffsets.displayIndex);
+	else
+		name.displayIndex = name.comparisonIndex;
+
+	return name;
 }
 
 UObject Engine::ObjectAt(const int32_t index)

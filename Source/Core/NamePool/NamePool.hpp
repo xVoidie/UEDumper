@@ -1,20 +1,18 @@
 #pragma once
 
+#include "Core/Engine/Decryption.hpp"
 #include "Core/NamePool/FName.hpp"
 #include "Core/NamePool/NamePoolLayout.hpp"
 #include "Core/System/Process.hpp"
 
 #include <cstdint>
-#include <functional>
 #include <string>
 #include <unordered_map>
 
 class NamePool
 {
 public:
-	using Decryptor = std::function<void(std::string& name)>;
-
-	NamePool(const Process& process, uint64_t address, const NamePoolLayout& layout, bool casePreservingName);
+	NamePool(const Process& process, uint64_t address, const NamePoolLayout& layout, bool casePreservingName, const Decryption* decryption = nullptr);
 
 	[[nodiscard]] uint64_t Address() const { return address; }
 
@@ -23,8 +21,6 @@ public:
 	[[nodiscard]] const std::string& Resolve(uint32_t index);
 
 	[[nodiscard]] std::string ToString(const FName& name);
-
-	void SetDecryptor(Decryptor decryptor);
 
 	void ClearCache();
 
@@ -35,10 +31,14 @@ private:
 
 	[[nodiscard]] std::string ReadLegacyEntry(uint32_t index) const;
 
+	[[nodiscard]] uint64_t ReadPointer(DecryptionPoint point, uint64_t pointerAddress) const;
+
+	[[nodiscard]] std::string DecryptName(std::string bytes, uint32_t index) const;
+
 	const Process& process;
 	uint64_t address = 0;
 	NamePoolLayout layout;
 	bool casePreservingName = false;
-	Decryptor decryptor;
+	const Decryption* decryption = nullptr;
 	std::unordered_map<uint32_t, std::string> cache;
 };

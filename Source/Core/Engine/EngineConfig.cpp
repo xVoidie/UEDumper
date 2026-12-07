@@ -166,6 +166,8 @@ namespace
 			}
 		}
 
+		ReadValue(table["Decryption"]["Script"], config.decryptionScript);
+
 		return config;
 	}
 }
@@ -267,6 +269,9 @@ std::string EngineConfig::ToToml() const
 		{ "ObjectArray", std::move(objectArrayTable) },
 		{ "MemberOffsets", std::move(overrideTable) },
 	};
+
+	if (!decryptionScript.empty())
+		document.insert("Decryption", toml::table{ { "Script", decryptionScript } });
 
 	std::ostringstream stream;
 	stream << document << '\n';

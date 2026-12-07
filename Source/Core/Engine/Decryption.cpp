@@ -1,0 +1,72 @@
+#include "Core/Engine/Decryption.hpp"
+
+#include "Core/Layout/MemberOffsets.hpp"
+
+#include <algorithm>
+
+void Decryption::SetHook(const std::string& name, ValueHook hook)
+{
+	const auto point = std::ranges::find(pointNames, name);
+
+	if (point != pointNames.end())
+	{
+		points[static_cast<size_t>(point - pointNames.begin())] = std::move(hook);
+		return;
+	}
+
+	memberHooksByName[name] = std::move(hook);
+}
+
+void Decryption::SetNameHook(NameHook hook)
+{
+	nameHook = std::move(hook);
+}
+
+std::vector<std::string> Decryption::Bind(MemberOffsets& offsets)
+{
+	memberHooks.clear();
+
+	std::vector<std::string> unknownNames;
+
+	for (const auto& [memberPath, hook] : memberHooksByName)
+	{
+		bool bound = false;
+
+		offsets.ForEach(
+		    [&](const std::string_view className, const std::string_view memberName, int& offset)
+		    {
+			    const bool matches = memberPath.size() == className.size() + 1 + memberName.size() && memberPath.starts_with(className) &&
+				                     memberPath[className.size()] == '.' && memberPath.ends_with(memberName);
+
+			    if (!matches)
+				    return;
+
+			    memberHooks[&offset] = hook;
+			    bound = true;
+		    });
+
+		if (!bound)
+			unknownNames.push_back(memberPath);
+	}
+
+	return unknownNames;
+}
+
+std::vector<std::string> Decryption::HookNames() const
+{
+	std::vector<std::string> names;
+
+	for (size_t index = 0; index < points.size(); index++)
+	{
+		if (points[index])
+			names.emplace_back(pointNames[index]);
+	}
+
+	for (const auto& [memberPath, hook] : memberHooksByName)
+		names.push_back(memberPath);
+
+	if (nameHook)
+		names.emplace_back(nameEntryHook);
+
+	return names;
+}

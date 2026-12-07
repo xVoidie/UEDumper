@@ -8,6 +8,7 @@
 #include "Core/Export/SdkGenerator.hpp"
 #include "Core/Project/ProjectFile.hpp"
 #include "Core/System/Process.hpp"
+#include "Script/DecryptionScript.hpp"
 #include "Script/Export/CppExporter.hpp"
 #include "Script/ScriptEngine.hpp"
 
@@ -481,7 +482,15 @@ export-lua:
 	{
 		const auto engineStart = std::chrono::steady_clock::now();
 
-		auto engine = Engine::Create(process, config);
+		auto decryption = DecryptionScript::Load(config, ExecutableDirectory() / "Configs", [&process]()
+		                                         { return &process; });
+		if (!decryption)
+		{
+			std::fprintf(stderr, "%s\n", decryption.error().c_str());
+			return nullptr;
+		}
+
+		auto engine = Engine::Create(process, config, std::move(*decryption));
 		if (!engine)
 		{
 			std::fprintf(stderr, "Setting up the engine failed: %s\n", engine.error().c_str());

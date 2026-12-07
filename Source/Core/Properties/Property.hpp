@@ -56,17 +56,17 @@ protected:
 	}
 
 	template <typename T>
-	[[nodiscard]] T ReadMember(const int offset) const
+	[[nodiscard]] T ReadMember(const int& offset) const
 	{
 		if (!engine || !address || offset < 0)
 			return T{};
 
-		return engine->GetProcess().Read<T>(address + offset);
+		return engine->ReadMember<T>(address, offset);
 	}
 
-	[[nodiscard]] uint64_t ReadPointer(const int offset) const { return ReadMember<uint64_t>(offset); }
+	[[nodiscard]] uint64_t ReadPointer(const int& offset) const { return ReadMember<uint64_t>(offset); }
 
-	[[nodiscard]] int32_t ReadSizeField(const int offset) const
+	[[nodiscard]] int32_t ReadSizeField(const int& offset) const
 	{
 		if (Offsets().property.sizeFieldBytes == 2)
 			return ReadMember<int16_t>(offset);

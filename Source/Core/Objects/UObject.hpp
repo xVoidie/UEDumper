@@ -54,21 +54,21 @@ public:
 
 protected:
 	template <typename T>
-	[[nodiscard]] T ReadMember(int offset) const;
+	[[nodiscard]] T ReadMember(const int& offset) const;
 
-	[[nodiscard]] uint64_t ReadPointer(int offset) const;
+	[[nodiscard]] uint64_t ReadPointer(const int& offset) const;
 
-	[[nodiscard]] FName ReadName(int offset) const;
+	[[nodiscard]] FName ReadName(const int& offset) const;
 
 	Engine* engine = nullptr;
 	uint64_t address = 0;
 };
 
 template <typename T>
-T UObject::ReadMember(const int offset) const
+T UObject::ReadMember(const int& offset) const
 {
 	if (!engine || !address || offset < 0)
 		return T{};
 
-	return engine->GetProcess().Read<T>(address + offset);
+	return engine->ReadMember<T>(address, offset);
 }

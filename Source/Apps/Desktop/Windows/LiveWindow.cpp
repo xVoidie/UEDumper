@@ -913,7 +913,7 @@ namespace
 
 		case PropertyKind::NameProperty:
 			row.valueKind = "string";
-			row.value = Quoted(reader->DecodeFName(block->Bytes(offset, reader->GetLayout().NameSize())));
+			row.value = Quoted(reader->DecodeFName(block->Bytes(offset, reader->GetLayout().NameSize()), block->gameAddress + static_cast<uint64_t>(offset)));
 			break;
 
 		case PropertyKind::StrProperty:

@@ -5,7 +5,7 @@ FFieldClass FField::Class() const
 	if (!*this)
 		return {};
 
-	return FFieldClass(engine, engine->GetProcess().Read<uint64_t>(address + engine->Offsets().ffield.classPrivate));
+	return FFieldClass(engine, engine->ReadMember<uint64_t>(address, engine->Offsets().ffield.classPrivate));
 }
 
 FField FField::Next() const
@@ -13,7 +13,7 @@ FField FField::Next() const
 	if (!*this)
 		return {};
 
-	return FField(engine, engine->GetProcess().Read<uint64_t>(address + engine->Offsets().ffield.next));
+	return FField(engine, engine->ReadMember<uint64_t>(address, engine->Offsets().ffield.next));
 }
 
 uint64_t FField::Owner() const
@@ -21,7 +21,7 @@ uint64_t FField::Owner() const
 	if (!*this)
 		return 0;
 
-	return engine->GetProcess().Read<uint64_t>(address + engine->Offsets().ffield.owner);
+	return engine->ReadMember<uint64_t>(address, engine->Offsets().ffield.owner);
 }
 
 uint32_t FField::Flags() const
@@ -29,7 +29,7 @@ uint32_t FField::Flags() const
 	if (!*this)
 		return 0;
 
-	return engine->GetProcess().Read<uint32_t>(address + engine->Offsets().ffield.flagsPrivate);
+	return engine->ReadMember<uint32_t>(address, engine->Offsets().ffield.flagsPrivate);
 }
 
 FName FField::Name() const

@@ -172,7 +172,7 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 |---|---|
 | `Source/Core/Base` | Logger and platform helpers |
 | `Source/Core/System` | `Process`: lists and finds running processes, attaches to one, lists its modules and reads and writes its memory. `ProcessLinux.cpp` uses `/proc` and `process_vm_readv`/`writev`, `ProcessWindows.cpp` uses Toolhelp and `Read`/`WriteProcessMemory`. `BytePattern` and `PatternScanner` find signatures in the main module's code (PE `.text` or executable ELF segments) |
-| `Source/Core/Engine` | `EngineVersion`, `EngineConfig` (the per-game `.toml` file) and `Engine`, which resolves GNames and GObjects, runs detection, computes the member offsets and owns the name pool and object array |
+| `Source/Core/Engine` | `EngineVersion`, `EngineConfig` (the per-game `.toml` file), `Decryption` (the override layer every read goes through) and `Engine`, which resolves GNames and GObjects, runs detection, computes the member offsets and owns the name pool and object array |
 | `Source/Core/Layout` | Member offsets per engine type, one file each (`ObjectOffsets`, `StructOffsets`, `FieldOffsets`, `PropertyOffsets`, ...), computed by `MemberOffsets::Compute` with `RecordBuilder` for MSVC or Itanium padding |
 | `Source/Core/NamePool` | `FName`, `NamePoolLayout` and `NamePool`: resolves names from FNamePool (4.23 and later) or the older chunked name array, with a cache and an optional decryptor |
 | `Source/Core/ObjectArray` | `ObjectArrayLayout` and `ObjectArray`: reads GObjects, chunked or flat, packed items, chunk padding and an XOR key on the objects pointer |
@@ -184,7 +184,7 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | `Source/Core/Export` | SDK, MDK and Dumpspace generators with the package sorter and the shared `BasicType` definitions |
 | `Source/Core/Live` | Live editor backend: `LiveMemory` (refreshed memory blocks), `ValueReader` and value views, container readers, layouts and the `StructGraph` path finder |
 | `Source/Core/Project` | `ProjectFile`: saves and loads `.uedproj` projects with the engine config, names and packages |
-| `Source/Script` | `ScriptEngine`: Lua state, the `Process` bindings and the time limit. `GameBindings` (game objects typed by the dump) and `GameTypes` (member lookup shared with the exporter) |
+| `Source/Script` | `ScriptEngine`: Lua state and the time limit. `ProcessBindings` (the `Process` table), `DecryptionScript` (loads the `[Decryption]` hooks), `GameBindings` (game objects typed by the dump) and `GameTypes` (member lookup shared with the exporter) |
 | `Source/Script/Export` | `LuaSyntax` (parser for the exportable subset) and `CppExporter` (type checks a script against the dump and writes MDK or internal SDK C++) |
 | `Source/Mcp` | `McpServer` (JSON-RPC over HTTP, tool registry, main-thread queue) and `McpTools` (the tools above) |
 | `Source/Apps/Desktop` | The RmlUi app, built as `UEDumper`: `Main.cpp`, `Interface.*`, `State.*`, `Session.*` (engine config, engine, database and background jobs), `Workspace.*` (the view of the dumped packages), `Settings.*`, `Automation.*` (script engine and MCP server) |
@@ -227,9 +227,50 @@ PointerXorKey = 0x0
 [MemberOffsets]
 "UObject.ClassPrivate" = 0x10
 "FProperty.Offset_Internal" = 0x4C
+
+[Decryption]
+Script = "Decryption/Game.lua"  # relative to the Configs folder
 ```
 
 Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the configured version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. `[MemberOffsets]` overrides single members for games that changed them.
+
+### Decryption
+Games that encrypt pointers, indexes or names get a Lua script under `[Decryption] Script`. Every read the dumper makes goes through one override layer, so the script can replace any value before it is used. It fills the `Decrypt` table; each hook gets the value as read and the address it was read from, and returns the decrypted value:
+
+```lua
+Decrypt["GObjects.Objects"] = function(value, address)
+	return value ~ 0x8375
+end
+
+Decrypt["UObject.ClassPrivate"] = function(value, address)
+	return (value ~ Process.ReadU64(Process.Base() + 0x5A1B2C0)) & 0x0000FFFFFFFFFFFF
+end
+
+Decrypt["FName.Entry"] = function(bytes, index)
+	local decrypted = {}
+
+	for position = 1, #bytes do
+		decrypted[position] = string.char(bytes:byte(position) ~ 0x2A)
+	end
+
+	return table.concat(decrypted)
+end
+```
+
+| Hook | Value |
+|---|---|
+| Any `[MemberOffsets]` name (`UObject.ClassPrivate`, `UObject.OuterPrivate`, `UStruct.SuperStruct`, `FField.Next`, `FProperty.Offset_Internal`, `FName.ComparisonIndex`, `FName.Number` and the rest) | The member as read, zero-extended to 64 bits; the result is cut back to the member's size |
+| `GObjects.Objects` | The object list pointer (after `PointerXorKey`) |
+| `GObjects.Chunk` | Each chunk pointer of a chunked object array |
+| `GObjects.Item` | The `UObject*` taken from an `FUObjectItem` |
+| `GObjects.NumElements`, `GObjects.MaxElements`, `GObjects.NumChunks` | The object array counts |
+| `GNames.Block` | Name pool block pointers, and the chunk table and chunk pointers of the older name arrays |
+| `GNames.Entry` | `FNameEntry*` pointers of the older name arrays |
+| `FName.Header` | The 16-bit name pool entry header (wide flag and length) |
+| `FName.Entry` | `function(bytes, index)`: the raw name bytes before UTF-16 decoding (the whole 1024-byte buffer for the older name arrays, cut at the first zero afterwards) |
+| `GWorld` | The world pointer read from GWorld |
+
+Hooks run in their own Lua state with the `Process` functions, `Hex` and `Log`. An unknown hook name stops the engine setup; a hook that fails or returns the wrong type is logged once and the raw value is used. Layout auto-detection reads the game before the hooks are set up, so for games with encrypted names or objects turn `AutoDetect` off and set the layouts in the config. The generated SDK and MDK don't decrypt yet.
 
 With `AutoDetect` on, the name and object array layouts are read from the game itself instead of being picked by engine version. The detection covers the layouts used from UE 4.0 to 5.9:
 

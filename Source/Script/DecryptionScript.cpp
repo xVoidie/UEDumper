@@ -1,0 +1,187 @@
+#include "Script/DecryptionScript.hpp"
+
+#include "Core/Base/Logger.hpp"
+#include "Script/ProcessBindings.hpp"
+
+#include <sol/sol.hpp>
+
+#include <format>
+#include <mutex>
+#include <optional>
+#include <unordered_set>
+#include <vector>
+
+namespace
+{
+	struct ScriptState
+	{
+		sol::state lua;
+		std::vector<sol::protected_function> functions;
+		std::mutex mutex;
+		std::unordered_set<std::string> reportedHooks;
+	};
+
+	void ReportOnce(ScriptState& state, const std::string& hookName, const std::string& message)
+	{
+		if (!state.reportedHooks.insert(hookName).second)
+			return;
+
+		Logger::Log(LogLevel::Error, "DECRYPTION", "%s failed, the raw value is used: %s", hookName.c_str(), message.c_str());
+	}
+
+	std::string JoinArguments(const sol::variadic_args& arguments)
+	{
+		std::string line;
+
+		for (const auto& argument : arguments)
+		{
+			if (!line.empty())
+				line += '\t';
+
+			size_t length = 0;
+			const char* text = luaL_tolstring(argument.lua_state(), argument.stack_index(), &length);
+
+			line.append(text, length);
+			lua_pop(argument.lua_state(), 1);
+		}
+
+		return line;
+	}
+
+	std::optional<int64_t> ResultInteger(const sol::protected_function_result& result)
+	{
+		if (result.get_type() != sol::type::number)
+			return std::nullopt;
+
+		lua_State* luaState = result.lua_state();
+		lua_pushvalue(luaState, result.stack_index());
+
+		int isInteger = 0;
+		const auto integer = lua_tointegerx(luaState, -1, &isInteger);
+
+		lua_pop(luaState, 1);
+
+		if (!isInteger)
+			return std::nullopt;
+
+		return integer;
+	}
+
+	Decryption::ValueHook MakeValueHook(const std::shared_ptr<ScriptState>& state, const size_t functionIndex, const std::string& hookName)
+	{
+		return [state, functionIndex, hookName](const uint64_t value, const uint64_t address)
+		{
+			const std::scoped_lock lock(state->mutex);
+
+			const auto result = state->functions[functionIndex](static_cast<int64_t>(value), static_cast<int64_t>(address));
+
+			if (!result.valid())
+			{
+				const sol::error error = result;
+				ReportOnce(*state, hookName, error.what());
+
+				return value;
+			}
+
+			const auto integer = ResultInteger(result);
+			if (!integer)
+			{
+				ReportOnce(*state, hookName, "it has to return an integer");
+				return value;
+			}
+
+			return static_cast<uint64_t>(*integer);
+		};
+	}
+
+	Decryption::NameHook MakeNameHook(const std::shared_ptr<ScriptState>& state, const size_t functionIndex)
+	{
+		return [state, functionIndex](std::string bytes, const uint32_t index)
+		{
+			const std::scoped_lock lock(state->mutex);
+
+			const std::string hookName(Decryption::nameEntryHook);
+			const auto result = state->functions[functionIndex](bytes, index);
+
+			if (!result.valid())
+			{
+				const sol::error error = result;
+				ReportOnce(*state, hookName, error.what());
+
+				return bytes;
+			}
+
+			if (result.get_type() != sol::type::string)
+			{
+				ReportOnce(*state, hookName, "it has to return a string");
+				return bytes;
+			}
+
+			return result.get<std::string>();
+		};
+	}
+}
+
+std::filesystem::path DecryptionScript::ResolvePath(const std::string& script, const std::filesystem::path& configDirectory)
+{
+	const std::filesystem::path scriptPath(script);
+
+	return scriptPath.is_absolute() ? scriptPath : configDirectory / scriptPath;
+}
+
+std::expected<std::shared_ptr<Decryption>, std::string> DecryptionScript::Load(const EngineConfig& config, const std::filesystem::path& configDirectory, ScriptEngine::ProcessProvider processProvider)
+{
+	if (config.decryptionScript.empty())
+		return nullptr;
+
+	const auto scriptPath = ResolvePath(config.decryptionScript, configDirectory);
+
+	auto state = std::make_shared<ScriptState>();
+	auto& lua = state->lua;
+
+	lua.open_libraries(sol::lib::base, sol::lib::string, sol::lib::table, sol::lib::math, sol::lib::utf8);
+
+	ProcessBindings::Register(lua, processProvider);
+
+	lua.set_function("Log", [](const sol::variadic_args arguments)
+	                 { Logger::Log(LogLevel::Info, "DECRYPTION", "%s", JoinArguments(arguments).c_str()); });
+
+	lua["print"] = lua["Log"];
+
+	sol::table hooks = lua.create_named_table("Decrypt");
+
+	const auto result = lua.safe_script_file(scriptPath.string(), sol::script_pass_on_error);
+
+	if (!result.valid())
+	{
+		const sol::error error = result;
+		return std::unexpected(std::format("The decryption script {} failed: {}", scriptPath.string(), error.what()));
+	}
+
+	auto decryption = std::make_shared<Decryption>();
+
+	for (const auto& [key, value] : hooks)
+	{
+		if (!key.is<std::string>() || value.get_type() != sol::type::function)
+			return std::unexpected(std::format("{}: every Decrypt entry has to be Decrypt[\"Hook.Name\"] = function", scriptPath.string()));
+
+		const auto hookName = key.as<std::string>();
+		const size_t functionIndex = state->functions.size();
+
+		state->functions.push_back(value.as<sol::protected_function>());
+
+		if (hookName == Decryption::nameEntryHook)
+			decryption->SetNameHook(MakeNameHook(state, functionIndex));
+		else
+			decryption->SetHook(hookName, MakeValueHook(state, functionIndex, hookName));
+	}
+
+	std::string hookNames;
+
+	for (const auto& name : decryption->HookNames())
+		hookNames += (hookNames.empty() ? "" : ", ") + name;
+
+	Logger::Log(LogLevel::Info, "DECRYPTION", "Loaded %s: %s", scriptPath.string().c_str(), hookNames.empty() ? "no hooks" : hookNames.c_str());
+
+	return decryption;
+}

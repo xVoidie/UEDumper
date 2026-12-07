@@ -6,6 +6,7 @@
 #include "Core/Base/Logger.hpp"
 #include "Core/Dump/PackageGenerator.hpp"
 #include "Core/Project/ProjectFile.hpp"
+#include "Script/DecryptionScript.hpp"
 
 #include <format>
 #include <memory>
@@ -266,7 +267,15 @@ bool Session::CreateEngine(DumpProgress& jobProgress, std::string& error)
 	hasDump = false;
 	dumpGeneration++;
 
-	auto created = Engine::Create(*State::process, config);
+	auto decryption = DecryptionScript::Load(config, ConfigDirectory(), []() -> const Process*
+	                                         { return State::process ? &*State::process : nullptr; });
+	if (!decryption)
+	{
+		error = decryption.error();
+		return false;
+	}
+
+	auto created = Engine::Create(*State::process, config, std::move(*decryption));
 
 	if (!created)
 	{

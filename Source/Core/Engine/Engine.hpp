@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Engine/Decryption.hpp"
 #include "Core/Engine/EngineConfig.hpp"
 #include "Core/Layout/MemberOffsets.hpp"
 #include "Core/NamePool/NamePool.hpp"
@@ -20,7 +21,7 @@ class UClass;
 class Engine
 {
 public:
-	static std::expected<std::unique_ptr<Engine>, std::string> Create(const Process& process, EngineConfig config);
+	static std::expected<std::unique_ptr<Engine>, std::string> Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption = nullptr);
 
 	Engine(const Engine&) = delete;
 
@@ -42,7 +43,25 @@ public:
 
 	[[nodiscard]] bool UsesFieldProperties() const { return config.version >= EngineVersion::UE4_25; }
 
+	[[nodiscard]] const Decryption* GetDecryption() const { return decryption.get(); }
+
+	template <typename T>
+	[[nodiscard]] T ReadMember(const uint64_t objectAddress, const int& offset) const
+	{
+		const uint64_t memberAddress = objectAddress + offset;
+		const auto value = process.Read<T>(memberAddress);
+
+		return decryption ? decryption->ApplyMember(offset, value, memberAddress) : value;
+	}
+
+	[[nodiscard]] uint64_t Decrypt(const DecryptionPoint point, const uint64_t value, const uint64_t address) const
+	{
+		return decryption ? decryption->Apply(point, value, address) : value;
+	}
+
 	[[nodiscard]] FName ReadName(uint64_t address) const;
+
+	[[nodiscard]] FName DecodeName(const uint8_t* bytes, uint64_t address) const;
 
 	[[nodiscard]] UObject ObjectAt(int32_t index);
 
@@ -66,4 +85,5 @@ private:
 	ObjectArray objects;
 	std::string detectionSummary;
 	int processEventIndex = -1;
+	std::shared_ptr<Decryption> decryption;
 };
