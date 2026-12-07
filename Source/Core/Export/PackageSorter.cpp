@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace PackageSorter
@@ -242,85 +243,95 @@ namespace PackageSorter
 			return true;
 		}
 
+		enum class VisitState
+		{
+			Unvisited,
+			Visiting,
+			Done,
+		};
+
+		struct PackageGraph
+		{
+			std::vector<MergedPackage>& packages;
+			std::vector<std::vector<size_t>> dependencies;
+			std::vector<VisitState> states;
+			std::vector<MergedPackage*> orderedPackages;
+			std::vector<std::string> cyclicImports;
+		};
+
+		void VisitPackage(PackageGraph& graph, const size_t packageIndex)
+		{
+			graph.states[packageIndex] = VisitState::Visiting;
+
+			for (const size_t dependencyIndex : graph.dependencies[packageIndex])
+			{
+				if (graph.states[dependencyIndex] == VisitState::Unvisited)
+				{
+					VisitPackage(graph, dependencyIndex);
+					continue;
+				}
+
+				if (graph.states[dependencyIndex] == VisitState::Visiting)
+				{
+					graph.cyclicImports.push_back(
+					    graph.packages[packageIndex].package.packageName + " -> " + graph.packages[dependencyIndex].package.packageName);
+				}
+			}
+
+			graph.states[packageIndex] = VisitState::Done;
+			graph.orderedPackages.push_back(&graph.packages[packageIndex]);
+		}
+
 		std::vector<MergedPackage*> ReorderPackages(std::vector<MergedPackage>& mergedPackages, DumpProgress& progress)
 		{
 			Logger::Log(LogLevel::Info, "MDK GEN", "Reordering packages");
 
-			std::vector<MergedPackage*> orderedPackages;
+			std::unordered_map<const Reflection::Package*, size_t> owningPackages;
 
-			constexpr int oneThousand = 1000;
-			constexpr int maxIterations = 20 * oneThousand;
+			for (size_t packageIndex = 0; packageIndex < mergedPackages.size(); packageIndex++)
+			{
+				for (const auto* sourcePackage : mergedPackages[packageIndex].mergedPackages)
+					owningPackages.emplace(sourcePackage, packageIndex);
+			}
 
-			progress.Begin(maxIterations);
+			PackageGraph graph{ mergedPackages, std::vector<std::vector<size_t>>(mergedPackages.size()), std::vector<VisitState>(mergedPackages.size(), VisitState::Unvisited), {}, {} };
 
-			int iterations = 0;
-			bool didReordering = false;
+			for (size_t packageIndex = 0; packageIndex < mergedPackages.size(); packageIndex++)
+			{
+				auto& dependencies = graph.dependencies[packageIndex];
 
-			do
+				for (const auto* dependencyPackage : mergedPackages[packageIndex].package.dependencyPackages)
+				{
+					const auto owner = owningPackages.find(dependencyPackage);
+
+					if (owner == owningPackages.end() || owner->second == packageIndex)
+						continue;
+
+					if (std::ranges::find(dependencies, owner->second) == dependencies.end())
+						dependencies.push_back(owner->second);
+				}
+			}
+
+			graph.orderedPackages.reserve(mergedPackages.size());
+			progress.Begin(static_cast<int64_t>(mergedPackages.size()));
+
+			for (size_t packageIndex = 0; packageIndex < mergedPackages.size(); packageIndex++)
 			{
 				if (progress.IsCancelled())
 					return {};
 
-				iterations++;
+				if (graph.states[packageIndex] == VisitState::Unvisited)
+					VisitPackage(graph, packageIndex);
+
 				progress.Advance();
-				didReordering = false;
-
-				for (auto& current : mergedPackages)
-				{
-					Logger::Log(LogLevel::Info, "MDK GEN", "fixing package imports of %s", current.package.packageName.c_str());
-
-					auto currentIt = std::ranges::find(orderedPackages, &current);
-
-					if (currentIt == orderedPackages.end())
-					{
-						orderedPackages.push_back(&current);
-						currentIt = orderedPackages.end() - 1;
-					}
-
-					for (const auto* neighbour : current.package.dependencyPackages)
-					{
-						for (auto& candidate : mergedPackages)
-						{
-							if (std::ranges::find(candidate.mergedPackages, neighbour) == candidate.mergedPackages.end())
-								continue;
-
-							const auto neededIt = std::ranges::find(orderedPackages, &candidate);
-
-							if (neededIt <= currentIt)
-								continue;
-
-							didReordering = true;
-
-							if (neededIt == orderedPackages.end())
-							{
-								orderedPackages.insert(currentIt, &candidate);
-								currentIt = std::ranges::find(orderedPackages, &current);
-								break;
-							}
-
-							auto* movedPackage = *neededIt;
-
-							orderedPackages.erase(neededIt);
-							currentIt = std::ranges::find(orderedPackages, &current);
-							orderedPackages.insert(currentIt, movedPackage);
-							currentIt = std::ranges::find(orderedPackages, &current);
-							break;
-						}
-					}
-				}
-			} while (didReordering && iterations < maxIterations);
-
-			const double thousands = static_cast<double>(iterations) / oneThousand;
-
-			if (didReordering)
-				Logger::Log(LogLevel::Error, "MDK GEN", "Unable to resolve cyclic import dependencies after %.2fK iterations", thousands);
-			else
-			{
-				Logger::Log(LogLevel::Info, "MDK GEN", "Converged imports after %.2fK iterations", thousands);
-				progress.Finish();
 			}
 
-			return orderedPackages;
+			for (const auto& cyclicImport : graph.cyclicImports)
+				Logger::Log(LogLevel::Error, "MDK GEN", "Cyclic package import %s, the dependency is included after its user", cyclicImport.c_str());
+
+			progress.Finish();
+
+			return graph.orderedPackages;
 		}
 	}
 

@@ -112,6 +112,9 @@ namespace
 		if (!argumentName.empty() && ToLower(argumentName).starts_with(lowerComm))
 			return argumentName;
 
+		if (ToLower(argumentName).ends_with(".exe"))
+			return argumentName;
+
 		return comm;
 	}
 
@@ -221,6 +224,42 @@ namespace
 		return (signature & 0xFFFF) == 0x5A4D || signature == 0x464C457F;
 	}
 
+	bool IsWineExecutableImage(const uint32_t processId, const Mapping& mapping)
+	{
+		constexpr uint32_t peSignature = 0x4550;
+		constexpr uint16_t dllCharacteristic = 0x2000;
+		constexpr uint16_t pe32PlusMagic = 0x20B;
+
+		if (!mapping.path.starts_with("/memfd:") || mapping.fileOffset != 0)
+			return false;
+
+		uint16_t dosSignature = 0;
+		uint32_t peOffset = 0;
+
+		if (!ReadChunk(processId, mapping.start, &dosSignature, sizeof(dosSignature)) || dosSignature != 0x5A4D)
+			return false;
+
+		if (!ReadChunk(processId, mapping.start + 0x3C, &peOffset, sizeof(peOffset)))
+			return false;
+
+		const uint64_t peHeader = mapping.start + peOffset;
+
+		uint32_t signature = 0;
+		uint16_t characteristics = 0;
+		uint16_t optionalMagic = 0;
+		uint64_t imageBase = 0;
+
+		const bool headerRead = ReadChunk(processId, peHeader, &signature, sizeof(signature)) &&
+		                        ReadChunk(processId, peHeader + 22, &characteristics, sizeof(characteristics)) &&
+		                        ReadChunk(processId, peHeader + 24, &optionalMagic, sizeof(optionalMagic)) &&
+		                        ReadChunk(processId, peHeader + 48, &imageBase, sizeof(imageBase));
+
+		if (!headerRead || signature != peSignature || optionalMagic != pe32PlusMagic)
+			return false;
+
+		return !(characteristics & dllCharacteristic) && imageBase == mapping.start;
+	}
+
 	uint64_t FindMainModuleBase(
 	    const uint32_t processId, const std::vector<Mapping>& mappings, const std::string& processName)
 	{
@@ -242,6 +281,12 @@ namespace
 
 			return lowest;
 		};
+
+		const uint64_t wineImage = lowestImage([&](const Mapping& mapping)
+		                                       { return IsWineExecutableImage(processId, mapping); });
+
+		if (wineImage)
+			return wineImage;
 
 		const uint64_t namedImage = lowestImage([&](const Mapping& mapping)
 		                                        { return NameMatches(BaseName(mapping.path), wantedLower); });
@@ -320,6 +365,9 @@ std::expected<Process, AttachError> Process::Attach(const uint32_t processId)
 	}
 
 	process.mainImage.baseAddress = mainModuleBase;
+
+	if (process.mainImage.path.starts_with("/memfd:"))
+		process.mainImage.name = process.processName;
 
 	const uint64_t imageSize = process.ReadImageSize(mainModuleBase);
 

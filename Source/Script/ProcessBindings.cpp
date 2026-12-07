@@ -254,14 +254,14 @@ void ProcessBindings::Register(sol::state& lua, const ScriptEngine::ProcessProvi
 	BindValueAccess<uint8_t>(processTable, "U8", attachedProcess);
 	BindValueAccess<uint16_t>(processTable, "U16", attachedProcess);
 	BindValueAccess<uint32_t>(processTable, "U32", attachedProcess);
-	BindValueAccess<uint64_t>(processTable, "U64", attachedProcess);
+	BindValueAccess<int64_t>(processTable, "U64", attachedProcess);
 	BindValueAccess<int8_t>(processTable, "I8", attachedProcess);
 	BindValueAccess<int16_t>(processTable, "I16", attachedProcess);
 	BindValueAccess<int32_t>(processTable, "I32", attachedProcess);
 	BindValueAccess<int64_t>(processTable, "I64", attachedProcess);
 	BindValueAccess<float>(processTable, "Float", attachedProcess);
 	BindValueAccess<double>(processTable, "Double", attachedProcess);
-	BindValueAccess<uint64_t>(processTable, "Pointer", attachedProcess);
+	BindValueAccess<int64_t>(processTable, "Pointer", attachedProcess);
 
 	processTable.set_function(
 	    "ReadBytes",
