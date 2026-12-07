@@ -26,9 +26,7 @@ namespace
 	struct MemberRow
 	{
 		Rml::String member;
-		Rml::String layout;
 		Rml::String game;
-		bool changed = false;
 	};
 
 	constexpr std::string_view autoVersionName = "Auto";
@@ -107,35 +105,26 @@ namespace
 		return offset;
 	}
 
-	std::vector<std::pair<std::string, int>> LayoutValues(EngineConfig config, const EngineVersion version)
+	std::vector<std::string> MemberOrder(const EngineConfig& config)
 	{
-		config.version = version;
-		config.measuredMemberOffsets.clear();
+		std::vector<std::string> memberPaths;
 
-		auto offsets = MemberOffsets::Compute(config);
+		MemberOffsets::Compute(config).ForEach([&memberPaths](const std::string_view className, const std::string_view memberName, const int&)
+		                                       { memberPaths.push_back(std::format("{}.{}", className, memberName)); });
 
-		std::vector<std::pair<std::string, int>> values;
-
-		offsets.ForEach([&values](const std::string_view className, const std::string_view memberName, const int& offset)
-		                { values.emplace_back(std::format("{}.{}", className, memberName), offset); });
-
-		return values;
+		return memberPaths;
 	}
 
-	void FillMemberRows(const std::map<std::string, int>& gameValues, const std::vector<std::pair<std::string, int>>& layoutValues)
+	void FillMemberRows(const std::map<std::string, int>& gameValues, const std::vector<std::string>& memberOrder)
 	{
 		memberRows.clear();
 
-		for (const auto& [memberPath, layout] : layoutValues)
+		for (const auto& memberPath : memberOrder)
 		{
 			const auto game = gameValues.find(memberPath);
 
-			if (game == gameValues.end())
-				continue;
-
-			const bool changed = layout != game->second;
-
-			memberRows.push_back({ memberPath, changed ? std::format("layout 0x{:X}", layout) : "", std::format("0x{:X}", game->second), changed });
+			if (game != gameValues.end())
+				memberRows.push_back({ memberPath, std::format("0x{:X}", game->second) });
 		}
 	}
 
@@ -401,9 +390,7 @@ void EngineConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 	if (auto handle = constructor.RegisterStruct<MemberRow>())
 	{
 		handle.RegisterMember("member", &MemberRow::member);
-		handle.RegisterMember("layout", &MemberRow::layout);
 		handle.RegisterMember("game", &MemberRow::game);
-		handle.RegisterMember("changed", &MemberRow::changed);
 	}
 
 	constructor.RegisterArray<std::vector<MemberRow>>();
@@ -450,16 +437,12 @@ void EngineConfigDialog::Open()
 	drawTransitionIndexText = IndexText(config.drawTransitionIndex);
 
 	measuredMembers = config.autoVersion ? config.measuredMemberOffsets : std::map<std::string, int>();
-	FillMemberRows(measuredMembers, LayoutValues(config, config.version));
-
-	const auto versionText = EngineVersionName(config.version);
+	memberRows.clear();
 
 	if (!config.autoVersion)
 		memberCaption = PresetCaption(config.version);
-	else if (measuredMembers.empty())
-		memberCaption = std::format("None measured so far differ from the {} layout. Find offsets measures them in the game now.", versionText);
 	else
-		memberCaption = std::format("Measured in the game where they differ from the {} layout.", versionText);
+		memberCaption = "Measured in the game when dumping; Find offsets measures them now.";
 
 	decryptionScriptText = config.decryptionScript;
 	detectObjectArray = config.detectObjectArray;
@@ -511,10 +494,9 @@ void EngineConfigDialog::Update()
 		findStatus += " " + missingText;
 
 	const auto foundVersion = search.version.value_or(searchedConfig->version);
-	const auto versionText = EngineVersionName(foundVersion);
 
 	if (searchedConfig->autoVersion && search.version)
-		findStatus = std::format("Detected Unreal Engine {}. {}", versionText, findStatus);
+		findStatus = std::format("Detected Unreal Engine {}. {}", EngineVersionName(foundVersion), findStatus);
 
 	if (!searchedConfig->autoVersion)
 	{
@@ -528,9 +510,14 @@ void EngineConfigDialog::Update()
 		auto gameValues = search.memberOffsets;
 		gameValues.insert(search.changedMemberOffsets.begin(), search.changedMemberOffsets.end());
 
-		FillMemberRows(gameValues, LayoutValues(*searchedConfig, foundVersion));
+		FillMemberRows(gameValues, MemberOrder(*searchedConfig));
 
-		memberCaption = std::format("{} measured in the game, {} differ from the {} layout; Save keeps those.", search.memberOffsets.size(), search.changedMemberOffsets.size(), versionText);
+		std::string notFoundText;
+
+		for (const auto& memberPath : search.notFoundMembers)
+			notFoundText += (notFoundText.empty() ? "" : ", ") + memberPath;
+
+		memberCaption = notFoundText.empty() ? std::format("{} measured in the game; Save keeps them.", search.memberOffsets.size()) : std::format("{} measured in the game; Save keeps them. Not found: {}.", search.memberOffsets.size(), notFoundText);
 	}
 	else
 	{

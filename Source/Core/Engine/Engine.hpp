@@ -47,6 +47,8 @@ public:
 
 	[[nodiscard]] const std::map<std::string, int>& MeasuredMembers() const { return measuredMembers; }
 
+	[[nodiscard]] const std::vector<std::string>& NotFoundMembers() const { return notFoundMembers; }
+
 	[[nodiscard]] int ProcessEventIndex() const { return processEventIndex; }
 
 	[[nodiscard]] bool UsesFieldProperties() const { return config.version >= EngineVersion::UE4_25; }
@@ -101,6 +103,7 @@ private:
 	std::vector<OffsetFinder::FoundOffset> foundOffsets;
 	std::vector<std::string> offsetFailures;
 	std::map<std::string, int> measuredMembers;
+	std::vector<std::string> notFoundMembers;
 	int processEventIndex = -1;
 	std::shared_ptr<Decryption> decryption;
 };

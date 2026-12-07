@@ -29,6 +29,7 @@ namespace OffsetFinder
 		std::vector<std::string> failures;
 		std::map<std::string, int> memberOffsets;
 		std::map<std::string, int> changedMemberOffsets;
+		std::vector<std::string> notFoundMembers;
 		std::optional<EngineVersion> version;
 	};
 
