@@ -87,17 +87,15 @@ std::optional<uint64_t> Engine::ResolveGlobal(const Process& process, const Engi
 
 std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption)
 {
-	bool versionFound = true;
-
 	if (config.autoVersion)
 	{
 		const auto version = VersionDetection::Run(process);
 
+		config.versionFound = version.has_value();
+
 		if (!version)
 		{
-			versionFound = false;
-
-			Logger::Log(LogLevel::Warning, "DETECTION", "%s The property layout is read from the game instead.", version.error().c_str());
+			Logger::Log(LogLevel::Info, "DETECTION", "%s Layouts and member offsets are read from the game.", version.error().c_str());
 		}
 		else if (*version != config.version)
 		{
@@ -212,7 +210,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 		const bool familyDiffers = detection.usesFieldProperties != (config.version >= EngineVersion::UE4_25);
 
-		if (!versionFound && detection.objectsRecognized && familyDiffers)
+		if (!config.versionFound && detection.objectsRecognized && familyDiffers)
 		{
 			config.version = detection.usesFieldProperties ? EngineVersion::UE4_27 : EngineVersion::UE4_24;
 
@@ -222,9 +220,9 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 			detection = MemberDetection::Run(process, objectAddresses, names, config.version >= EngineVersion::UE4_25, skippedMembers, offsets);
 		}
 
-		if (!versionFound && detection.objectsRecognized)
+		if (!config.versionFound && detection.objectsRecognized)
 		{
-			const auto familySummary = std::format("Properties are {}: using the Unreal Engine {} layout as the base.", detection.usesFieldProperties ? "FFields" : "UObjects",
+			const auto familySummary = std::format("Version unknown, properties are {}: offsets that aren't measured come from the {} layout.", detection.usesFieldProperties ? "FFields" : "UObjects",
 			                                       EngineVersionName(config.version));
 
 			Logger::Log(LogLevel::Info, "DETECTION", "%s", familySummary.c_str());

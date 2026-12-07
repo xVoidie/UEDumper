@@ -34,7 +34,9 @@ namespace
 		if (Session::GetConfigSource() == Session::ConfigSource::None)
 			return "No engine config";
 
-		return "Unreal Engine " + std::string(EngineVersionName(Session::Config().version));
+		const auto& config = Session::Config();
+
+		return config.versionFound || !config.autoVersion ? "Unreal Engine " + config.VersionName() : std::string("Unreal Engine, version unknown");
 	}
 
 	Rml::String EngineShortName()
@@ -42,7 +44,9 @@ namespace
 		if (Session::GetConfigSource() == Session::ConfigSource::None)
 			return {};
 
-		return "UE " + std::string(EngineVersionName(Session::Config().version));
+		const auto& config = Session::Config();
+
+		return config.versionFound || !config.autoVersion ? "UE " + config.VersionName() : std::string("UE");
 	}
 
 	void UpdateToast()

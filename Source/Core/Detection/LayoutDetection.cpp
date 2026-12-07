@@ -90,7 +90,9 @@ std::string LayoutDetection::Run(const Process& process, const uint64_t gNames, 
 
 		config.namePool = nameLayout;
 
-		NameFlagsDetection::DetectNameFlags(process, objects, nameOffset, config.version, config.features);
+		const bool outlineNumberPossible = !config.versionFound || config.version >= EngineVersion::UE5_01;
+
+		NameFlagsDetection::DetectNameFlags(process, objects, nameOffset, outlineNumberPossible, config.features);
 	}
 
 	std::string summary = DescribeLayouts(config);

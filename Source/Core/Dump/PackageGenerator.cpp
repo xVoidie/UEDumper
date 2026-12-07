@@ -640,7 +640,7 @@ namespace PackageGenerator
 		if (!CacheNames(engine, objectAddresses, progress))
 			return false;
 
-		const bool usesLowercaseStruct = engine.Config().version == EngineVersion::UE4_25 && engine.FindClass("struct").has_value();
+		const bool usesLowercaseStruct = !engine.FindClass("Struct").has_value() && engine.FindClass("struct").has_value();
 		const std::string_view structClassName = usesLowercaseStruct ? "struct" : "Struct";
 
 		Logger::Log(LogLevel::Debug, "ENGINECORE", "reading overriding structs....");

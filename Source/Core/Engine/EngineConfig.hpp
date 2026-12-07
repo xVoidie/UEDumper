@@ -46,6 +46,7 @@ struct OffsetLocation
 struct EngineConfig
 {
 	bool autoVersion = true;
+	bool versionFound = true;
 	EngineVersion version = EngineVersion::UE4_27;
 	CompilerAbi abi = CompilerAbi::Msvc;
 	EngineFeatures features;
@@ -79,4 +80,6 @@ struct EngineConfig
 	[[nodiscard]] const OffsetLocation* FindOffset(const std::string& name) const;
 
 	void SetOffsetRva(const std::string& name, uint64_t rva);
+
+	[[nodiscard]] std::string VersionName() const { return autoVersion && !versionFound ? std::string("unknown") : std::string(EngineVersionName(version)); }
 };

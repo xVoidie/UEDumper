@@ -355,7 +355,7 @@ namespace IdaMappingGenerator
 			}
 		}
 
-		const std::string namesType = config.version >= EngineVersion::UE4_23 ? "FNamePool" : "TNameEntryArray";
+		const std::string namesType = config.namePool.kind == NamePoolKind::Pool ? "FNamePool" : "TNameEntryArray";
 
 		WriteGlobal(globals, strings, config, "GObjects", "TUObjectArray", "GObjects", imageSize);
 		WriteGlobal(globals, strings, config, "GNames", namesType, "GNames", imageSize);

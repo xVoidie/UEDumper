@@ -71,13 +71,16 @@ namespace
 
 		const auto versionText = engine["Version"].value_or(std::string("Auto"));
 		const bool autoVersion = versionText == "Auto";
-		const auto version = ParseEngineVersion(autoVersion ? engine["DetectedVersion"].value_or(std::string("4.27")) : versionText);
+		const bool hasBaseLayout = autoVersion && !engine["DetectedVersion"] && engine["BaseLayout"];
+		const auto versionKey = hasBaseLayout ? "BaseLayout" : "DetectedVersion";
+		const auto version = ParseEngineVersion(autoVersion ? engine[versionKey].value_or(std::string("4.27")) : versionText);
 
 		if (!version)
 			return std::unexpected(std::format("Engine.Version \"{}\" has to be \"Auto\" or a supported version (4.0 to 5.9)", versionText));
 
 		EngineConfig config;
 		config.autoVersion = autoVersion;
+		config.versionFound = !hasBaseLayout;
 		config.version = *version;
 
 		const auto abi = engine["Abi"].value_or(std::string("msvc"));
@@ -225,7 +228,7 @@ std::string EngineConfig::ToToml() const
 	};
 
 	if (autoVersion)
-		engine.insert("DetectedVersion", std::string(EngineVersionName(version)));
+		engine.insert(versionFound ? "DetectedVersion" : "BaseLayout", std::string(EngineVersionName(version)));
 
 	toml::table offsetTables;
 

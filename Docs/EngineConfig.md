@@ -5,6 +5,7 @@ Each game gets one `.toml` file describing its engine. Everything except `Offset
 [Engine]
 Version = "Auto"          # "Auto" detects it in the game and measures the member offsets; "4.0" to "5.9" uses that version's layout as is
 DetectedVersion = "5.3"   # written with Auto: the version found last, used when generating from a saved project
+BaseLayout = "4.24"       # written with Auto instead when the game has no version string: the layout for the offsets that aren't measured
 Abi = "msvc"              # or "itanium"
 CasePreservingName = false
 OutlineNumber = false
@@ -38,7 +39,7 @@ PointerXorKey = 0x0
 Script = "Decryption/Game.lua"  # relative to the Configs folder
 ```
 
-Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. With `Version = "Auto"`, the version is read from the engine's branch string in the game (`++UE4+Release-4.27`), and the member offsets are then measured on the live objects, so games that changed the engine's layout dump without hand-written offsets. `[MemberOffsets]` overrides single members and always wins; overridden members, and members the decryption script hooks, aren't measured.
+Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. With `Version = "Auto"`, the version is read from the engine's branch string in the game (`++UE4+Release-4.27`), and the member offsets are then measured on the live objects, so games that changed the engine's layout dump without hand-written offsets. The version itself isn't needed: when the game has no branch string, whether properties are UObjects or FFields is read from the objects, and the 4.24 or 4.27 layout only provides the offsets that aren't measured. `[MemberOffsets]` overrides single members and always wins; overridden members, and members the decryption script hooks, aren't measured.
 
 The measurement follows known objects and their relations:
 

@@ -9,5 +9,5 @@
 
 namespace NameFlagsDetection
 {
-	void DetectNameFlags(const Process& process, const std::vector<uint64_t>& objects, int nameOffset, EngineVersion version, EngineFeatures& features);
+	void DetectNameFlags(const Process& process, const std::vector<uint64_t>& objects, int nameOffset, bool outlineNumberPossible, EngineFeatures& features);
 }

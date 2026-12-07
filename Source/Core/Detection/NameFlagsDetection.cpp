@@ -7,7 +7,7 @@
 #include <array>
 #include <cstring>
 
-void NameFlagsDetection::DetectNameFlags(const Process& process, const std::vector<uint64_t>& objects, const int nameOffset, const EngineVersion version, EngineFeatures& features)
+void NameFlagsDetection::DetectNameFlags(const Process& process, const std::vector<uint64_t>& objects, const int nameOffset, const bool outlineNumberPossible, EngineFeatures& features)
 {
 	const int sampleCount = static_cast<int>(objects.size());
 
@@ -57,7 +57,6 @@ void NameFlagsDetection::DetectNameFlags(const Process& process, const std::vect
 		return;
 	}
 
-	const bool supportsOutlineNumber = version >= EngineVersion::UE5_01;
 	const bool hasTwelveByteName = outerAfterSixteenBytes > outerAfterEightBytes;
 	const bool secondIsDisplayIndex = matchingSecondIndex * 2 > sampleCount;
 
@@ -68,14 +67,14 @@ void NameFlagsDetection::DetectNameFlags(const Process& process, const std::vect
 	{
 		casePreserving = true;
 	}
-	else if (secondIsDisplayIndex && supportsOutlineNumber)
+	else if (secondIsDisplayIndex && outlineNumberPossible)
 	{
 		casePreserving = true;
 		outlineNumber = true;
 	}
 	else
 	{
-		outlineNumber = supportsOutlineNumber && smallSecondValue < std::max(1, sampleCount * 3 / 100);
+		outlineNumber = outlineNumberPossible && smallSecondValue < std::max(1, sampleCount * 3 / 100);
 	}
 
 	if (casePreserving != features.casePreservingName || outlineNumber != features.outlineNumber)

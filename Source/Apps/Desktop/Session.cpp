@@ -45,7 +45,7 @@ namespace
 
 	std::string EngineVersionText()
 	{
-		return "Unreal Engine " + std::string(EngineVersionName(config.version));
+		return config.versionFound || !config.autoVersion ? "Unreal Engine " + config.VersionName() : std::string("Unreal Engine, version unknown");
 	}
 }
 

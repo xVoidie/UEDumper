@@ -580,7 +580,7 @@ download-config:
 
 		if (saveFoundOffsets && !foundOffsets.empty())
 		{
-			auto savedConfig = config;
+			auto savedConfig = (*engine)->Config();
 
 			for (const auto& found : foundOffsets)
 				OffsetFinder::Apply(savedConfig, found);
@@ -594,7 +594,10 @@ download-config:
 		const int processEventIndex = (*engine)->ProcessEventIndex();
 		const auto processEventText = processEventIndex >= 0 ? std::format("0x{:X}", processEventIndex) : std::string("not found");
 
-		std::printf("Engine %s set up (%s): %s ProcessEvent index: %s.\n", std::string(EngineVersionName((*engine)->Config().version)).c_str(), Seconds(engineStart).c_str(), (*engine)->DetectionSummary().c_str(), processEventText.c_str());
+		const auto& engineConfig = (*engine)->Config();
+		const auto engineText = engineConfig.versionFound || !engineConfig.autoVersion ? "Engine " + engineConfig.VersionName() + " set up" : std::string("Engine set up, version unknown");
+
+		std::printf("%s (%s): %s ProcessEvent index: %s.\n", engineText.c_str(), Seconds(engineStart).c_str(), (*engine)->DetectionSummary().c_str(), processEventText.c_str());
 
 		return std::move(*engine);
 	}
@@ -982,7 +985,7 @@ download-config:
 			return exitFailure;
 		}
 
-		std::printf("Loaded %s: %zu packages, engine %s (%s)\n", projectPath.string().c_str(), database.Packages().size(), std::string(EngineVersionName(loaded->config.version)).c_str(), Seconds(loadStart).c_str());
+		std::printf("Loaded %s: %zu packages, engine %s (%s)\n", projectPath.string().c_str(), database.Packages().size(), loaded->config.VersionName().c_str(), Seconds(loadStart).c_str());
 
 		const auto outputDirectory = options.outputDirectory.empty() ? projectPath.parent_path() : options.outputDirectory;
 

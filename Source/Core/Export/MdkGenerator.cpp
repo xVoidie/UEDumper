@@ -334,7 +334,7 @@ namespace MdkGenerator
 			stream << "namespace GameInfo\n{\n";
 			stream << std::format("\tconstexpr const char* processName = \"{}\";\n", testTarget.processName);
 			stream << std::format("\tconstexpr uint64_t gWorldRva = 0x{:X};\n", testTarget.gWorldRva);
-			stream << std::format("\tconstexpr const char* engineVersion = \"{}\";\n", EngineVersionName(config.version));
+			stream << std::format("\tconstexpr const char* engineVersion = \"{}\";\n", config.VersionName());
 			stream << "}\n";
 
 			return true;
