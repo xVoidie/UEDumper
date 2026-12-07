@@ -203,7 +203,7 @@ namespace Reflection
 			if (!info || (info->kind != TypeKind::Struct && info->kind != TypeKind::Class))
 				return;
 
-			if (!info->structure->noFixedSize)
+			if (!info->structure->noFixedSize && info->structure->maxSize > 0)
 				member.size = info->structure->maxSize * (member.arrayDim <= 0 ? 1 : member.arrayDim);
 		};
 
@@ -380,6 +380,10 @@ namespace Reflection
 				{
 					auto& structure = structures[structIndex];
 					structure.owningPackage = &package;
+
+					std::ranges::stable_sort(structure.definedMembers, [](const Member& left, const Member& right)
+					                         { return left.offset != right.offset ? left.offset < right.offset : left.bitOffset < right.bitOffset; });
+
 					structure.owningVectorIndex = static_cast<int>(structIndex);
 					structure.supers.clear();
 					structure.superOfOthers.clear();

@@ -1,5 +1,6 @@
 #include "Core/Export/BasicType.hpp"
 
+#include <algorithm>
 #include <format>
 
 namespace BasicType
@@ -16,8 +17,29 @@ namespace BasicType
 		return text->structure->size;
 	}
 
-	std::vector<DefinedStruct> Definitions(const EngineConfig& config, const bool withRuntime, const int textSize)
+	int LazyObjectPtrSize(const Reflection::Database& database)
 	{
+		constexpr int taggedLazyObjectPtrSize = 0x1C;
+
+		for (const auto& package : database.Packages())
+		{
+			for (const auto* structure : package.combinedStructsAndClasses)
+			{
+				for (const auto& member : structure->definedMembers)
+				{
+					if (member.type.name == "TLazyObjectPtr" && !member.missed)
+						return member.size / std::max(member.arrayDim, 1);
+				}
+			}
+		}
+
+		return taggedLazyObjectPtrSize;
+	}
+
+	std::vector<DefinedStruct> Definitions(const EngineConfig& config, const bool withRuntime, const int textSize, const int lazyObjectPtrSize)
+	{
+		constexpr int untaggedLazyObjectPtrSize = 0x18;
+
 		std::vector<DefinedStruct> definedStructs;
 
 		DefinedStruct definedStruct;
@@ -340,8 +362,18 @@ public:
 		definedStructs.push_back(definedStruct);
 
 		definedStruct.name = "TLazyObjectPtr";
-		definedStruct.definition =
-		    R"(
+		definedStruct.definition = lazyObjectPtrSize == untaggedLazyObjectPtrSize ?
+		                                                                          R"(
+template<typename UEType>
+class TLazyObjectPtr
+{
+public:
+	FWeakObjectPtr WeakPtr;
+	FUniqueObjectGuid ObjectID;
+};
+)"
+		                                                                          :
+		                                                                          R"(
 template<typename UEType>
 class TLazyObjectPtr : public TPersistentObjectPtr<FUniqueObjectGuid>
 {

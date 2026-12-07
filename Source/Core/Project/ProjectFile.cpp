@@ -170,6 +170,7 @@ namespace
 			{ "in", structure.inherited },
 			{ "sz", structure.size },
 			{ "msz", structure.maxSize },
+			{ "nfs", structure.noFixedSize },
 			{ "mal", structure.minAlignment },
 			{ "uc", structure.unknownCount },
 			{ "m", std::move(members) },
@@ -188,6 +189,7 @@ namespace
 		structure.inherited = object.at("in").get<bool>();
 		structure.size = object.at("sz").get<int>();
 		structure.maxSize = object.at("msz").get<int>();
+		structure.noFixedSize = object.value("nfs", false);
 		structure.minAlignment = object.value("mal", 0);
 		structure.unknownCount = object.at("uc").get<int>();
 

@@ -432,7 +432,7 @@ namespace SdkGenerator
 					else if (isOut && !isConst)
 						parameterPlan.declarationType = parameterPlan.storageType + "&";
 					else if (isReference && isConst)
-						parameterPlan.declarationType = "const " + parameterPlan.storageType + "&";
+						parameterPlan.declarationType = parameterPlan.storageType.ends_with('*') ? parameterPlan.storageType + " const&" : "const " + parameterPlan.storageType + "&";
 					else
 						parameterPlan.declarationType = parameterPlan.storageType;
 
@@ -963,7 +963,7 @@ namespace SdkGenerator
 				return false;
 			}
 
-			const auto definitions = BasicType::Definitions(config, withRuntime, BasicType::TextSize(database));
+			const auto definitions = BasicType::Definitions(config, withRuntime, BasicType::TextSize(database), BasicType::LazyObjectPtrSize(database));
 			std::vector<std::string> missingDefinitions = database.UnknownTypes();
 
 			for (const auto& definition : definitions)

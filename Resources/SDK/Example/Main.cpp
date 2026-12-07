@@ -8,6 +8,18 @@
 
 namespace
 {
+	template <typename Library>
+	void LogEngineVersion(std::ofstream& log)
+	{
+		if constexpr (requires { Library::GetEngineVersion(); })
+		{
+			const auto engineVersion = Library::GetEngineVersion();
+
+			if (engineVersion.IsValid())
+				log << "Engine version: " << engineVersion.ToString() << std::endl;
+		}
+	}
+
 	DWORD WINAPI Run(LPVOID module)
 	{
 		std::ofstream log("SDKExample.log");
@@ -20,10 +32,7 @@ namespace
 				log << index << ": " << object->GetPathName() << std::endl;
 		}
 
-		const auto engineVersion = UKismetSystemLibrary::GetEngineVersion();
-
-		if (engineVersion.IsValid())
-			log << "Engine version: " << engineVersion.ToString() << std::endl;
+		LogEngineVersion<UKismetSystemLibrary>(log);
 
 		log.close();
 
