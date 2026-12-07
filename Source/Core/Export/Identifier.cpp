@@ -31,4 +31,27 @@ namespace Identifier
 
 		return result;
 	}
+
+	std::string EnumValue(const std::string_view type, const int64_t value)
+	{
+		const int bits = type.ends_with("8_t") ? 8 : type.ends_with("16_t") ? 16
+		                                         : type.ends_with("32_t")   ? 32
+		                                                                    : 64;
+		const int unusedBits = 64 - bits;
+
+		if (type.starts_with("u"))
+		{
+			const uint64_t unsignedValue = static_cast<uint64_t>(value) << unusedBits >> unusedBits;
+			const bool needsSuffix = unsignedValue > static_cast<uint64_t>(INT64_MAX);
+
+			return std::to_string(unsignedValue) + (needsSuffix ? "ull" : "");
+		}
+
+		const int64_t signedValue = static_cast<int64_t>(static_cast<uint64_t>(value) << unusedBits) >> unusedBits;
+
+		if (signedValue == INT64_MIN)
+			return "(-9223372036854775807ll - 1)";
+
+		return std::to_string(signedValue);
+	}
 }

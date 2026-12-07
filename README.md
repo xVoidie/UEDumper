@@ -277,10 +277,24 @@ end
 | `GNames.EntryAddress` | `function(entryAddress, index)`: where the entry of that name index is (0 when no block was found), for pools that compute entry pointers differently. The header and name hooks still run on that entry |
 | `GNames.Resolve` | `function(index)`: the whole name as a string, or nil to read it from the pool as usual |
 | `FName.Header` | The 16-bit name pool entry header (wide flag and length) |
+| `FName.Character` | `function(character, position, length, wide)`: one name character before UTF-16 decoding (a byte, or a 16-bit unit when `wide` is true), its position and the name's length in characters; returns the decrypted character. Runs before `FName.Entry`. Older name arrays pass the whole 1024-byte buffer |
 | `FName.Entry` | `function(bytes, index)`: the raw name bytes before UTF-16 decoding (the whole 1024-byte buffer for the older name arrays, cut at the first zero afterwards) |
 | `GWorld` | The world pointer read from GWorld |
 
-Hooks run in their own Lua state with the `Process` functions, `Bits`, `Hex` and `Log`, and are called one at a time; Lua tables keep state between calls, such as per-object caches of decrypted headers. An unknown hook name stops the engine setup; a hook that fails or returns the wrong type is logged once and the raw value is used. Apart from the two address hooks, layout auto-detection reads raw values, so for games with encrypted names or objects turn `AutoDetect` off and set the layouts in the config. The generated SDK and MDK don't decrypt yet.
+Hooks run in their own Lua state with the `Process` functions, `Bits`, `Hex` and `Log`, and are called one at a time; Lua tables keep state between calls, such as per-object caches of decrypted headers. An unknown hook name stops the engine setup; a hook that fails or returns the wrong type is logged once and the raw value is used. Apart from the two address hooks, layout auto-detection reads raw values, so for games with encrypted names or objects turn `AutoDetect` off and set the layouts in the config. The generated SDK doesn't decrypt yet.
+
+#### Decryption in the MDK
+When the config has a decryption script, generating the MDK translates it to C++ into `Runtime/Decryption.hpp`. The translation fails the MDK with the line and the reason when the script uses something outside this subset:
+
+- Integers are 64-bit with Lua's wrap-around, shift, comparison, `//` and `%` rules; booleans; tables of integers indexed by integers (`{}`, `{1, 2}`, `t[k]`, `t[k] = v`, `t[k] = nil`, `t[k] == nil`). No floats, strings, `/`, `^`, `..` or `#`.
+- `if`, `while`, numeric `for` with a constant step, `do`, `break`, `return` with several values, and `a and b or c` as a conditional value. Conditions have to be booleans.
+- Functions are defined at the top of the script, take integers, and can't call themselves. Hooks are assigned at the top as `Decrypt["Name"] = function(...)`.
+- `Process.Base`, `Process.Read*` (integer reads), the `Bits` functions except `Pshufb`, `math.min` and `math.max`. `Log` and `print` calls are dropped.
+- Top-level constants become `constexpr`; other top-level code runs once in `MDKDecryption::Initialize()`.
+
+`GNames.Resolve` and `FName.Entry` work on strings and can't be translated; decrypt names with `FName.Character` instead. The members the MDK reads (`UObject.ClassPrivate`, FName members and any other hooked member) carry their decrypt function, so `Get` returns decrypted values.
+
+The MDK also gets `Runtime/Runtime.hpp` (`MDKRuntime`), which reads GObjects and GNames through the same hooks: `Initialize`, `ObjectCount`, `ObjectAt`, `Objects`, `ResolveName`, `NameOf`, `PathName`, `FullName`, `ClassOf`, `OuterOf`, `IsA`, `FindObject(path)`, `FindObject<T>(path)`, `FindObjectsOfClass` and `FindWorld`. `FindWorld` uses GWorld when it is set, and otherwise searches GObjects for a `World` whose `LevelCollections` holds levels, for games that encrypt GWorld. The MDK test program uses it when neither `--gworld` nor `--world` is given.
 
 With `AutoDetect` on, the name and object array layouts are read from the game itself instead of being picked by engine version. The detection covers the layouts used from UE 4.0 to 5.9:
 

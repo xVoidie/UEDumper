@@ -9,6 +9,8 @@
 
 namespace LuaSyntax
 {
+	struct Statement;
+
 	enum class ExpressionKind
 	{
 		Nil,
@@ -24,6 +26,8 @@ namespace LuaSyntax
 		MethodCall,
 		Unary,
 		Binary,
+		Function,
+		Table,
 	};
 
 	struct Expression
@@ -34,6 +38,7 @@ namespace LuaSyntax
 		int64_t integer = 0;
 		double number = 0.0;
 		std::vector<std::unique_ptr<Expression>> operands;
+		std::shared_ptr<Statement> function;
 	};
 
 	using ExpressionPointer = std::unique_ptr<Expression>;
@@ -52,8 +57,6 @@ namespace LuaSyntax
 		Return,
 		Break,
 	};
-
-	struct Statement;
 
 	using Block = std::vector<std::unique_ptr<Statement>>;
 

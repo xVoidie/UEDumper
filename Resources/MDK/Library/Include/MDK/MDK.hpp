@@ -18,6 +18,7 @@ struct MDKMemberInfo
 	int size = 0;
 	bool isBit = false;
 	int bitField = 0;
+	uint64_t (*decrypt)(uint64_t value, uint64_t address) = nullptr;
 };
 
 class MDKBase
@@ -80,7 +81,20 @@ public:
 				return value;
 			}
 
-			std::memcpy(&value, source, std::min(sizeof(T), static_cast<size_t>(member.size)));
+			const size_t valueSize = std::min(sizeof(T), static_cast<size_t>(member.size));
+
+			if (member.decrypt && static_cast<size_t>(member.size) <= sizeof(uint64_t))
+			{
+				uint64_t raw = 0;
+				std::memcpy(&raw, source, static_cast<size_t>(member.size));
+
+				raw = member.decrypt(raw, Address() + static_cast<uint64_t>(member.offset));
+				std::memcpy(&value, &raw, valueSize);
+
+				return value;
+			}
+
+			std::memcpy(&value, source, valueSize);
 
 			return value;
 		}

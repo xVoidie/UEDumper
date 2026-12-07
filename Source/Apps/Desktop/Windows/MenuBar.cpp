@@ -11,6 +11,7 @@
 #include "Core/Export/FeatureFlags.hpp"
 #include "Core/Export/MdkGenerator.hpp"
 #include "Core/Export/SdkGenerator.hpp"
+#include "Script/Export/DecryptionExporter.hpp"
 #include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
@@ -71,16 +72,26 @@ namespace
 		    "SDK written to " + (Session::ProjectDirectory() / SdkGenerator::OutputFolderName(featureFlags)).string());
 	}
 
-	MdkGenerator::TestTarget MdkTestTarget()
+	std::expected<MdkGenerator::TestTarget, std::string> MdkTestTarget()
 	{
 		MdkGenerator::TestTarget testTarget;
 
 		const auto* engine = Session::GetEngine();
+		const auto* process = engine ? &engine->GetProcess() : nullptr;
 
-		if (engine)
-			testTarget.processName = engine->GetProcess().Name();
+		if (process)
+			testTarget.processName = process->Name();
 
-		testTarget.gWorldRva = Engine::ResolveRva(Session::Config(), engine ? &engine->GetProcess() : nullptr, "GWorld");
+		testTarget.gWorldRva = Engine::ResolveRva(Session::Config(), process, "GWorld");
+		testTarget.gObjectsRva = Engine::ResolveRva(Session::Config(), process, "GObjects");
+		testTarget.gNamesRva = Engine::ResolveRva(Session::Config(), process, "GNames");
+
+		auto decryption = DecryptionExporter::TranslateForConfig(Session::Config(), Session::ConfigDirectory());
+
+		if (!decryption)
+			return std::unexpected(decryption.error());
+
+		testTarget.decryption = std::move(*decryption);
 
 		return testTarget;
 	}
@@ -90,7 +101,15 @@ namespace
 		RunExport(
 		    "Generating MDK", [](DumpProgress& progress, std::string& error)
 		    {
-			    if (MdkGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), MdkTestTarget(), progress))
+			    const auto testTarget = MdkTestTarget();
+
+			    if (!testTarget)
+			    {
+				    error = testTarget.error();
+				    return false;
+			    }
+
+			    if (MdkGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), *testTarget, progress))
 				    return true;
 
 			    error = "Writing the MDK failed. The log has the details.";

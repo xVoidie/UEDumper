@@ -315,7 +315,7 @@ namespace SdkGenerator
 
 						usedNames.push_back(name);
 
-						stream << std::format("\t{:<80} = {}{}", name, static_cast<int32_t>(memberValue), memberNumber == enumeration.members.size() ? "" : ",") << std::endl;
+						stream << std::format("\t{:<80} = {}{}", name, Identifier::EnumValue(enumeration.type, memberValue), memberNumber == enumeration.members.size() ? "" : ",") << std::endl;
 					}
 
 					stream << "};\n\n";

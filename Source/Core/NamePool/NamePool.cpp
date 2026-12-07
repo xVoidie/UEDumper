@@ -134,6 +134,7 @@ std::string NamePool::ReadPoolEntry(const uint32_t index) const
 	std::string bytes(static_cast<size_t>(length) * (isWide ? sizeof(char16_t) : sizeof(char)), '\0');
 	process.Read(entry + sizeof(header), bytes.data(), bytes.size());
 
+	bytes = DecryptCharacters(std::move(bytes), isWide);
 	bytes = DecryptName(std::move(bytes), index);
 
 	if (!isWide)
@@ -176,6 +177,7 @@ std::string NamePool::ReadLegacyEntry(const uint32_t index) const
 	std::string name(legacyNameLength, '\0');
 	process.Read(entry + layout.legacyNameOffset, name.data(), name.size());
 
+	name = DecryptCharacters(std::move(name), false);
 	name = DecryptName(std::move(name), index);
 	name.resize(strnlen(name.data(), name.size()));
 
@@ -192,6 +194,26 @@ uint64_t NamePool::ReadPointer(const DecryptionPoint point, const uint64_t point
 uint64_t NamePool::EntryAddress(const uint64_t defaultEntry, const uint32_t index) const
 {
 	return decryption ? decryption->Apply(DecryptionPoint::GNamesEntryAddress, defaultEntry, index) : defaultEntry;
+}
+
+std::string NamePool::DecryptCharacters(std::string bytes, const bool wide) const
+{
+	if (!decryption || !decryption->HasCharacterHook())
+		return bytes;
+
+	const size_t characterSize = wide ? sizeof(char16_t) : sizeof(char);
+	const size_t length = bytes.size() / characterSize;
+
+	for (size_t position = 0; position < length; position++)
+	{
+		uint64_t character = 0;
+		std::memcpy(&character, bytes.data() + position * characterSize, characterSize);
+
+		character = decryption->ApplyCharacter(character, position, length, wide);
+		std::memcpy(bytes.data() + position * characterSize, &character, characterSize);
+	}
+
+	return bytes;
 }
 
 std::string NamePool::DecryptName(std::string bytes, const uint32_t index) const

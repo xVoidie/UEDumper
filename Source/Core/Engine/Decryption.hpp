@@ -41,6 +41,8 @@ public:
 
 	using ResolveHook = std::function<std::optional<std::string>(uint32_t index)>;
 
+	using CharacterHook = std::function<uint64_t(uint64_t character, uint64_t position, uint64_t length, bool wide)>;
+
 	static constexpr std::array<std::string_view, static_cast<size_t>(DecryptionPoint::Count)> pointNames{
 		"GObjects.Address",
 		"GObjects.Objects",
@@ -62,11 +64,15 @@ public:
 
 	static constexpr std::string_view resolveHookName = "GNames.Resolve";
 
+	static constexpr std::string_view characterHookName = "FName.Character";
+
 	void SetHook(const std::string& name, ValueHook hook);
 
 	void SetNameHook(NameHook hook);
 
 	void SetResolveHook(ResolveHook hook);
+
+	void SetCharacterHook(CharacterHook hook);
 
 	[[nodiscard]] std::vector<std::string> Bind(MemberOffsets& offsets);
 
@@ -106,6 +112,10 @@ public:
 
 	[[nodiscard]] std::string ApplyName(std::string bytes, const uint32_t index) const { return nameHook ? nameHook(std::move(bytes), index) : bytes; }
 
+	[[nodiscard]] bool HasCharacterHook() const { return static_cast<bool>(characterHook); }
+
+	[[nodiscard]] uint64_t ApplyCharacter(const uint64_t character, const uint64_t position, const uint64_t length, const bool wide) const { return characterHook(character, position, length, wide); }
+
 	[[nodiscard]] std::optional<std::string> Resolve(const uint32_t index) const { return resolveHook ? resolveHook(index) : std::nullopt; }
 
 private:
@@ -114,4 +124,5 @@ private:
 	std::unordered_map<const int*, ValueHook> memberHooks;
 	NameHook nameHook;
 	ResolveHook resolveHook;
+	CharacterHook characterHook;
 };

@@ -5,6 +5,7 @@
 #define MDK_HAS_GAME_INFO 1
 #else
 #define MDK_HAS_GAME_INFO 0
+#define MDK_HAS_LEVEL_COLLECTION 0
 #endif
 
 #include <algorithm>
@@ -34,6 +35,7 @@ namespace
 		std::puts("  --process <name|pid>  Process to attach to");
 		std::puts("  --gworld <rva>        GWorld offset from the main module, in hex");
 		std::puts("  --world <address>     Read this UWorld address instead of GWorld, in hex");
+		std::puts("                        Without either, the world is searched in GObjects");
 		std::puts("  --frames <count>      Frames to read (default 1)");
 		std::puts("  --interval <ms>       Delay between frames (default 1000)");
 		std::puts("  --actors <count>      Actors to list per frame (default 10)");
@@ -98,12 +100,6 @@ namespace
 			return false;
 		}
 
-		if (!options.gWorldRva && !options.worldAddress)
-		{
-			std::fputs("No GWorld offset given. Use --gworld or --world.\n", stderr);
-			return false;
-		}
-
 		return true;
 	}
 
@@ -134,35 +130,57 @@ namespace
 			return;
 
 		const auto pawn = MDKHandler::Get<Pawn, UObject>(pawnPointer);
-		const auto* rootComponent = pawn.template RootComponent<USceneComponent*>();
 
-		std::printf("      RootComponent   0x%llX\n", static_cast<unsigned long long>(Address(rootComponent)));
+		if constexpr (requires { pawn.template RootComponent<USceneComponent*>(); })
+		{
+			const auto* rootComponent = pawn.template RootComponent<USceneComponent*>();
 
-		if (rootComponent)
-			PrintLocation(rootComponent);
+			std::printf("      RootComponent   0x%llX\n", static_cast<unsigned long long>(Address(rootComponent)));
+
+			if (rootComponent)
+				PrintLocation(rootComponent);
+		}
+	}
+
+	template <typename Controller>
+	void PrintController(const Controller* controllerPointer)
+	{
+		std::printf("  PlayerController    0x%llX\n", static_cast<unsigned long long>(Address(controllerPointer)));
+
+		if (!controllerPointer)
+			return;
+
+		const auto controller = MDKHandler::Get<Controller, UObject>(controllerPointer);
+
+		if constexpr (requires { controller.template AcknowledgedPawn<APawn*>(); })
+			PrintPawn(controller.template AcknowledgedPawn<APawn*>());
+	}
+
+	template <typename Player>
+	void PrintPlayer(const Player* playerPointer)
+	{
+		const auto player = MDKHandler::Get<Player, UObject>(playerPointer);
+
+		if constexpr (requires { player.template PlayerController<APlayerController*>(); })
+			PrintController(player.template PlayerController<APlayerController*>());
 	}
 
 	template <typename GameInstance>
 	void PrintLocalPlayer(const GameInstance* gameInstancePointer)
 	{
-		const auto localPlayers = MDKHandler::ReadSingle<GameInstance, TArray<ULocalPlayer*>>(gameInstancePointer, &GameInstance::LocalPlayers);
+		const auto gameInstance = MDKHandler::Get<GameInstance, UObject>(gameInstancePointer);
 
-		std::printf("  LocalPlayers        %d\n", localPlayers.Num());
+		if constexpr (requires { gameInstance.template LocalPlayers<TArray<ULocalPlayer*>>(); })
+		{
+			const auto localPlayers = gameInstance.template LocalPlayers<TArray<ULocalPlayer*>>();
 
-		const auto* localPlayer = localPlayers.Get(0);
-		if (!localPlayer)
-			return;
+			std::printf("  LocalPlayers        %d\n", localPlayers.Num());
 
-		const auto* playerController = MDKHandler::ReadSingle<UPlayer, APlayerController*>(localPlayer, &UPlayer::PlayerController);
+			const ULocalPlayer* localPlayer = localPlayers.Get(0);
 
-		std::printf("  PlayerController    0x%llX\n", static_cast<unsigned long long>(Address(playerController)));
-
-		if (!playerController)
-			return;
-
-		const auto controller = MDKHandler::Get<APlayerController, UObject>(playerController);
-
-		PrintPawn(controller.template AcknowledgedPawn<APawn*>());
+			if (localPlayer)
+				PrintPlayer<UPlayer>(localPlayer);
+		}
 	}
 
 	template <typename Level>
@@ -183,24 +201,90 @@ namespace
 			std::puts("  Actors              not in this MDK (ULevel::Actors was not found when dumping)");
 	}
 
+#if MDK_HAS_LEVEL_COLLECTION
 	template <typename World>
-	void PrintWorld(const World& world, const Options& options)
+	void PrintLevelCollections(const World& world, const Options& options)
+	{
+		if constexpr (requires { world.template LevelCollections<TArray<FLevelCollection>>(); })
+		{
+			const auto collections = world.template LevelCollections<TArray<FLevelCollection>>();
+
+			std::printf("  LevelCollections    %d\n", collections.Num());
+
+			for (int32_t index = 0; index < collections.Num(); index++)
+			{
+				const auto collection = collections.Get(index);
+				const auto* levelPointer = collection.template PersistentLevel<ULevel*>();
+
+				std::printf("  [%d] PersistentLevel 0x%llX\n", index, static_cast<unsigned long long>(Address(levelPointer)));
+
+				if (levelPointer)
+					PrintActors(MDKHandler::Get<ULevel, UObject>(levelPointer), options.maximumActors);
+			}
+		}
+	}
+#endif
+
+	void PrintObjects()
+	{
+		std::printf("GObjects              %d objects\n", MDKRuntime::ObjectCount());
+
+		for (int32_t index = 0; index < 5; index++)
+			std::printf("  [%d] %s\n", index, MDKRuntime::FullName(MDKRuntime::ObjectAt(index)).c_str());
+
+		std::puts("");
+	}
+
+	uint64_t FindWorld(const Options& options, const bool runtimeReady)
+	{
+		if (options.worldAddress)
+			return options.worldAddress;
+
+		if (options.gWorldRva)
+		{
+			const uint64_t worldPointerAddress = Memory::BaseAddress() + options.gWorldRva;
+
+			return MDKDecryption::GWorld(Memory::Read<uint64_t>(worldPointerAddress), worldPointerAddress);
+		}
+
+		return runtimeReady ? MDKRuntime::FindWorld() : 0;
+	}
+
+	template <typename World>
+	void PrintWorld(const World& world, const Options& options, const bool runtimeReady)
 	{
 		std::printf("UWorld                0x%llX\n", static_cast<unsigned long long>(world.Address()));
 
-		const auto* levelPointer = world.template PersistentLevel<ULevel*>();
+		if (runtimeReady)
+			std::printf("  Name                %s\n", MDKRuntime::FullName(world.Address()).c_str());
 
-		std::printf("  PersistentLevel     0x%llX\n", static_cast<unsigned long long>(Address(levelPointer)));
+#if MDK_HAS_LEVEL_COLLECTION
+		PrintLevelCollections(world, options);
+#endif
 
-		if (levelPointer)
-			PrintActors(MDKHandler::Get<ULevel, UObject>(levelPointer), options.maximumActors);
+		if constexpr (requires { world.template PersistentLevel<ULevel*>(); })
+		{
+			const auto* levelPointer = world.template PersistentLevel<ULevel*>();
 
-		const auto* gameInstance = world.template OwningGameInstance<UGameInstance*>();
+			std::printf("  PersistentLevel     0x%llX\n", static_cast<unsigned long long>(Address(levelPointer)));
 
-		std::printf("  OwningGameInstance  0x%llX\n", static_cast<unsigned long long>(Address(gameInstance)));
+			if (levelPointer)
+				PrintActors(MDKHandler::Get<ULevel, UObject>(levelPointer), options.maximumActors);
+		}
+		else
+			std::puts("  PersistentLevel     not in this MDK");
 
-		if (gameInstance)
-			PrintLocalPlayer(gameInstance);
+		if constexpr (requires { world.template OwningGameInstance<UGameInstance*>(); })
+		{
+			const auto* gameInstance = world.template OwningGameInstance<UGameInstance*>();
+
+			std::printf("  OwningGameInstance  0x%llX\n", static_cast<unsigned long long>(Address(gameInstance)));
+
+			if (gameInstance)
+				PrintLocalPlayer(gameInstance);
+		}
+		else
+			std::puts("  OwningGameInstance  not in this MDK");
 	}
 }
 
@@ -224,19 +308,36 @@ int main(int argumentCount, char** arguments)
 
 	std::printf("Attached to %s (PID %u), base 0x%llX\n\n", Memory::ProcessName().c_str(), Memory::ProcessId(), static_cast<unsigned long long>(Memory::BaseAddress()));
 
+	const bool runtimeReady = MDKRuntime::Initialize();
+
+	if (runtimeReady)
+		PrintObjects();
+	else
+		std::puts("GObjects and GNames couldn't be read; object names and the world search are unavailable\n");
+
+	if (!options.worldAddress && !options.gWorldRva && !runtimeReady)
+	{
+		std::fputs("No world to read. Use --gworld or --world.\n", stderr);
+		Memory::Detach();
+		return 1;
+	}
+
+	const bool searchWorld = !options.worldAddress && !options.gWorldRva;
+	const uint64_t foundWorld = searchWorld ? MDKRuntime::FindWorld() : 0;
+
 	for (int frame = 0; frame < options.frames; frame++)
 	{
 		MDKHandler::NewFrame();
 
 		const uint64_t readsBefore = Memory::ReadCount();
-		const uint64_t worldAddress = options.worldAddress ? options.worldAddress : Memory::Read<uint64_t>(Memory::BaseAddress() + options.gWorldRva);
+		const uint64_t worldAddress = searchWorld ? foundWorld : FindWorld(options, runtimeReady);
 
 		const auto world = MDKHandler::Get<UWorld, UObject>(worldAddress);
 
 		if (!world)
-			std::printf("GWorld 0x%llX could not be read\n", static_cast<unsigned long long>(worldAddress));
+			std::printf("UWorld 0x%llX could not be read\n", static_cast<unsigned long long>(worldAddress));
 		else
-			PrintWorld(world, options);
+			PrintWorld(world, options, runtimeReady);
 
 		std::printf("\nFrame %d: %llu reads, %zu cached objects\n\n", frame + 1, static_cast<unsigned long long>(Memory::ReadCount() - readsBefore), MDKHandler::CacheSize());
 

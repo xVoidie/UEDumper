@@ -1344,6 +1344,8 @@ namespace CppExporter
 				case ExpressionKind::MethodCall: return TranslateMethodCall(expression);
 				case ExpressionKind::Unary: return TranslateUnary(expression);
 				case ExpressionKind::Binary: return TranslateBinary(expression);
+				case ExpressionKind::Function: return Fail(expression.line, "anonymous functions aren't supported in exported scripts");
+				case ExpressionKind::Table: return Fail(expression.line, "tables aren't supported in exported scripts");
 				}
 
 				return Fail(expression.line, "unsupported expression");

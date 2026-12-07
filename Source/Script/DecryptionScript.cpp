@@ -124,6 +124,34 @@ namespace
 		};
 	}
 
+	Decryption::CharacterHook MakeCharacterHook(const std::shared_ptr<ScriptState>& state, const size_t functionIndex)
+	{
+		return [state, functionIndex](const uint64_t character, const uint64_t position, const uint64_t length, const bool wide)
+		{
+			const std::scoped_lock lock(state->mutex);
+
+			const std::string hookName(Decryption::characterHookName);
+			const auto result = state->functions[functionIndex](static_cast<int64_t>(character), static_cast<int64_t>(position), static_cast<int64_t>(length), wide);
+
+			if (!result.valid())
+			{
+				const sol::error error = result;
+				ReportOnce(*state, hookName, error.what());
+
+				return character;
+			}
+
+			const auto integer = ResultInteger(result);
+			if (!integer)
+			{
+				ReportOnce(*state, hookName, "it has to return an integer");
+				return character;
+			}
+
+			return static_cast<uint64_t>(*integer);
+		};
+	}
+
 	Decryption::NameHook MakeNameHook(const std::shared_ptr<ScriptState>& state, const size_t functionIndex)
 	{
 		return [state, functionIndex](std::string bytes, const uint32_t index)
@@ -204,6 +232,8 @@ std::expected<std::shared_ptr<Decryption>, std::string> DecryptionScript::Load(c
 			decryption->SetNameHook(MakeNameHook(state, functionIndex));
 		else if (hookName == Decryption::resolveHookName)
 			decryption->SetResolveHook(MakeResolveHook(state, functionIndex));
+		else if (hookName == Decryption::characterHookName)
+			decryption->SetCharacterHook(MakeCharacterHook(state, functionIndex));
 		else
 			decryption->SetHook(hookName, MakeValueHook(state, functionIndex, hookName));
 	}

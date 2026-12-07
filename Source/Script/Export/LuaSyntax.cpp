@@ -707,7 +707,14 @@ namespace LuaSyntax
 				if (Is(".") || Is(":"))
 					throw SyntaxError(line, "only plain function names are supported");
 
-				Expect("(", "after the function name");
+				ParseFunctionBody(*statement);
+
+				return statement;
+			}
+
+			void ParseFunctionBody(Statement& statement)
+			{
+				Expect("(", "before the parameters");
 
 				if (!Is(")"))
 				{
@@ -716,15 +723,50 @@ namespace LuaSyntax
 						if (Is("..."))
 							throw SyntaxError(Current().line, "variable arguments aren't supported");
 
-						statement->names.push_back(ExpectName("in the parameter list"));
+						statement.names.push_back(ExpectName("in the parameter list"));
 					} while (Accept(","));
 				}
 
 				Expect(")", "after the parameters");
-				statement->blocks.push_back(ParseBlock());
+				statement.blocks.push_back(ParseBlock());
 
 				Expect("end", "to close the function");
-				return statement;
+			}
+
+			ExpressionPointer ParseFunctionExpression(const int line)
+			{
+				auto expression = MakeExpression(ExpressionKind::Function, line);
+				expression->function = NewStatement(StatementKind::Function, line);
+
+				ParseFunctionBody(*expression->function);
+
+				return expression;
+			}
+
+			ExpressionPointer ParseTable()
+			{
+				auto table = MakeExpression(ExpressionKind::Table, Current().line);
+
+				Expect("{", "to open the table");
+
+				while (!Accept("}"))
+				{
+					if (Current().kind == TokenKind::Name && index + 1 < tokens.size() && tokens[index + 1].text == "=")
+						throw SyntaxError(Current().line, "only list tables like {1, 2, 3} are supported");
+
+					if (Is("["))
+						throw SyntaxError(Current().line, "only list tables like {1, 2, 3} are supported");
+
+					table->operands.push_back(ParseExpression());
+
+					if (!Accept(",") && !Accept(";"))
+					{
+						Expect("}", "to close the table");
+						break;
+					}
+				}
+
+				return table;
 			}
 
 			std::unique_ptr<Statement> ParseLocal(const int line)
@@ -893,10 +935,10 @@ namespace LuaSyntax
 					return MakeExpression(ExpressionKind::False, previousLine);
 
 				if (Is("{"))
-					throw SyntaxError(token.line, "tables aren't supported in exported scripts");
+					return ParseTable();
 
-				if (Is("function"))
-					throw SyntaxError(token.line, "anonymous functions aren't supported in exported scripts");
+				if (Accept("function"))
+					return ParseFunctionExpression(previousLine);
 
 				if (Is("..."))
 					throw SyntaxError(token.line, "variable arguments aren't supported");

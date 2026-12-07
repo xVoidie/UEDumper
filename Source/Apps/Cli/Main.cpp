@@ -10,6 +10,7 @@
 #include "Core/System/Process.hpp"
 #include "Script/DecryptionScript.hpp"
 #include "Script/Export/CppExporter.hpp"
+#include "Script/Export/DecryptionExporter.hpp"
 #include "Script/ScriptEngine.hpp"
 
 #if UEDUMPER_WINDOWS
@@ -342,6 +343,18 @@ export-lua:
 			                        MdkGenerator::TestTarget testTarget;
 			                        testTarget.processName = process ? process->Name() : std::string();
 			                        testTarget.gWorldRva = Engine::ResolveRva(config, process, "GWorld");
+			                        testTarget.gObjectsRva = Engine::ResolveRva(config, process, "GObjects");
+			                        testTarget.gNamesRva = Engine::ResolveRva(config, process, "GNames");
+
+			                        auto decryption = DecryptionExporter::TranslateForConfig(config, ExecutableDirectory() / "Configs");
+
+			                        if (!decryption)
+			                        {
+				                        std::fprintf(stderr, "%s\n", decryption.error().c_str());
+				                        return false;
+			                        }
+
+			                        testTarget.decryption = std::move(*decryption);
 
 			                        return MdkGenerator::Generate(database, config, directory, testTarget, progress); }))
 			return false;
