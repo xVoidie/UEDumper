@@ -142,9 +142,24 @@ if (MINGW)
     target_link_options(UEDumper PRIVATE -static)
 endif ()
 
+file(GLOB_RECURSE UEDUMPER_CLI_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/Source/Apps/Cli/*.cpp"
+    "${CMAKE_SOURCE_DIR}/Source/Apps/Cli/*.hpp"
+)
+
+add_executable(UEDumperCLI ${UEDUMPER_CLI_SOURCES})
+
+source_group(TREE "${CMAKE_SOURCE_DIR}/Source" PREFIX "Source" FILES ${UEDUMPER_CLI_SOURCES})
+
+target_link_libraries(UEDumperCLI PRIVATE uedumper_core)
+
+if (MINGW)
+    target_link_options(UEDumperCLI PRIVATE -static)
+endif ()
+
 set(UEDUMPER_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/Output/${CMAKE_SYSTEM_NAME}/$<CONFIG>")
 
-set_target_properties(UEDumper PROPERTIES
+set_target_properties(UEDumper UEDumperCLI PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${UEDUMPER_OUTPUT_DIRECTORY}"
     VS_DEBUGGER_WORKING_DIRECTORY "${UEDUMPER_OUTPUT_DIRECTORY}"
 )

@@ -5,7 +5,6 @@
 #include "Apps/Desktop/Windows/EngineConfigDialog.hpp"
 #include "Apps/Desktop/Windows/ProjectPicker.hpp"
 #include "Apps/Desktop/Workspace.hpp"
-#include "Core/Detection/ProcessEventDetection.hpp"
 #include "Core/Dump/NameDump.hpp"
 #include "Core/Dump/StructDefinitionsDump.hpp"
 #include "Core/Export/DumpspaceGenerator.hpp"
@@ -53,38 +52,6 @@ namespace
 		                     { State::ShowToast(toastMessage); });
 	}
 
-	uint64_t ResolveRva(const std::string& offsetName)
-	{
-		const auto* offset = Session::Config().FindOffset(offsetName);
-		if (!offset)
-			return 0;
-
-		const auto* engine = Session::GetEngine();
-		if (!engine)
-			return offset->rva;
-
-		const auto& process = engine->GetProcess();
-
-		if (const auto address = Engine::ResolveOffset(process, *offset))
-			return *address - process.MainModule().baseAddress;
-
-		return 0;
-	}
-
-	SdkGenerator::RuntimeTarget SdkRuntimeTarget()
-	{
-		SdkGenerator::RuntimeTarget runtimeTarget;
-		runtimeTarget.gObjectsRva = ResolveRva("GObjects");
-		runtimeTarget.gNamesRva = ResolveRva("GNames");
-		runtimeTarget.gWorldRva = ResolveRva("GWorld");
-		runtimeTarget.processEventIndex = Session::Config().processEventIndex;
-
-		if (auto* engine = Session::GetEngine(); engine && runtimeTarget.processEventIndex < 0)
-			runtimeTarget.processEventIndex = ProcessEventDetection::FindIndex(*engine).value_or(-1);
-
-		return runtimeTarget;
-	}
-
 	void GenerateSdk(const int featureFlags, const Rml::String& title)
 	{
 		RunExport(
@@ -93,22 +60,27 @@ namespace
 			    const auto* engine = Session::GetEngine();
 			    const auto& config = engine ? engine->Config() : Session::Config();
 
-			    if (SdkGenerator::Generate(Session::Database(), config, Session::ProjectDirectory(), featureFlags, SdkRuntimeTarget(), progress))
+			    const bool isInternal = featureFlags & FeatureFlags::Sdk::FunctionBodies;
+			    const auto runtimeTarget = isInternal ? SdkGenerator::ResolveRuntimeTarget(config, Session::GetEngine()) : SdkGenerator::RuntimeTarget{};
+
+			    if (SdkGenerator::Generate(Session::Database(), config, Session::ProjectDirectory(), featureFlags, runtimeTarget, progress))
 				    return true;
 
 			    error = "Writing the SDK failed. The log has the details.";
 			    return false; },
-		    "SDK written to " + (Session::ProjectDirectory() / "SDK").string());
+		    "SDK written to " + (Session::ProjectDirectory() / SdkGenerator::OutputFolderName(featureFlags)).string());
 	}
 
 	MdkGenerator::TestTarget MdkTestTarget()
 	{
 		MdkGenerator::TestTarget testTarget;
 
-		if (const auto* engine = Session::GetEngine())
+		const auto* engine = Session::GetEngine();
+
+		if (engine)
 			testTarget.processName = engine->GetProcess().Name();
 
-		testTarget.gWorldRva = ResolveRva("GWorld");
+		testTarget.gWorldRva = Engine::ResolveRva(Session::Config(), engine ? &engine->GetProcess() : nullptr, "GWorld");
 
 		return testTarget;
 	}

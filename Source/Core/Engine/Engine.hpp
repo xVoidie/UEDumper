@@ -38,6 +38,8 @@ public:
 
 	[[nodiscard]] const std::string& DetectionSummary() const { return detectionSummary; }
 
+	[[nodiscard]] int ProcessEventIndex() const { return processEventIndex; }
+
 	[[nodiscard]] bool UsesFieldProperties() const { return config.version >= EngineVersion::UE4_25; }
 
 	[[nodiscard]] FName ReadName(uint64_t address) const;
@@ -52,6 +54,8 @@ public:
 
 	[[nodiscard]] static std::optional<uint64_t> ResolveOffset(const Process& process, const OffsetLocation& offset);
 
+	[[nodiscard]] static uint64_t ResolveRva(const EngineConfig& config, const Process* process, const std::string& offsetName);
+
 private:
 	Engine(const Process& process, EngineConfig config, MemberOffsets offsets, NamePool names, ObjectArray objects);
 
@@ -61,4 +65,5 @@ private:
 	NamePool names;
 	ObjectArray objects;
 	std::string detectionSummary;
+	int processEventIndex = -1;
 };

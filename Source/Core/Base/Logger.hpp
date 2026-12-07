@@ -9,6 +9,7 @@
 
 enum class LogLevel : int
 {
+	None = 0,
 	Debug = 2 << 0,
 	Info = 2 << 1,
 	Warning = 2 << 2,
@@ -39,6 +40,11 @@ private:
 	static inline std::vector<Entry> logs{};
 	static inline std::vector<Entry> displayLogs{};
 	static inline LogLevel logLevel = LogLevel::Normal;
+#ifndef NDEBUG
+	static inline LogLevel consoleLevel = LogLevel::All;
+#else
+	static inline LogLevel consoleLevel = LogLevel::None;
+#endif
 	static inline int revision = 0;
 
 public:
@@ -49,6 +55,8 @@ public:
 	static LogLevel GetLogLevel();
 
 	static void SetLogLevel(LogLevel level);
+
+	static void SetConsoleLevel(LogLevel level);
 
 	static int GetEntryCount();
 

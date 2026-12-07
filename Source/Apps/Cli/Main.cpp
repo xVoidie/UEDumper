@@ -1,0 +1,586 @@
+#include "Core/Base/Logger.hpp"
+#include "Core/Dump/NameDump.hpp"
+#include "Core/Dump/PackageGenerator.hpp"
+#include "Core/Engine/Engine.hpp"
+#include "Core/Export/DumpspaceGenerator.hpp"
+#include "Core/Export/FeatureFlags.hpp"
+#include "Core/Export/MdkGenerator.hpp"
+#include "Core/Export/SdkGenerator.hpp"
+#include "Core/Project/ProjectFile.hpp"
+#include "Core/System/Process.hpp"
+
+#if UEDUMPER_WINDOWS
+#include <windows.h>
+#endif
+
+#include <algorithm>
+#include <charconv>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <format>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace
+{
+	constexpr int exitSuccess = 0;
+	constexpr int exitUsage = 1;
+	constexpr int exitFailure = 2;
+
+	constexpr const char* usageText = R"(Usage: UEDumperCLI <command> [options]
+
+Commands:
+  processes                 List running processes
+  dump                      Attach to a game, dump it and write the requested files
+  generate                  Write files from a saved project (.uedproj) without the game
+
+Common options:
+  --sdk                     Write the SDK (functions as comments)
+  --internal-sdk            Write the internal SDK project (callable functions through ProcessEvent)
+  --mdk                     Write the MDK project
+  --dumpspace               Write the Dumpspace files
+  --names                   Write the FName dump
+  --all                     Write all of the above
+  --output DIR              Folder for the generated files (default: Projects/<name> next to UEDumperCLI)
+  --verbose                 Print every log message
+  -h, --help                Show this help
+  --version                 Show the version
+
+processes:
+  --filter TEXT             Only list processes whose name contains TEXT
+
+dump:
+  --process NAME|PID        Executable name, or a PID in decimal or 0x hex (required)
+  --project NAME            Project name (default: the executable name)
+  --config FILE             Engine config (default: Configs/<executable>.toml next to UEDumperCLI)
+  --engine-version X.Y      Engine version, overrides the config
+  --gobjects RVA            GObjects RVA, overrides the config
+  --gnames RVA              GNames RVA, overrides the config
+  --gworld RVA              GWorld RVA, overrides the config
+  --save-config             Write the config with the overrides back to the config file
+  --no-save                 Don't write <name>.uedproj
+
+generate:
+  --project FILE            Saved project file (.uedproj) (required)
+)";
+
+	struct Outputs
+	{
+		bool sdk = false;
+		bool internalSdk = false;
+		bool mdk = false;
+		bool dumpspace = false;
+		bool names = false;
+
+		[[nodiscard]] bool Any() const { return sdk || internalSdk || mdk || dumpspace || names; }
+	};
+
+	struct Options
+	{
+		std::string command;
+		std::string process;
+		std::string project;
+		std::string filter;
+		std::filesystem::path configPath;
+		std::filesystem::path outputDirectory;
+		std::optional<EngineVersion> engineVersion;
+		std::optional<uint64_t> gObjectsRva;
+		std::optional<uint64_t> gNamesRva;
+		std::optional<uint64_t> gWorldRva;
+		bool saveConfig = false;
+		bool saveProject = true;
+		bool verbose = false;
+		Outputs outputs;
+	};
+
+	std::filesystem::path ExecutableDirectory()
+	{
+#if UEDUMPER_WINDOWS
+		std::wstring path(MAX_PATH, L'\0');
+
+		const auto length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+		path.resize(length);
+
+		return std::filesystem::path(path).parent_path();
+#else
+		std::error_code errorCode;
+
+		return std::filesystem::canonical("/proc/self/exe", errorCode).parent_path();
+#endif
+	}
+
+	std::optional<uint64_t> ParseNumber(std::string_view text)
+	{
+		int base = 10;
+
+		if (text.starts_with("0x") || text.starts_with("0X"))
+		{
+			text.remove_prefix(2);
+			base = 16;
+		}
+
+		uint64_t value = 0;
+		const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value, base);
+
+		if (error != std::errc() || end != text.data() + text.size() || text.empty())
+			return std::nullopt;
+
+		return value;
+	}
+
+	std::optional<Options> ParseArguments(const std::vector<std::string_view>& arguments, std::string& error)
+	{
+		Options options;
+
+		if (arguments.empty())
+		{
+			error = "No command given.";
+			return std::nullopt;
+		}
+
+		options.command = arguments.front();
+
+		for (size_t index = 1; index < arguments.size(); index++)
+		{
+			const auto argument = arguments[index];
+
+			const auto nextValue = [&]() -> std::optional<std::string_view>
+			{
+				if (index + 1 >= arguments.size())
+				{
+					error = std::format("{} needs a value.", argument);
+					return std::nullopt;
+				}
+
+				return arguments[++index];
+			};
+
+			const auto nextRva = [&]() -> std::optional<uint64_t>
+			{
+				const auto value = nextValue();
+				if (!value)
+					return std::nullopt;
+
+				const auto number = ParseNumber(*value);
+				if (!number)
+					error = std::format("{} has to be a number, like 0x4B08490.", argument);
+
+				return number;
+			};
+
+			if (argument == "--sdk")
+			{
+				options.outputs.sdk = true;
+			}
+			else if (argument == "--internal-sdk")
+			{
+				options.outputs.internalSdk = true;
+			}
+			else if (argument == "--mdk")
+			{
+				options.outputs.mdk = true;
+			}
+			else if (argument == "--dumpspace")
+			{
+				options.outputs.dumpspace = true;
+			}
+			else if (argument == "--names")
+			{
+				options.outputs.names = true;
+			}
+			else if (argument == "--all")
+			{
+				options.outputs = { true, true, true, true, true };
+			}
+			else if (argument == "--verbose")
+			{
+				options.verbose = true;
+			}
+			else if (argument == "--save-config")
+			{
+				options.saveConfig = true;
+			}
+			else if (argument == "--no-save")
+			{
+				options.saveProject = false;
+			}
+			else if (argument == "--process" || argument == "--project" || argument == "--filter" || argument == "--config" ||
+			         argument == "--output" || argument == "--engine-version")
+			{
+				const auto value = nextValue();
+				if (!value)
+					return std::nullopt;
+
+				if (argument == "--process")
+					options.process = *value;
+				else if (argument == "--project")
+					options.project = *value;
+				else if (argument == "--filter")
+					options.filter = *value;
+				else if (argument == "--config")
+					options.configPath = std::filesystem::path(*value);
+				else if (argument == "--output")
+					options.outputDirectory = std::filesystem::path(*value);
+				else
+				{
+					options.engineVersion = ParseEngineVersion(*value);
+
+					if (!options.engineVersion)
+					{
+						error = std::format("\"{}\" isn't a supported engine version (4.0 to 5.9).", *value);
+						return std::nullopt;
+					}
+				}
+			}
+			else if (argument == "--gobjects" || argument == "--gnames" || argument == "--gworld")
+			{
+				const auto rva = nextRva();
+				if (!rva)
+					return std::nullopt;
+
+				if (argument == "--gobjects")
+					options.gObjectsRva = rva;
+				else if (argument == "--gnames")
+					options.gNamesRva = rva;
+				else
+					options.gWorldRva = rva;
+			}
+			else
+			{
+				error = std::format("Unknown option {}.", argument);
+				return std::nullopt;
+			}
+		}
+
+		return options;
+	}
+
+	void SetOffsetRva(EngineConfig& config, const std::string& name, const uint64_t rva)
+	{
+		const auto existing = std::ranges::find(config.offsets, name, &OffsetLocation::name);
+
+		if (existing != config.offsets.end())
+		{
+			*existing = OffsetLocation{ .name = name, .rva = rva };
+			return;
+		}
+
+		config.offsets.push_back({ .name = name, .rva = rva });
+	}
+
+	std::string Seconds(const std::chrono::steady_clock::time_point start)
+	{
+		const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+
+		return std::format("{:.1f}s", elapsed.count());
+	}
+
+	bool WriteOutputs(
+	    const Outputs& outputs, const Reflection::Database& database, const EngineConfig& config,
+	    const std::unordered_map<uint32_t, std::string>& names, const std::filesystem::path& directory, Engine* engine)
+	{
+		DumpProgress progress;
+
+		const auto run = [&](const char* label, const std::filesystem::path& result, const auto& generate)
+		{
+			const auto start = std::chrono::steady_clock::now();
+
+			if (!generate())
+			{
+				std::fprintf(stderr, "Writing the %s failed. Run with --verbose for details.\n", label);
+				return false;
+			}
+
+			std::printf("Wrote the %s to %s (%s)\n", label, result.string().c_str(), Seconds(start).c_str());
+			return true;
+		};
+
+		if (outputs.sdk && !run("SDK", directory / SdkGenerator::OutputFolderName(FeatureFlags::Sdk::Stable), [&]
+		                        { return SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::Stable, {}, progress); }))
+			return false;
+
+		if (outputs.internalSdk && !run("internal SDK", directory / SdkGenerator::OutputFolderName(FeatureFlags::Sdk::ExperimentalInternal), [&]
+		                                {
+			                                const auto runtimeTarget = SdkGenerator::ResolveRuntimeTarget(config, engine);
+
+			                                if (runtimeTarget.processEventIndex < 0)
+				                                std::fprintf(stderr, "Warning: the ProcessEvent index is unknown, generated functions won't run. Set Engine.ProcessEventIndex in the config.\n");
+
+			                                return SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::ExperimentalInternal, runtimeTarget, progress); }))
+			return false;
+
+		if (outputs.mdk && !run("MDK", directory / "MDK", [&]
+		                        {
+			                        const Process* process = engine ? &engine->GetProcess() : nullptr;
+
+			                        MdkGenerator::TestTarget testTarget;
+			                        testTarget.processName = process ? process->Name() : std::string();
+			                        testTarget.gWorldRva = Engine::ResolveRva(config, process, "GWorld");
+
+			                        return MdkGenerator::Generate(database, config, directory, testTarget, progress); }))
+			return false;
+
+		if (outputs.dumpspace && !run("Dumpspace files", directory, [&]
+		                              { return DumpspaceGenerator::Generate(database, config, directory, progress); }))
+			return false;
+
+		if (outputs.names && !run("FName dump", directory, [&]
+		                          { return NameDump::Generate(names, directory, progress); }))
+			return false;
+
+		return true;
+	}
+
+	std::optional<uint32_t> FindProcessId(const std::string& process)
+	{
+		if (const auto processId = ParseNumber(process))
+			return static_cast<uint32_t>(*processId);
+
+		if (const auto processId = Process::Find(process))
+			return processId;
+
+		return std::nullopt;
+	}
+
+	int ListProcesses(const Options& options)
+	{
+		auto processes = Process::List();
+
+		std::ranges::sort(processes, {}, &RunningProcess::processId);
+
+		std::printf("%8s  %8s  %7s  %s\n", "PID", "PID hex", "Threads", "Name");
+
+		for (const auto& process : processes)
+		{
+			const bool matches = options.filter.empty() || std::ranges::search(process.name, options.filter, [](const unsigned char left, const unsigned char right)
+			                                                                   { return std::tolower(left) == std::tolower(right); })
+			                                                       .begin() != process.name.end();
+
+			if (!matches)
+				continue;
+
+			std::printf("%8u  %8X  %7d  %s\n", process.processId, process.processId, process.threadCount, process.name.c_str());
+		}
+
+		return exitSuccess;
+	}
+
+	int Dump(const Options& options)
+	{
+		if (options.process.empty())
+		{
+			std::fprintf(stderr, "dump needs --process.\n");
+			return exitUsage;
+		}
+
+		const auto processId = FindProcessId(options.process);
+		if (!processId)
+		{
+			std::fprintf(stderr, "No running process matches \"%s\".\n", options.process.c_str());
+			return exitFailure;
+		}
+
+		auto process = Process::Attach(*processId);
+		if (!process)
+		{
+			std::fprintf(stderr, "Couldn't attach to PID %u: %s\n", *processId, Process::Describe(process.error()));
+			return exitFailure;
+		}
+
+		std::printf("Attached to %s (PID %u), main module at 0x%llX\n", process->Name().c_str(), process->Id(), static_cast<unsigned long long>(process->MainModule().baseAddress));
+
+		const auto baseDirectory = ExecutableDirectory();
+		const auto executableStem = std::filesystem::path(process->Name()).stem().string();
+		const auto configPath = options.configPath.empty() ? baseDirectory / "Configs" / (executableStem + ".toml") : options.configPath;
+
+		EngineConfig config = EngineConfig::Default(options.engineVersion.value_or(EngineVersion::UE4_27));
+
+		std::error_code errorCode;
+
+		if (std::filesystem::exists(configPath, errorCode))
+		{
+			auto loaded = EngineConfig::Load(configPath);
+			if (!loaded)
+			{
+				std::fprintf(stderr, "%s\n", loaded.error().c_str());
+				return exitFailure;
+			}
+
+			config = std::move(*loaded);
+			std::printf("Loaded %s\n", configPath.string().c_str());
+		}
+
+		if (options.engineVersion && config.version != *options.engineVersion)
+		{
+			const auto offsets = config.offsets;
+
+			config = EngineConfig::Default(*options.engineVersion);
+			config.offsets = offsets;
+		}
+
+		if (options.gObjectsRva)
+			SetOffsetRva(config, "GObjects", *options.gObjectsRva);
+
+		if (options.gNamesRva)
+			SetOffsetRva(config, "GNames", *options.gNamesRva);
+
+		if (options.gWorldRva)
+			SetOffsetRva(config, "GWorld", *options.gWorldRva);
+
+		if (options.saveConfig)
+		{
+			std::filesystem::create_directories(configPath.parent_path(), errorCode);
+
+			if (!config.Save(configPath))
+			{
+				std::fprintf(stderr, "Couldn't write %s\n", configPath.string().c_str());
+				return exitFailure;
+			}
+
+			std::printf("Saved %s\n", configPath.string().c_str());
+		}
+
+		const auto engineStart = std::chrono::steady_clock::now();
+
+		auto engine = Engine::Create(*process, config);
+		if (!engine)
+		{
+			std::fprintf(stderr, "Setting up the engine failed: %s\n", engine.error().c_str());
+
+			if (!std::filesystem::exists(configPath, errorCode))
+				std::fprintf(stderr, "There's no engine config at %s. Pass --engine-version, --gobjects and --gnames (and --save-config to keep them).\n", configPath.string().c_str());
+
+			return exitFailure;
+		}
+
+		const int processEventIndex = (*engine)->ProcessEventIndex();
+		const auto processEventText = processEventIndex >= 0 ? std::format("0x{:X}", processEventIndex) : std::string("not found");
+
+		std::printf("Engine %s set up (%s): %s ProcessEvent index: %s.\n", std::string(EngineVersionName((*engine)->Config().version)).c_str(), Seconds(engineStart).c_str(), (*engine)->DetectionSummary().c_str(), processEventText.c_str());
+
+		Reflection::Database database;
+		DumpProgress progress;
+
+		const auto dumpStart = std::chrono::steady_clock::now();
+
+		if (!PackageGenerator::Generate(**engine, database, progress))
+		{
+			std::fprintf(stderr, "Generating the packages failed. Run with --verbose for details.\n");
+			return exitFailure;
+		}
+
+		std::printf("Dumped %zu packages from %d objects (%s)\n", database.Packages().size(), (*engine)->Objects().Count(), Seconds(dumpStart).c_str());
+
+		if (!options.saveProject && !options.outputs.Any())
+			return exitSuccess;
+
+		const auto projectName = options.project.empty() ? executableStem : options.project;
+		const auto projectDirectory = options.outputDirectory.empty() ? baseDirectory / "Projects" / projectName : options.outputDirectory;
+
+		std::filesystem::create_directories(projectDirectory, errorCode);
+
+		if (errorCode)
+		{
+			std::fprintf(stderr, "Couldn't create %s: %s\n", projectDirectory.string().c_str(), errorCode.message().c_str());
+			return exitFailure;
+		}
+
+		const auto& engineConfig = (*engine)->Config();
+		const auto& names = (*engine)->Names().CachedNames();
+
+		if (options.saveProject)
+		{
+			const auto projectPath = projectDirectory / (projectName + ".uedproj");
+
+			auto projectConfig = engineConfig;
+			projectConfig.processEventIndex = (*engine)->ProcessEventIndex();
+
+			if (!ProjectFile::Save(projectPath, projectConfig, database, names))
+			{
+				std::fprintf(stderr, "Couldn't write %s\n", projectPath.string().c_str());
+				return exitFailure;
+			}
+
+			std::printf("Saved %s\n", projectPath.string().c_str());
+		}
+
+		return WriteOutputs(options.outputs, database, engineConfig, names, projectDirectory, engine->get()) ? exitSuccess : exitFailure;
+	}
+
+	int Generate(const Options& options)
+	{
+		if (options.project.empty())
+		{
+			std::fprintf(stderr, "generate needs --project with a .uedproj file.\n");
+			return exitUsage;
+		}
+
+		if (!options.outputs.Any())
+		{
+			std::fprintf(stderr, "Nothing to write. Pass --sdk, --internal-sdk, --mdk, --dumpspace, --names or --all.\n");
+			return exitUsage;
+		}
+
+		const std::filesystem::path projectPath(options.project);
+
+		Reflection::Database database;
+
+		const auto loadStart = std::chrono::steady_clock::now();
+
+		auto loaded = ProjectFile::Load(projectPath, database);
+		if (!loaded)
+		{
+			std::fprintf(stderr, "%s\n", loaded.error().c_str());
+			return exitFailure;
+		}
+
+		std::printf("Loaded %s: %zu packages, engine %s (%s)\n", projectPath.string().c_str(), database.Packages().size(), std::string(EngineVersionName(loaded->config.version)).c_str(), Seconds(loadStart).c_str());
+
+		const auto outputDirectory = options.outputDirectory.empty() ? projectPath.parent_path() : options.outputDirectory;
+
+		return WriteOutputs(options.outputs, database, loaded->config, loaded->names, outputDirectory, nullptr) ? exitSuccess : exitFailure;
+	}
+}
+
+int main(const int argumentCount, char** argumentValues)
+{
+	const std::vector<std::string_view> arguments(argumentValues + 1, argumentValues + argumentCount);
+
+	if (arguments.empty() || arguments.front() == "-h" || arguments.front() == "--help" || std::ranges::contains(arguments, "--help"))
+	{
+		std::printf("%s", usageText);
+		return arguments.empty() ? exitUsage : exitSuccess;
+	}
+
+	if (arguments.front() == "--version")
+	{
+		std::printf("UEDumper %s\n", UEDUMPER_VERSION);
+		return exitSuccess;
+	}
+
+	std::string error;
+
+	const auto options = ParseArguments(arguments, error);
+	if (!options)
+	{
+		std::fprintf(stderr, "%s\n\n%s", error.c_str(), usageText);
+		return exitUsage;
+	}
+
+	Logger::SetConsoleLevel(options->verbose ? LogLevel::All : LogLevel::Error);
+
+	if (options->command == "processes")
+		return ListProcesses(*options);
+
+	if (options->command == "dump")
+		return Dump(*options);
+
+	if (options->command == "generate")
+		return Generate(*options);
+
+	std::fprintf(stderr, "Unknown command \"%s\".\n\n%s", options->command.c_str(), usageText);
+	return exitUsage;
+}

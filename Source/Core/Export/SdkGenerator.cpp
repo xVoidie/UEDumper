@@ -1,6 +1,7 @@
 #include "Core/Export/SdkGenerator.hpp"
 
 #include "Core/Base/Logger.hpp"
+#include "Core/Engine/Engine.hpp"
 #include "Core/Export/BasicType.hpp"
 #include "Core/Export/FeatureFlags.hpp"
 #include "Core/Export/Identifier.hpp"
@@ -1084,11 +1085,29 @@ namespace SdkGenerator
 		}
 	}
 
+	std::string OutputFolderName(const int featureFlags)
+	{
+		return featureFlags & FeatureFlags::Sdk::FunctionBodies ? "InternalSDK" : "SDK";
+	}
+
+	RuntimeTarget ResolveRuntimeTarget(const EngineConfig& config, Engine* engine)
+	{
+		const Process* process = engine ? &engine->GetProcess() : nullptr;
+
+		RuntimeTarget runtimeTarget;
+		runtimeTarget.gObjectsRva = Engine::ResolveRva(config, process, "GObjects");
+		runtimeTarget.gNamesRva = Engine::ResolveRva(config, process, "GNames");
+		runtimeTarget.gWorldRva = Engine::ResolveRva(config, process, "GWorld");
+		runtimeTarget.processEventIndex = engine ? engine->ProcessEventIndex() : config.processEventIndex;
+
+		return runtimeTarget;
+	}
+
 	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const int featureFlags, const RuntimeTarget& runtimeTarget, DumpProgress& progress)
 	{
 		Logger::Log(LogLevel::Info, "SDK GEN", "Baking SDK...");
 
-		const auto sdkRoot = outputDirectory / "SDK";
+		const auto sdkRoot = outputDirectory / OutputFolderName(featureFlags);
 		const auto packageDirectory = sdkRoot / "SDK";
 
 		if (!PrepareDirectory(sdkRoot) || !PrepareDirectory(packageDirectory))

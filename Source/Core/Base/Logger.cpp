@@ -27,9 +27,8 @@ void Logger::Log(const LogLevel level, const std::string& origin, const char* fo
 	const std::tm now = Platform::LocalTime(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
 	const std::string time = std::format("{:02}:{:02}:{:02}", now.tm_hour, now.tm_min, now.tm_sec);
 
-#ifndef NDEBUG
-	std::printf("[%s - %s]: %s\n", time.c_str(), origin.c_str(), message.c_str());
-#endif
+	if (HasLogLevel(level, consoleLevel))
+		std::fprintf(stderr, "[%s - %s]: %s\n", time.c_str(), origin.c_str(), message.c_str());
 
 	const std::scoped_lock lock(logMutex);
 
@@ -60,6 +59,11 @@ void Logger::SetLogLevel(const LogLevel level)
 	const std::scoped_lock lock(logMutex);
 
 	revision++;
+}
+
+void Logger::SetConsoleLevel(const LogLevel level)
+{
+	consoleLevel = level;
 }
 
 int Logger::GetEntryCount()

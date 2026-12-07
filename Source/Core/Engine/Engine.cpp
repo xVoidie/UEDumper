@@ -2,6 +2,7 @@
 
 #include "Core/Base/Logger.hpp"
 #include "Core/Detection/LayoutDetection.hpp"
+#include "Core/Detection/ProcessEventDetection.hpp"
 #include "Core/Objects/UClass.hpp"
 #include "Core/System/PatternScanner.hpp"
 
@@ -41,6 +42,22 @@ std::optional<uint64_t> Engine::ResolveOffset(const Process& process, const Offs
 		return match;
 
 	return scanner.FollowRelative(*match, offset.displacementOffset, offset.instructionSize);
+}
+
+uint64_t Engine::ResolveRva(const EngineConfig& config, const Process* process, const std::string& offsetName)
+{
+	const auto* offset = config.FindOffset(offsetName);
+	if (!offset)
+		return 0;
+
+	if (!process)
+		return offset->rva;
+
+	const auto address = ResolveOffset(*process, *offset);
+	if (!address)
+		return 0;
+
+	return *address - process->MainModule().baseAddress;
 }
 
 std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config)
@@ -92,6 +109,10 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 	    new Engine(process, std::move(config), std::move(offsets), std::move(names), std::move(*objects)));
 
 	engine->detectionSummary = std::move(detectionSummary);
+	engine->processEventIndex = engine->config.processEventIndex;
+
+	if (engine->processEventIndex < 0)
+		engine->processEventIndex = ProcessEventDetection::FindIndex(*engine).value_or(-1);
 
 	return engine;
 }

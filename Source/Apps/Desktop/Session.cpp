@@ -303,7 +303,12 @@ bool Session::SaveProject(const std::filesystem::path& path, std::string& error)
 	std::error_code errorCode;
 	std::filesystem::create_directories(path.parent_path(), errorCode);
 
-	if (!ProjectFile::Save(path, config, database, Names()))
+	auto projectConfig = config;
+
+	if (engine)
+		projectConfig.processEventIndex = engine->ProcessEventIndex();
+
+	if (!ProjectFile::Save(path, projectConfig, database, Names()))
 	{
 		error = "Couldn't write " + path.string();
 		return false;

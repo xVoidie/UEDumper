@@ -11,7 +11,7 @@ The app attaches to a running Unreal Engine game, dumps its packages, and writes
 4. **Dump game:** sets up the engine (resolves the offsets and auto-detects the object array, name pool and FName layout), checks the names, groups the objects into packages and generates them, then opens the editor. If a step fails, the error is shown and *Back* returns to the start screen.
 5. **Project menu:** *Save project* writes `<name>.uedproj`; *Generate SDK*, *Generate internal SDK*, *Generate MDK*, *Generate Dumpspace files* and *Generate FName dump* write into the project folder. Right-clicking a package saves just that package as a header.
    The MDK folder is a complete CMake project: the MDK library (`Library`, from [MDK-Lib](https://github.com/xVoidie/MDK-Lib)), the generated `Packages` and `MDKImports.h`, and an `MDKTest` command-line program in `Test`. `Test/GameInfo.hpp` holds the process name and the GWorld offset from the engine config, so `./build.sh` (or `build.bat`) followed by `Output/<platform>/Release/MDKTest` attaches to the game and prints the world, level actors, player controller, pawn and its location. `--help` lists the options.
-   *Generate SDK* writes headers with the functions as commented signatures. *Generate internal SDK* writes a CMake project for a DLL that runs inside the game (Windows only; `build.sh` cross-compiles with MinGW-w64, `build.bat` uses MSVC). Every package gets `<Package>.h` with the function declarations and `StaticClass()`, `<Package>_parameters.h` with one `Params::<Class>_<Function>` struct per function (offsets and size checked with `static_assert`), and `<Package>.cpp` with the bodies, which look up the UFunction once and call `ProcessEvent` (static functions on the class default object). `SDK/Offsets.h` holds the GObjects, GNames and GWorld RVAs, the ProcessEvent vtable index and the detected object array, name pool and member layouts; `SDK/Basic.cpp` uses them for `UObject::ObjectCount`, `ObjectAt`, `FindObject<T>`, `GetName`, `GetPathName`, `IsA`, `ProcessEvent` and `FName::ToString`. `Example/Main.cpp` builds `SDKExample.dll`, which logs a few objects and the engine version. The ProcessEvent index is found in the attached game by scanning the UObject vtable; `Engine.ProcessEventIndex` in the engine config overrides it.
+   *Generate SDK* writes headers with the functions as commented signatures. *Generate internal SDK* writes `InternalSDK`, a CMake project for a DLL that runs inside the game (Windows only; `build.sh` cross-compiles with MinGW-w64, `build.bat` uses MSVC). Every package gets `<Package>.h` with the function declarations and `StaticClass()`, `<Package>_parameters.h` with one `Params::<Class>_<Function>` struct per function (offsets and size checked with `static_assert`), and `<Package>.cpp` with the bodies, which look up the UFunction once and call `ProcessEvent` (static functions on the class default object). `SDK/Offsets.h` holds the GObjects, GNames and GWorld RVAs, the ProcessEvent vtable index and the detected object array, name pool and member layouts; `SDK/Basic.cpp` uses them for `UObject::ObjectCount`, `ObjectAt`, `FindObject<T>`, `GetName`, `GetPathName`, `IsA`, `ProcessEvent` and `FName::ToString`. `Example/Main.cpp` builds `SDKExample.dll`, which logs a few objects and the engine version. The ProcessEvent index is found in the attached game by scanning the UObject vtable; `Engine.ProcessEventIndex` in the engine config overrides it.
 
 6. **Live editor:** starts from the title bar while the game is attached. Add an inspector for a UObject address or for an engine config offset that points to a UObject (such as `GWorld`). Values refresh every 0.5 s; numbers, bools, bitfields and enums can be edited (numbers on Enter) and are written to the game right away. *Find path* searches the dumped structs for member chains from the inspected class to a member name.
 
@@ -20,6 +20,21 @@ The app attaches to a running Unreal Engine game, dumps its packages, and writes
 In the editor, packages and type names open objects, *Define* and *Name* edit unknown bytes, **Ctrl K** searches every object, right-clicking a package opens its menu, **Alt ←/→** moves through a tab's history. Escape or a click outside closes menus and dialogs.
 
 **F8** toggles the RmlUi debugger, which shows the element tree and the computed styles.
+
+## Command line
+`UEDumperCLI` sits next to `UEDumper` and shares its `Configs` and `Projects` folders. It runs the same dump and generators without the interface:
+
+```sh
+UEDumperCLI processes --filter shipping
+UEDumperCLI dump --process OAR-Win64-Shipping.exe --all
+UEDumperCLI dump --process 0x730F6 --engine-version 4.27 --gobjects 0x4B08490 --gnames 0x4ACC140 --save-config --sdk
+UEDumperCLI generate --project Projects/OAR-Win64-Shipping/OAR-Win64-Shipping.uedproj --mdk --internal-sdk
+```
+
+- `dump` attaches to the process (name, or PID in decimal or `0x` hex), loads `Configs/<executable>.toml` or `--config`, applies `--engine-version`, `--gobjects`, `--gnames` and `--gworld` on top (`--save-config` writes them back), dumps, saves `Projects/<name>/<name>.uedproj` (`--project` sets the name, `--no-save` skips it) and writes the requested files.
+- `generate` writes files from a saved project without the game. The project keeps the ProcessEvent index found while dumping, so the internal SDK works offline too.
+- Outputs: `--sdk` (`SDK`), `--internal-sdk` (`InternalSDK`), `--mdk` (`MDK`), `--dumpspace`, `--names`, or `--all`. `--output` changes the folder.
+- Only errors are printed besides the progress lines; `--verbose` prints the full log. The exit code is 0 on success, 1 for usage errors and 2 when attaching, dumping or writing fails.
 
 ## Settings
 The theme, the log level and the MCP server settings are saved to `UEDumper.toml` next to the executable whenever they change:
@@ -119,6 +134,7 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | `Source/Script` | `ScriptEngine`: Lua state, the `Process` bindings and the time limit |
 | `Source/Mcp` | `McpServer` (JSON-RPC over HTTP, tool registry, main-thread queue) and `McpTools` (the tools above) |
 | `Source/Apps/Desktop` | The RmlUi app, built as `UEDumper`: `Main.cpp`, `Interface.*`, `State.*`, `Session.*` (engine config, engine, database and background jobs), `Workspace.*` (the view of the dumped packages), `Settings.*`, `Automation.*` (script engine and MCP server) |
+| `Source/Apps/Cli` | The command line tool, built as `UEDumperCLI` |
 | `Source/Apps/Desktop/Platform` | SDL3 window, OpenGL 3 context and the RmlUi system and render interfaces |
 | `Source/Apps/Desktop/Windows` | One file per part of the screen: `MenuBar`, `HelloWindow`, `DumpWindow`, `EditorWindow`, `LiveWindow`, `Palette`, `ProcessPicker`, `ProjectPicker`, `EngineConfigDialog`, `LogWindow` |
 

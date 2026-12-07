@@ -6,6 +6,9 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <string>
+
+class Engine;
 
 namespace SdkGenerator
 {
@@ -16,6 +19,10 @@ namespace SdkGenerator
 		uint64_t gWorldRva = 0;
 		int processEventIndex = -1;
 	};
+
+	[[nodiscard]] std::string OutputFolderName(int featureFlags);
+
+	[[nodiscard]] RuntimeTarget ResolveRuntimeTarget(const EngineConfig& config, Engine* engine);
 
 	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, int featureFlags, const RuntimeTarget& runtimeTarget, DumpProgress& progress);
 
