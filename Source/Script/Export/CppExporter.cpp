@@ -1200,6 +1200,13 @@ namespace CppExporter
 				Line(std::format("return {};", *converted));
 			}
 
+			static std::string EngineClassName(const Reflection::Struct& structure)
+			{
+				const auto nameStart = structure.fullName.find_last_of('.');
+
+				return nameStart == std::string::npos ? structure.fullName : structure.fullName.substr(nameStart + 1);
+			}
+
 			std::string MdkInstance(const Value& object, const Reflection::Struct& owner) const
 			{
 				if (object.type.kind == Kind::Struct)
@@ -1242,7 +1249,7 @@ namespace CppExporter
 
 				case Encoding::Name:
 					if (IsMdk())
-						return Fail(line, "FName values need the internal SDK; the MDK can't look up names");
+						return Value{ std::format("ScriptRuntime::NameText({})", storage), MakeType(Kind::String) };
 
 					return Value{ storage + ".ToString()", MakeType(Kind::String) };
 
@@ -1508,9 +1515,6 @@ namespace CppExporter
 
 				if (name == "FindObject" && (argumentCount == 1 || argumentCount == 2))
 				{
-					if (IsMdk())
-						return Fail(call.line, "FindObject needs the internal SDK; the MDK can't look up names");
-
 					if (arguments->front().type.kind != Kind::String)
 						return Fail(call.line, "FindObject needs a path string");
 
@@ -1524,6 +1528,9 @@ namespace CppExporter
 
 						structure = *classArgument;
 					}
+
+					if (IsMdk())
+						return Value{ std::format("ScriptRuntime::FindObject<{}>({}, \"{}\")", GameTypes::CppName(*structure), WithoutParentheses(arguments->front().code), EngineClassName(*structure)), MakeType(Kind::Object, structure) };
 
 					return Value{ std::format("ScriptRuntime::FindObject<{}>({})", GameTypes::CppName(*structure), WithoutParentheses(arguments->front().code)), MakeType(Kind::Object, structure) };
 				}
@@ -1644,19 +1651,22 @@ namespace CppExporter
 					return Value{ std::format("reinterpret_cast<{}*>({})", GameTypes::CppName(**structure), pointer), MakeType(Kind::Object, *structure) };
 				}
 
-				const bool isSdkOnly = method == "GetName" || method == "GetPathName" || method == "IsA" || method == "Cast";
-
-				if (isSdkOnly && IsMdk())
-					return Fail(call.line, method + " needs the internal SDK; the MDK can't look up names or classes");
-
 				if ((method == "GetName" || method == "GetPathName") && argumentCount == 0)
+				{
+					if (IsMdk())
+						return Value{ std::format("ScriptRuntime::{}({})", method == "GetName" ? "Name" : "PathName", pointer), MakeType(Kind::String) };
+
 					return Value{ std::format("{}->{}()", object->code, method), MakeType(Kind::String) };
+				}
 
 				if (method == "IsA" && argumentCount == 1)
 				{
 					auto structure = ClassArgument(call, 1);
 					if (!structure)
 						return std::unexpected(structure.error());
+
+					if (IsMdk())
+						return Value{ std::format("ScriptRuntime::IsA({}, \"{}\")", pointer, EngineClassName(**structure)), MakeType(Kind::Boolean) };
 
 					return Value{ std::format("{}->IsA({}::StaticClass())", object->code, GameTypes::CppName(**structure)), MakeType(Kind::Boolean) };
 				}
@@ -1666,6 +1676,9 @@ namespace CppExporter
 					auto structure = ClassArgument(call, 1);
 					if (!structure)
 						return std::unexpected(structure.error());
+
+					if (IsMdk())
+						return Value{ std::format("ScriptRuntime::Cast<{}>({}, \"{}\")", GameTypes::CppName(**structure), pointer, EngineClassName(**structure)), MakeType(Kind::Object, *structure) };
 
 					return Value{ std::format("ScriptRuntime::Cast<{}>({})", GameTypes::CppName(**structure), pointer), MakeType(Kind::Object, *structure) };
 				}
@@ -1932,6 +1945,76 @@ namespace CppExporter
 	}
 )";
 
+		constexpr const char* MdkRuntimeFunctions = R"(
+	inline UWorld* GetWorld()
+	{
+		if (GWorldRva)
+		{
+			const uint64_t worldPointerAddress = Memory::BaseAddress() + GWorldRva;
+
+			MDKDecryption::Initialize();
+
+			return reinterpret_cast<UWorld*>(MDKDecryption::GWorld(Memory::Read<uint64_t>(worldPointerAddress), worldPointerAddress));
+		}
+
+		return MDKRuntime::Initialize() ? reinterpret_cast<UWorld*>(MDKRuntime::FindWorld()) : nullptr;
+	}
+
+	inline uint64_t AddressOf(const void* object)
+	{
+		return reinterpret_cast<uint64_t>(object);
+	}
+
+	inline std::string Name(const void* object)
+	{
+		return MDKRuntime::Initialize() ? MDKRuntime::NameOf(AddressOf(object)) : std::string();
+	}
+
+	inline std::string PathName(const void* object)
+	{
+		return MDKRuntime::Initialize() && object ? MDKRuntime::PathName(AddressOf(object)) : std::string();
+	}
+
+	inline bool IsA(const void* object, const std::string_view className)
+	{
+		return object && MDKRuntime::Initialize() && MDKRuntime::IsA(AddressOf(object), className);
+	}
+
+	template <typename T>
+	T* Cast(const void* object, const std::string_view className)
+	{
+		return IsA(object, className) ? reinterpret_cast<T*>(AddressOf(object)) : nullptr;
+	}
+
+	template <typename T>
+	T* FindObject(const std::string& pathName, const std::string_view className)
+	{
+		if (!MDKRuntime::Initialize())
+			return nullptr;
+
+		return Cast<T>(reinterpret_cast<const void*>(MDKRuntime::FindObject(pathName)), className);
+	}
+
+	inline std::string NameText(const FName& name)
+	{
+		if (!MDKRuntime::Initialize())
+			return {};
+
+		return MDKRuntime::ToString(MDKRuntime::DecodeName(reinterpret_cast<const uint8_t*>(&name)));
+	}
+)";
+
+		constexpr const char* SdkGetWorld = R"(	inline UWorld* GetWorld()
+	{
+		const auto worldPointerAddress = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + Offsets::GWorld;
+
+		SDKDecryption::Initialize();
+
+		return reinterpret_cast<UWorld*>(SDKDecryption::GWorld(*reinterpret_cast<const uint64_t*>(worldPointerAddress), worldPointerAddress));
+	}
+
+)";
+
 		constexpr const char* runtimeIncludes = R"(
 #include <algorithm>
 #include <cmath>
@@ -1941,6 +2024,7 @@ namespace CppExporter
 #include <limits>
 #include <ostream>
 #include <string>
+#include <string_view>
 )";
 	}
 
@@ -1977,16 +2061,16 @@ namespace CppExporter
 			runtime += "#include \"../MDKImports.h\"\n";
 			runtime += runtimeIncludes;
 			runtime += "\nnamespace ScriptRuntime\n{\n";
-			runtime += std::format("\tinline constexpr uint64_t GWorldRva = 0x{:X};\n\n", gWorldRva);
-			runtime += "\tinline UWorld* GetWorld()\n\t{\n\t\treturn reinterpret_cast<UWorld*>(Memory::Read<uint64_t>(Memory::BaseAddress() + GWorldRva));\n\t}\n";
+			runtime += std::format("\tinline constexpr uint64_t GWorldRva = 0x{:X};\n", gWorldRva);
+			runtime += MdkRuntimeFunctions;
 		}
 		else
 		{
-			runtime += "#include \"../SDK.h\"\n#include \"../SDK/Offsets.h\"\n\n";
+			runtime += "#include \"../SDK.h\"\n#include \"../SDK/Decryption.h\"\n#include \"../SDK/Offsets.h\"\n\n";
 			runtime += "#ifndef WIN32_LEAN_AND_MEAN\n#define WIN32_LEAN_AND_MEAN\n#endif\n\n#ifndef NOMINMAX\n#define NOMINMAX\n#endif\n\n#include <windows.h>\n";
 			runtime += runtimeIncludes;
 			runtime += "\nnamespace ScriptRuntime\n{\n";
-			runtime += "\tinline UWorld* GetWorld()\n\t{\n\t\tconst auto imageBase = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));\n\n\t\treturn *reinterpret_cast<UWorld**>(imageBase + Offsets::GWorld);\n\t}\n\n";
+			runtime += SdkGetWorld;
 			runtime += "\ttemplate <typename T>\n\tT* Cast(UObject* object)\n\t{\n\t\treturn object && object->IsA(T::StaticClass()) ? static_cast<T*>(object) : nullptr;\n\t}\n\n";
 			runtime += "\ttemplate <typename T>\n\tT* FindObject(const std::string& pathName)\n\t{\n\t\treturn Cast<T>(UObject::FindObjectByPath(pathName));\n\t}\n\n";
 			runtime += "\tinline std::string Text(const FString& text)\n\t{\n\t\treturn text.IsValid() ? text.ToString() : std::string();\n\t}\n";

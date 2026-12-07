@@ -225,7 +225,7 @@ namespace DecryptionWriter
 
 		stream << "\tinline void Initialize()\n\t{\n";
 		if (!decryption.source.empty())
-			stream << "\t\tScript::InitializeScript();\n";
+			stream << "\t\tstatic const bool initialized = []()\n\t\t{\n\t\t\tScript::InitializeScript();\n\t\t\treturn true;\n\t\t}();\n\n\t\t(void)initialized;\n";
 		stream << "\t}\n";
 
 		for (const auto pointName : Decryption::pointNames)

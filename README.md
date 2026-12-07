@@ -120,8 +120,8 @@ The exporter checks the script against the dump and reports every problem with i
 - `if`/`elseif`/`else`, `while`, numeric `for` with a literal step, `for index, element in ipairs(array)`, `break`, `return`, `do ... end`.
 - Arithmetic with Lua's integer and float rules (`//` and `%` round toward negative infinity, `/` and `^` give floats), comparisons, `and`/`or`/`not` on booleans and objects, `..` on strings and numbers, `#` on arrays and strings, `tostring`, `Hex`, `print`/`Log`, and `math.floor`, `ceil`, `abs`, `sqrt`, `sin`, `cos`, `tan`, `exp`, `atan`, `min`, `max`, `pi`, `huge`.
 - Not supported: tables, closures, globals, `pairs`, string library calls, multiple assignment, `Process.*`, array element writes and game functions (UFunctions).
-- Exported MDK scripts don't use the MDK runtime yet, so `FName` members, `GetName`, `GetPathName`, `IsA`, `Cast` and `FindObject` only export to the internal SDK; `As` works for both.
-- `GetWorld()` uses the GWorld RVA from the engine config. The MDK version starts each `Run` with `MDKHandler::NewFrame()`.
+- `FName` members, `GetName`, `GetPathName`, `IsA`, `Cast`, `FindObject` and `As` work for both targets. The MDK versions go through `MDKRuntime`; `IsA`, `Cast` and `FindObject` compare engine class names there (`Actor` for `AActor`).
+- `GetWorld()` reads GWorld from the engine config through the `GWorld` decryption hook. Without a GWorld RVA, the MDK version searches GObjects with `MDKRuntime::FindWorld`. The MDK version starts each `Run` with `MDKHandler::NewFrame()`.
 
 ## MCP server
 *About & settings → MCP server* starts a [Model Context Protocol](https://modelcontextprotocol.io) server on `http://127.0.0.1:<port>/mcp` (Streamable HTTP, JSON responses). It only listens on localhost and refuses requests whose `Origin` isn't localhost. Tool calls run on the UI thread between frames, so they see the same state as the interface.

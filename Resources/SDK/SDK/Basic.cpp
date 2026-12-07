@@ -23,17 +23,6 @@ namespace
 		return imageBase;
 	}
 
-	void InitializeDecryption()
-	{
-		static const bool initialized = []()
-		{
-			SDKDecryption::Initialize();
-			return true;
-		}();
-
-		(void)initialized;
-	}
-
 	template <typename T>
 	T Read(const uintptr_t address)
 	{
@@ -55,7 +44,7 @@ namespace
 
 	uintptr_t ObjectArray()
 	{
-		InitializeDecryption();
+		SDKDecryption::Initialize();
 
 		const uintptr_t objectArray = ImageBase() + Offsets::GObjects;
 
@@ -74,7 +63,7 @@ namespace
 
 	uintptr_t NamePool()
 	{
-		InitializeDecryption();
+		SDKDecryption::Initialize();
 
 		const uintptr_t namePool = ImageBase() + Offsets::GNames;
 
@@ -255,7 +244,7 @@ namespace
 
 	std::string NameToString(const uintptr_t address, uint64_t (*decrypt)(uint64_t, uint64_t))
 	{
-		InitializeDecryption();
+		SDKDecryption::Initialize();
 
 		std::array<uint8_t, Offsets::Name::Size> bytes{};
 		std::memcpy(bytes.data(), reinterpret_cast<const void*>(address), bytes.size());
@@ -362,14 +351,14 @@ std::string UObject::GetPathName() const
 
 UClass* UObject::GetClass() const
 {
-	InitializeDecryption();
+	SDKDecryption::Initialize();
 
 	return reinterpret_cast<UClass*>(ReadMemberPointer(this, Offsets::Object::Class, &SDKDecryption::UObjectClassPrivate));
 }
 
 UObject* UObject::GetOuter() const
 {
-	InitializeDecryption();
+	SDKDecryption::Initialize();
 
 	return reinterpret_cast<UObject*>(ReadMemberPointer(this, Offsets::Object::Outer, &SDKDecryption::UObjectOuterPrivate));
 }

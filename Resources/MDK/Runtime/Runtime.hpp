@@ -389,6 +389,24 @@ namespace MDKRuntime
 		return names.emplace(index, std::move(name)).first->second;
 	}
 
+	inline NameValue DecodeName(const uint8_t* bytes)
+	{
+		NameValue name;
+
+		if constexpr (MDKLayout::nameComparisonIndexOffset >= 0)
+			std::memcpy(&name.comparisonIndex, bytes + MDKLayout::nameComparisonIndexOffset, sizeof(name.comparisonIndex));
+
+		if constexpr (MDKLayout::nameNumberOffset >= 0)
+			std::memcpy(&name.number, bytes + MDKLayout::nameNumberOffset, sizeof(name.number));
+
+		if constexpr (MDKLayout::nameDisplayIndexOffset >= 0)
+			std::memcpy(&name.displayIndex, bytes + MDKLayout::nameDisplayIndexOffset, sizeof(name.displayIndex));
+		else
+			name.displayIndex = name.comparisonIndex;
+
+		return name;
+	}
+
 	inline NameValue ReadName(const uint64_t address, uint64_t (*decrypt)(uint64_t, uint64_t) = &MDKDecryption::FNameRecord)
 	{
 		std::array<uint8_t, MDKLayout::nameSize> bytes{};
@@ -402,20 +420,7 @@ namespace MDKRuntime
 		raw = decrypt(raw, address);
 		std::memcpy(bytes.data(), &raw, decryptedSize);
 
-		NameValue name;
-
-		if constexpr (MDKLayout::nameComparisonIndexOffset >= 0)
-			std::memcpy(&name.comparisonIndex, bytes.data() + MDKLayout::nameComparisonIndexOffset, sizeof(name.comparisonIndex));
-
-		if constexpr (MDKLayout::nameNumberOffset >= 0)
-			std::memcpy(&name.number, bytes.data() + MDKLayout::nameNumberOffset, sizeof(name.number));
-
-		if constexpr (MDKLayout::nameDisplayIndexOffset >= 0)
-			std::memcpy(&name.displayIndex, bytes.data() + MDKLayout::nameDisplayIndexOffset, sizeof(name.displayIndex));
-		else
-			name.displayIndex = name.comparisonIndex;
-
-		return name;
+		return DecodeName(bytes.data());
 	}
 
 	inline std::string ToString(const NameValue& name)
