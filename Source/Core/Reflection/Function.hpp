@@ -16,6 +16,8 @@ namespace Reflection
 		std::string name;
 		uint64_t propertyFlags = 0;
 		int arrayDim = 0;
+		int offset = 0;
+		int size = 0;
 	};
 
 	struct Function
@@ -28,6 +30,10 @@ namespace Reflection
 		std::string fullName;
 		std::string cppName;
 		std::string functionFlags;
+		uint32_t flags = 0;
+		int parmsSize = 0;
+		int returnOffset = -1;
+		int returnSize = 0;
 		uint64_t binaryOffset = 0;
 	};
 }

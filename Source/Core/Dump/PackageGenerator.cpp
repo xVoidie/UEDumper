@@ -121,17 +121,28 @@ namespace
 			function.fullName = nativeFunction.PathName();
 			function.cppName = nativeFunction.NameString();
 			function.memoryAddress = nativeFunction.Address();
-			function.functionFlags = TypeResolver::FunctionFlagsString(nativeFunction.FunctionFlags());
+			function.flags = nativeFunction.FunctionFlags();
+			function.functionFlags = TypeResolver::FunctionFlagsString(function.flags);
+			function.parmsSize = nativeFunction.ParmsSize();
 			function.binaryOffset = nativeFunction.NativeFunction() - moduleBase;
 
 			for (const auto& property : nativeFunction.Properties())
 			{
 				const auto propertyFlags = property.PropertyFlags();
 
+				const int arrayDim = property.ArrayDim();
+				const int size = property.ElementSize() * std::max(arrayDim, 1);
+
 				if (propertyFlags & returnParmFlag && !function.returnType)
+				{
 					function.returnType = TypeResolver::ResolveType(property);
+					function.returnOffset = property.Offset();
+					function.returnSize = size;
+				}
 				else if (propertyFlags & parmFlag)
-					function.parameters.push_back({ TypeResolver::ResolveType(property), property.Name(), propertyFlags, property.ArrayDim() });
+				{
+					function.parameters.push_back({ TypeResolver::ResolveType(property), property.Name(), propertyFlags, arrayDim, property.Offset(), size });
+				}
 			}
 
 			if (!function.returnType)
@@ -148,10 +159,14 @@ namespace
 		if (object.PropertiesSize() == 0)
 			return false;
 
+		const int propertiesSize = object.PropertiesSize();
+		const int minAlignment = object.MinAlignment();
+		const bool isScriptStruct = !object.IsA("Class");
+
 		Reflection::Struct structure;
 		structure.memoryAddress = object.Address();
-		structure.size = object.PropertiesSize();
-		structure.minAlignment = object.MinAlignment();
+		structure.size = isScriptStruct && minAlignment > 1 ? (propertiesSize + minAlignment - 1) / minAlignment * minAlignment : propertiesSize;
+		structure.minAlignment = minAlignment;
 		structure.maxSize = structure.size;
 		structure.fullName = object.PathName();
 		structure.cppName = TypeResolver::CppName(object);

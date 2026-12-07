@@ -446,6 +446,18 @@ namespace Reflection
 						enumSizes.emplace(member.type.name, member.arrayDim > 0 ? member.size / member.arrayDim : member.size);
 				}
 
+				for (const auto& function : structure->functions)
+				{
+					for (const auto& parameter : function.parameters)
+					{
+						if (parameter.type.kind == PropertyKind::EnumProperty && parameter.size > 0 && !enumSizes.contains(parameter.type.name))
+							enumSizes.emplace(parameter.type.name, parameter.size / std::max(parameter.arrayDim, 1));
+					}
+
+					if (function.returnType.kind == PropertyKind::EnumProperty && function.returnSize > 0 && !enumSizes.contains(function.returnType.name))
+						enumSizes.emplace(function.returnType.name, function.returnSize);
+				}
+
 				for (const auto& superName : structure->superNames)
 				{
 					const auto* info = FindType(superName);

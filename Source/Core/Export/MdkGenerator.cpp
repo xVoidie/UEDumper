@@ -283,7 +283,7 @@ namespace MdkGenerator
 				return false;
 			}
 
-			auto definitions = BasicType::Definitions(config);
+			auto definitions = BasicType::Definitions(config, false);
 			std::erase_if(definitions, [](const BasicType::DefinedStruct& definition)
 			              { return std::ranges::contains(LibraryTypes, definition.name); });
 

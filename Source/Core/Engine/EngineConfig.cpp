@@ -96,6 +96,7 @@ namespace
 		ReadValue(engine["LiveCoding"], features.liveCoding);
 		ReadValue(engine["Stats"], features.stats);
 		ReadValue(engine["ShortPropertySizes"], features.shortPropertySizes);
+		ReadValue(engine["ProcessEventIndex"], config.processEventIndex);
 
 		if (const auto* offsets = table["Offsets"].as_table())
 		{
@@ -202,6 +203,7 @@ std::string EngineConfig::ToToml() const
 		{ "LiveCoding", features.liveCoding },
 		{ "Stats", features.stats },
 		{ "ShortPropertySizes", features.shortPropertySizes },
+		{ "ProcessEventIndex", processEventIndex },
 	};
 
 	toml::table offsetTables;

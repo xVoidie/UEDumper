@@ -103,7 +103,7 @@ namespace
 		json parameters = json::array();
 
 		for (const auto& parameter : function.parameters)
-			parameters.push_back(json::array({ FieldTypeToJson(parameter.type), parameter.name, parameter.propertyFlags, parameter.arrayDim }));
+			parameters.push_back(json::array({ FieldTypeToJson(parameter.type), parameter.name, parameter.propertyFlags, parameter.arrayDim, parameter.offset, parameter.size }));
 
 		return {
 			{ "m", function.memoryAddress },
@@ -113,6 +113,10 @@ namespace
 			{ "c", function.cppName },
 			{ "ff", function.functionFlags },
 			{ "b", function.binaryOffset },
+			{ "fl", function.flags },
+			{ "ps", function.parmsSize },
+			{ "ro", function.returnOffset },
+			{ "rs", function.returnSize },
 		};
 	}
 
@@ -123,12 +127,24 @@ namespace
 		function.returnType = FieldTypeFromJson(object.at("r"));
 
 		for (const auto& parameter : object.at("p"))
-			function.parameters.push_back({ FieldTypeFromJson(parameter.at(0)), parameter.at(1).get<std::string>(), parameter.at(2).get<uint64_t>(), parameter.at(3).get<int>() });
+		{
+			auto& added = function.parameters.emplace_back(FieldTypeFromJson(parameter.at(0)), parameter.at(1).get<std::string>(), parameter.at(2).get<uint64_t>(), parameter.at(3).get<int>());
+
+			if (parameter.size() > 5)
+			{
+				added.offset = parameter.at(4).get<int>();
+				added.size = parameter.at(5).get<int>();
+			}
+		}
 
 		function.fullName = object.at("fn").get<std::string>();
 		function.cppName = object.at("c").get<std::string>();
 		function.functionFlags = object.at("ff").get<std::string>();
 		function.binaryOffset = object.at("b").get<uint64_t>();
+		function.flags = object.value("fl", uint32_t{ 0 });
+		function.parmsSize = object.value("ps", 0);
+		function.returnOffset = object.value("ro", -1);
+		function.returnSize = object.value("rs", 0);
 
 		return function;
 	}

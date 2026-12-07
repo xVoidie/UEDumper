@@ -48,6 +48,7 @@ struct EngineConfig
 	EngineVersion version = EngineVersion::UE4_27;
 	CompilerAbi abi = CompilerAbi::Msvc;
 	EngineFeatures features;
+	int processEventIndex = -1;
 
 	std::vector<OffsetLocation> offsets;
 

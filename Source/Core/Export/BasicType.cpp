@@ -2,7 +2,7 @@
 
 namespace BasicType
 {
-	std::vector<DefinedStruct> Definitions(const EngineConfig& config)
+	std::vector<DefinedStruct> Definitions(const EngineConfig& config, const bool withRuntime)
 	{
 		std::vector<DefinedStruct> definedStructs;
 
@@ -154,6 +154,14 @@ struct FName
 			    R"(
     /** Number portion of the string/number pair (stored internally as 1 more than actual, so zero'd memory will be the default, no-instance case) */
 	int32_t Number = 0;
+)";
+		}
+
+		if (withRuntime)
+		{
+			definedStruct.definition +=
+			    R"(
+    std::string ToString() const;
 )";
 		}
 

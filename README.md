@@ -11,6 +11,7 @@ The app attaches to a running Unreal Engine game, dumps its packages, and writes
 4. **Dump game:** sets up the engine (resolves the offsets and auto-detects the object array, name pool and FName layout), checks the names, groups the objects into packages and generates them, then opens the editor. If a step fails, the error is shown and *Back* returns to the start screen.
 5. **Project menu:** *Save project* writes `<name>.uedproj`; *Generate SDK*, *Generate internal SDK*, *Generate MDK*, *Generate Dumpspace files* and *Generate FName dump* write into the project folder. Right-clicking a package saves just that package as a header.
    The MDK folder is a complete CMake project: the MDK library (`Library`, from [MDK-Lib](https://github.com/xVoidie/MDK-Lib)), the generated `Packages` and `MDKImports.h`, and an `MDKTest` command-line program in `Test`. `Test/GameInfo.hpp` holds the process name and the GWorld offset from the engine config, so `./build.sh` (or `build.bat`) followed by `Output/<platform>/Release/MDKTest` attaches to the game and prints the world, level actors, player controller, pawn and its location. `--help` lists the options.
+   *Generate SDK* writes headers with the functions as commented signatures. *Generate internal SDK* writes a CMake project for a DLL that runs inside the game (Windows only; `build.sh` cross-compiles with MinGW-w64, `build.bat` uses MSVC). Every package gets `<Package>.h` with the function declarations and `StaticClass()`, `<Package>_parameters.h` with one `Params::<Class>_<Function>` struct per function (offsets and size checked with `static_assert`), and `<Package>.cpp` with the bodies, which look up the UFunction once and call `ProcessEvent` (static functions on the class default object). `SDK/Offsets.h` holds the GObjects, GNames and GWorld RVAs, the ProcessEvent vtable index and the detected object array, name pool and member layouts; `SDK/Basic.cpp` uses them for `UObject::ObjectCount`, `ObjectAt`, `FindObject<T>`, `GetName`, `GetPathName`, `IsA`, `ProcessEvent` and `FName::ToString`. `Example/Main.cpp` builds `SDKExample.dll`, which logs a few objects and the engine version. The ProcessEvent index is found in the attached game by scanning the UObject vtable; `Engine.ProcessEventIndex` in the engine config overrides it.
 
 6. **Live editor:** starts from the title bar while the game is attached. Add an inspector for a UObject address or for an engine config offset that points to a UObject (such as `GWorld`). Values refresh every 0.5 s; numbers, bools, bitfields and enums can be edited (numbers on Enter) and are written to the game right away. *Find path* searches the dumped structs for member chains from the inspected class to a member name.
 
@@ -133,6 +134,7 @@ Abi = "msvc"              # or "itanium"
 CasePreservingName = false
 OutlineNumber = false
 ShortPropertySizes = false  # 16-bit ArrayDim and ElementSize (Sea of Thieves)
+ProcessEventIndex = -1    # UObject vtable index of ProcessEvent for the internal SDK; -1 finds it in the game
 
 [Offsets.GNames]
 Rva = 0x8A0B840

@@ -4,11 +4,20 @@
 #include "Core/Engine/EngineConfig.hpp"
 #include "Core/Reflection/Database.hpp"
 
+#include <cstdint>
 #include <filesystem>
 
 namespace SdkGenerator
 {
-	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, int featureFlags, DumpProgress& progress);
+	struct RuntimeTarget
+	{
+		uint64_t gObjectsRva = 0;
+		uint64_t gNamesRva = 0;
+		uint64_t gWorldRva = 0;
+		int processEventIndex = -1;
+	};
+
+	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, int featureFlags, const RuntimeTarget& runtimeTarget, DumpProgress& progress);
 
 	bool GeneratePackage(const Reflection::Database& database, const Reflection::Package& package, const std::filesystem::path& outputDirectory);
 }

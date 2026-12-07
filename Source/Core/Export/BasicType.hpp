@@ -13,5 +13,5 @@ namespace BasicType
 		std::string definition;
 	};
 
-	[[nodiscard]] std::vector<DefinedStruct> Definitions(const EngineConfig& config);
+	[[nodiscard]] std::vector<DefinedStruct> Definitions(const EngineConfig& config, bool withRuntime);
 }

@@ -50,7 +50,24 @@ add_custom_command(
     VERBATIM
 )
 
-add_library(uedumper_core STATIC ${UEDUMPER_CORE_SOURCES} "${UEDUMPER_MDK_TEMPLATE_SOURCE}")
+file(GLOB_RECURSE UEDUMPER_SDK_TEMPLATE_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Resources/SDK/*")
+
+set(UEDUMPER_SDK_TEMPLATE_SOURCE "${CMAKE_BINARY_DIR}/Generated/SdkTemplateFiles.cpp")
+
+add_custom_command(
+    OUTPUT "${UEDUMPER_SDK_TEMPLATE_SOURCE}"
+    COMMAND ${CMAKE_COMMAND}
+        -DEMBED_ROOT=${CMAKE_SOURCE_DIR}/Resources/SDK
+        -DEMBED_OUTPUT=${UEDUMPER_SDK_TEMPLATE_SOURCE}
+        -DEMBED_HEADER=Core/Export/SdkTemplate.hpp
+        -DEMBED_NAMESPACE=SdkTemplate
+        -P "${CMAKE_SOURCE_DIR}/CMake/EmbedFiles.cmake"
+    DEPENDS ${UEDUMPER_SDK_TEMPLATE_FILES} "${CMAKE_SOURCE_DIR}/CMake/EmbedFiles.cmake"
+    COMMENT "Embedding the SDK project template"
+    VERBATIM
+)
+
+add_library(uedumper_core STATIC ${UEDUMPER_CORE_SOURCES} "${UEDUMPER_MDK_TEMPLATE_SOURCE}" "${UEDUMPER_SDK_TEMPLATE_SOURCE}")
 
 source_group(TREE "${CMAKE_SOURCE_DIR}/Source" PREFIX "Source" FILES ${UEDUMPER_CORE_SOURCES})
 
