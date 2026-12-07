@@ -1,6 +1,7 @@
 #include "Core/Base/Logger.hpp"
 #include "Core/Dump/NameDump.hpp"
 #include "Core/Dump/ObjectDump.hpp"
+#include "Core/Export/IdaMappingGenerator.hpp"
 #include "Core/Dump/PackageGenerator.hpp"
 #include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Dumpspace/DumpspaceConfigs.hpp"
@@ -58,6 +59,7 @@ Common options:
   --dumpspace               Write the Dumpspace files
   --names                   Write the FName dump
   --objects                 Write the GObjects dump (needs the running game, so not with generate)
+  --idmap                   Write the IDA mappings (IDAMappings/mappings.idmap; vtables need the running game)
   --all                     Write all of the above
   --output DIR              Folder for the generated files (default: Projects/<name> next to UEDumperCLI)
   --verbose                 Print every log message
@@ -116,8 +118,9 @@ download-config:
 		bool dumpspace = false;
 		bool names = false;
 		bool objects = false;
+		bool idaMappings = false;
 
-		[[nodiscard]] bool Any() const { return sdk || internalSdk || mdk || dumpspace || names || objects; }
+		[[nodiscard]] bool Any() const { return sdk || internalSdk || mdk || dumpspace || names || objects || idaMappings; }
 	};
 
 	struct Options
@@ -243,9 +246,13 @@ download-config:
 			{
 				options.outputs.objects = true;
 			}
+			else if (argument == "--idmap")
+			{
+				options.outputs.idaMappings = true;
+			}
 			else if (argument == "--all")
 			{
-				options.outputs = { true, true, true, true, true, true };
+				options.outputs = { true, true, true, true, true, true, true };
 				options.allOutputs = true;
 			}
 			else if (argument == "--verbose")
@@ -390,6 +397,10 @@ download-config:
 
 		if (outputs.names && !run("FName dump", directory, [&]
 		                          { return NameDump::Generate(names, directory, progress); }))
+			return false;
+
+		if (outputs.idaMappings && !run("IDA mappings", IdaMappingGenerator::OutputPath(directory), [&]
+		                                { return IdaMappingGenerator::Generate(database, config, engine, directory, progress); }))
 			return false;
 
 		if (outputs.objects && engine && !run("GObjects dump", directory, [&]
@@ -878,7 +889,7 @@ download-config:
 			return exitUsage;
 		}
 
-		if (options.outputs.sdk || options.outputs.dumpspace || options.outputs.names || options.outputs.objects)
+		if (options.outputs.sdk || options.outputs.dumpspace || options.outputs.names || options.outputs.objects || options.outputs.idaMappings)
 		{
 			std::fprintf(stderr, "export-lua only takes --mdk and --internal-sdk.\n");
 			return exitUsage;
@@ -937,7 +948,7 @@ download-config:
 
 		if (!options.outputs.Any())
 		{
-			std::fprintf(stderr, "Nothing to write. Pass --sdk, --internal-sdk, --mdk, --dumpspace, --names or --all.\n");
+			std::fprintf(stderr, "Nothing to write. Pass --sdk, --internal-sdk, --mdk, --dumpspace, --names, --idmap or --all.\n");
 			return exitUsage;
 		}
 

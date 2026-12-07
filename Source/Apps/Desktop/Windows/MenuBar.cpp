@@ -7,6 +7,7 @@
 #include "Apps/Desktop/Workspace.hpp"
 #include "Core/Dump/NameDump.hpp"
 #include "Core/Dump/ObjectDump.hpp"
+#include "Core/Export/IdaMappingGenerator.hpp"
 #include "Core/Dump/StructDefinitionsDump.hpp"
 #include "Core/Export/DumpspaceGenerator.hpp"
 #include "Core/Export/FeatureFlags.hpp"
@@ -158,6 +159,19 @@ namespace
 		    "GObjects.txt written to " + Session::ProjectDirectory().string());
 	}
 
+	void GenerateIdaMappings()
+	{
+		RunExport(
+		    "Generating IDA mappings", [](DumpProgress& progress, std::string& error)
+		    {
+			    if (IdaMappingGenerator::Generate(Session::Database(), Session::Config(), Session::GetEngine(), Session::ProjectDirectory(), progress))
+				    return true;
+
+			    error = "Writing the IDA mappings failed. The log has the details.";
+			    return false; },
+		    "IDA mappings written to " + IdaMappingGenerator::OutputPath(Session::ProjectDirectory()).string());
+	}
+
 	void SaveProject()
 	{
 		const auto path = Session::ProjectDirectory() / (State::projectName + ".uedproj");
@@ -261,6 +275,8 @@ namespace
 			GenerateNames();
 		else if (action == "generate_gobjects")
 			GenerateObjects();
+		else if (action == "generate_ida_mappings")
+			GenerateIdaMappings();
 		else if (action == "engine_config")
 			OpenEngineConfig();
 		else if (action == "export_log")

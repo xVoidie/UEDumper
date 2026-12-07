@@ -19,6 +19,7 @@
 					</button>
 					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate_mdk')"><span>Generate MDK</span></button>
 					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate_dumpspace')"><span>Generate Dumpspace files</span></button>
+					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate_ida_mappings')"><span>Generate IDA mappings</span></button>
 					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate_fnames')"><span>Generate FName dump</span></button>
 					<button class="menu-item" data-attrif-disabled="!has_engine" data-event-click="menu_action('generate_gobjects')"><span>Generate GObjects dump</span></button>
 				</div>

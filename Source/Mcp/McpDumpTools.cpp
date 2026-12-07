@@ -4,6 +4,7 @@
 #include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Dump/NameDump.hpp"
 #include "Core/Dump/ObjectDump.hpp"
+#include "Core/Export/IdaMappingGenerator.hpp"
 #include "Core/Dumpspace/DumpspaceConfigs.hpp"
 #include "Core/Engine/Engine.hpp"
 #include "Core/Export/DumpspaceGenerator.hpp"
@@ -41,7 +42,7 @@ namespace
 	constexpr uint64_t outParameterFlag = 0x100;
 	constexpr uint64_t returnParameterFlag = 0x400;
 
-	const std::vector<std::string> generateOutputs{ "sdk", "internal_sdk", "mdk", "dumpspace", "names", "objects" };
+	const std::vector<std::string> generateOutputs{ "sdk", "internal_sdk", "mdk", "dumpspace", "ida_mappings", "names", "objects" };
 
 	std::string Lowercase(std::string_view text)
 	{
@@ -435,6 +436,14 @@ namespace
 			return directory;
 		}
 
+		if (output == "ida_mappings")
+		{
+			if (!IdaMappingGenerator::Generate(database, config, context.engine, directory, progress))
+				return std::unexpected("Writing the IDA mappings failed. get_log has the details.");
+
+			return IdaMappingGenerator::OutputPath(directory);
+		}
+
 		if (output == "objects")
 		{
 			if (!context.engine)
@@ -800,7 +809,8 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 	server.AddTool({
 	    "generate",
 	    "Writes outputs from the current dump into the project folder: sdk (external SDK headers), internal_sdk (DLL SDK with "
-	    "callable functions), mdk (memory development kit for external tools), dumpspace (Dumpspace JSON files), names "
+	    "callable functions), mdk (memory development kit for external tools), dumpspace (Dumpspace JSON files), ida_mappings "
+	    "(IDAMappings/mappings.idmap for IDA; vtables only with the game attached), names "
 	    "(FNames.txt) and objects (GObjects.txt: index, address and full name of every object; needs the running game). Runs to completion before returning; UEDumper's window doesn't respond meanwhile.",
 	    {
 	        { "type", "object" },
