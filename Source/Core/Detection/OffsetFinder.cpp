@@ -47,8 +47,8 @@ namespace
 
 	constexpr std::array<int, 6> poolBlockOffsets{ 0x00, 0x40, 0x10, 0x08, 0x18, 0x20 };
 	constexpr std::array<uint32_t, 9> legacyReachIndices{ 1, 2, 3, 0x4000, 0x8000, 0x10000, 0x20000, 0x40000, 0x80000 };
-	constexpr std::array<int, 5> firstObjectNameOffsets{ 0x18, 0x10, 0x1C, 0x20, 0x14 };
-	constexpr std::array<int, 2> objectNameOffsets{ 0x18, 0x10 };
+	constexpr std::array<int, 6> firstObjectNameOffsets{ 0x18, 0x10, 0x1C, 0x20, 0x14, 0x24 };
+	constexpr std::array<int, 3> objectNameOffsets{ 0x18, 0x10, 0x24 };
 	constexpr std::array<int, 2> objectClassOffsets{ 0x10, 0x08 };
 
 	constexpr int32_t maxObjectCount = 0x4000000;
@@ -652,6 +652,14 @@ namespace
 			if ((first > 0 && first <= second && second <= maxObjectCount) || (second > 0 && second <= first && first <= maxObjectCount))
 				return true;
 		}
+
+		std::array<int32_t, 2> countsBefore{};
+		image.Read(address - sizeof(countsBefore), countsBefore.data(), sizeof(countsBefore));
+
+		const auto [maxElementsBefore, numElementsBefore] = countsBefore;
+
+		if (numElementsBefore > 0 && numElementsBefore <= maxElementsBefore && maxElementsBefore <= maxObjectCount)
+			return true;
 
 		std::array<int32_t, 2> inlineCounts{};
 		image.Read(address + inlineCountOffset, inlineCounts.data(), sizeof(inlineCounts));

@@ -9,7 +9,7 @@ BaseLayout = "4.24"       # written with Auto instead when the game has no versi
 Abi = "msvc"              # or "itanium"
 CasePreservingName = false
 OutlineNumber = false
-ShortPropertySizes = false  # 16-bit ArrayDim and ElementSize (Sea of Thieves)
+ShortPropertySizes = false  # 16-bit ArrayDim and ElementSize (Sea of Thieves); detected with Auto
 ProcessEventIndex = -1    # UObject vtable index of ProcessEvent for the internal SDK; -1 finds it in the game
 DrawTransitionIndex = -1  # UGameViewportClient vtable index of DrawTransition; -1 finds it in the game
 

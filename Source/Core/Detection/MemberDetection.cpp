@@ -32,6 +32,7 @@ namespace
 	constexpr int maximumFieldChain = 512;
 	constexpr int32_t maximumEnumCount = 1024;
 	constexpr uint32_t maximumComparisonIndex = 0x3FFFFFFF;
+	constexpr uint32_t maximumNameNumber = 0x100000;
 	constexpr uint32_t maximumFlagValue = 0x0FFFFFFF;
 	constexpr uint32_t commonObjectFlags = 0x43;
 	constexpr int minimumCommonFlagCount = 0xA0;
@@ -117,6 +118,9 @@ namespace
 			Measure("UObject.InternalIndex", object.internalIndex, FindInternalIndex());
 			Measure("UObject.NamePrivate", object.namePrivate, FindNamePrivate());
 			Measure("UObject.OuterPrivate", object.outerPrivate, FindOuterPrivate());
+
+			MeasureNameOrder();
+
 			Measure("UObject.ObjectFlags", object.objectFlags, FindObjectFlags());
 
 			IndexObjects();
@@ -286,6 +290,56 @@ namespace
 				return std::nullopt;
 
 			return -std::get<2>(*best);
+		}
+
+		void MeasureNameOrder()
+		{
+			auto& object = offsets.object;
+			auto& name = offsets.name;
+
+			const bool standardOrder = name.comparisonIndex == 0 && name.number == 4 && name.displayIndex < 0;
+			const bool canMove = !skipped.contains("UObject.NamePrivate") && !skipped.contains("FName.ComparisonIndex") && !skipped.contains("FName.Number");
+
+			if (!standardOrder || !canMove || !result.measured.contains("UObject.NamePrivate"))
+				return;
+
+			const int numberBefore = object.namePrivate - 4;
+			const int numberAfter = object.namePrivate + 4;
+
+			const bool beforeOverlapsClass = numberBefore >= object.classPrivate && numberBefore < object.classPrivate + pointerSize;
+			const bool beforeOverlapsOuter = numberBefore >= object.outerPrivate && numberBefore < object.outerPrivate + pointerSize;
+
+			if (numberBefore < pointerSize || beforeOverlapsClass || beforeOverlapsOuter || numberBefore == object.internalIndex)
+				return;
+
+			const size_t sampled = std::min(sample.size(), nameSampleCount);
+			const auto isNumber = [](const uint32_t value)
+			{ return value <= maximumNameNumber; };
+
+			int numbersBefore = 0;
+			int numbersAfter = 0;
+
+			for (size_t index = 0; index < sampled; index++)
+			{
+				if (isNumber(ReadUInt32(sample[index] + numberBefore)))
+					numbersBefore++;
+
+				if (isNumber(ReadUInt32(sample[index] + numberAfter)))
+					numbersAfter++;
+			}
+
+			const int sampledCount = static_cast<int>(sampled);
+			const int invalidAfter = sampledCount - numbersAfter;
+			const bool numberComesFirst = numbersBefore == sampledCount && invalidAfter >= std::max(4, sampledCount / 50);
+
+			if (!numberComesFirst)
+				return;
+
+			object.namePrivate = numberBefore;
+			result.measured["UObject.NamePrivate"] = numberBefore;
+
+			Measure("FName.ComparisonIndex", name.comparisonIndex, 4);
+			Measure("FName.Number", name.number, 0);
 		}
 
 		[[nodiscard]] std::optional<int> FindOuterPrivate() const
@@ -923,28 +977,57 @@ namespace
 			const auto colorG = FindChild(color, "G");
 			const auto colorR = FindChild(color, "R");
 
-			const int sizeBytes = property.sizeFieldBytes;
 			const int fieldEnd = fieldBased ? offsets.ffield.namePrivate : offsets.field.next;
 
-			const auto readSize = [&](const uint64_t field, const int offset)
-			{ return sizeBytes == 2 ? process.Read<uint16_t>(field + offset) : ReadUInt32(field + offset); };
-
-			std::optional<int> elementSize;
-
-			for (int candidate = fieldEnd; guidA && guidC && guidD && candidate < 0x80; candidate += sizeBytes)
+			struct SizeFields
 			{
-				const bool allFour = readSize(guidA, candidate) == 4 && readSize(guidC, candidate) == 4 && readSize(guidD, candidate) == 4;
-				const bool singleElements = readSize(guidA, candidate - sizeBytes) == 1 && readSize(guidD, candidate - sizeBytes) == 1;
+				int arrayDim = 0;
+				int elementSize = 0;
+			};
 
-				if (allFour && singleElements)
+			const auto findSizeFields = [&](const int width) -> std::optional<SizeFields>
+			{
+				const auto readSize = [&](const uint64_t field, const int offset) -> uint32_t
+				{ return width == 2 ? process.Read<uint16_t>(field + offset) : ReadUInt32(field + offset); };
+
+				for (int candidate = fieldEnd; guidA && guidC && guidD && candidate < 0x80; candidate += width)
 				{
-					elementSize = candidate;
-					break;
+					const bool allFour = readSize(guidA, candidate) == 4 && readSize(guidC, candidate) == 4 && readSize(guidD, candidate) == 4;
+
+					if (!allFour)
+						continue;
+
+					for (int arrayDim = candidate - width; arrayDim >= candidate - 8 && arrayDim >= fieldEnd; arrayDim -= width)
+					{
+						if (readSize(guidA, arrayDim) == 1 && readSize(guidD, arrayDim) == 1)
+							return SizeFields{ arrayDim, candidate };
+					}
+				}
+
+				return std::nullopt;
+			};
+
+			int sizeBytes = property.sizeFieldBytes;
+			auto sizeFields = findSizeFields(sizeBytes);
+
+			if (!sizeFields && !skipped.contains(FamilyPath("Property", "ElementSize")))
+			{
+				const int otherWidth = sizeBytes == 2 ? 4 : 2;
+
+				sizeFields = findSizeFields(otherWidth);
+
+				if (sizeFields)
+				{
+					sizeBytes = otherWidth;
+					property.sizeFieldBytes = otherWidth;
 				}
 			}
 
-			Measure(FamilyPath("Property", "ElementSize"), property.elementSize, elementSize);
-			Measure(FamilyPath("Property", "ArrayDim"), property.arrayDim, elementSize ? std::optional(*elementSize - sizeBytes) : std::nullopt);
+			if (sizeFields)
+				result.shortPropertySizes = sizeBytes == 2;
+
+			Measure(FamilyPath("Property", "ElementSize"), property.elementSize, sizeFields ? std::optional(sizeFields->elementSize) : std::nullopt);
+			Measure(FamilyPath("Property", "ArrayDim"), property.arrayDim, sizeFields ? std::optional(sizeFields->arrayDim) : std::nullopt);
 
 			const int previousOffset = property.offset;
 

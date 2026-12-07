@@ -3,6 +3,8 @@
 #include "Core/Base/Logger.hpp"
 #include "Core/Detection/LayoutDetection.hpp"
 #include "Core/Detection/MemberDetection.hpp"
+#include "Core/Detection/NameFlagsDetection.hpp"
+#include "Core/Detection/ObjectArrayDetection.hpp"
 #include "Core/Detection/VersionDetection.hpp"
 #include "Core/Detection/ProcessEventDetection.hpp"
 #include "Core/Objects/UClass.hpp"
@@ -11,6 +13,7 @@
 #include <cstring>
 #include <format>
 #include <iterator>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -174,11 +177,14 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		return std::unexpected(std::format("Unknown member offsets in the engine config: {}", names));
 	}
 
+	const int layoutNameOffset = offsets.object.namePrivate;
+
 	auto objects = ObjectArray::Read(process, *gObjects, config.objectArray, decryption.get());
 	if (!objects)
 		return std::unexpected(objects.error());
 
-	NamePool names(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get());
+	std::optional<NamePool> names;
+	names.emplace(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get());
 
 	std::map<std::string, int> measuredMembers;
 	std::vector<std::string> notFoundMembers;
@@ -207,7 +213,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 		const auto objectAddresses = objects->ReadAllObjectAddresses();
 
-		auto detection = MemberDetection::Run(process, objectAddresses, names, config.version >= EngineVersion::UE4_25, skippedMembers, offsets);
+		auto detection = MemberDetection::Run(process, objectAddresses, *names, config.version >= EngineVersion::UE4_25, skippedMembers, offsets);
 
 		const bool familyDiffers = detection.usesFieldProperties != (config.version >= EngineVersion::UE4_25);
 
@@ -218,7 +224,37 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 			offsets = MemberOffsets::Compute(config);
 			offsets.ApplyOverrides(config.memberOffsetOverrides);
 
-			detection = MemberDetection::Run(process, objectAddresses, names, config.version >= EngineVersion::UE4_25, skippedMembers, offsets);
+			detection = MemberDetection::Run(process, objectAddresses, *names, config.version >= EngineVersion::UE4_25, skippedMembers, offsets);
+		}
+
+		const auto measuredName = detection.measured.find("UObject.NamePrivate");
+		const bool nameMoved = detection.objectsRecognized && measuredName != detection.measured.end() && measuredName->second != layoutNameOffset;
+
+		if (config.detectNamePool && nameMoved)
+		{
+			const auto previousFeatures = config.features;
+			const bool outlineNumberPossible = !config.versionFound || config.version >= EngineVersion::UE5_01;
+			const auto sampledObjects = ObjectArrayDetection::SampleObjects(process, *gObjects, config.objectArray);
+
+			NameFlagsDetection::DetectNameFlags(process, sampledObjects, measuredName->second, outlineNumberPossible, config.features);
+
+			const bool flagsChanged = config.features.casePreservingName != previousFeatures.casePreservingName || config.features.outlineNumber != previousFeatures.outlineNumber;
+
+			if (flagsChanged)
+			{
+				offsets = MemberOffsets::Compute(config);
+				offsets.ApplyOverrides(config.memberOffsetOverrides);
+
+				names.emplace(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get());
+
+				detection = MemberDetection::Run(process, objectAddresses, *names, config.version >= EngineVersion::UE4_25, skippedMembers, offsets);
+
+				const auto flagsSummary = std::format("FName rechecked at UObject +0x{:X}: case preserving {}, outline number {}.", measuredName->second,
+				                                      config.features.casePreservingName ? "on" : "off", config.features.outlineNumber ? "on" : "off");
+
+				Logger::Log(LogLevel::Info, "DETECTION", "%s", flagsSummary.c_str());
+				detectionSummary += " " + flagsSummary;
+			}
 		}
 
 		if (!config.versionFound && detection.objectsRecognized)
@@ -238,6 +274,16 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		}
 		else
 		{
+			if (detection.shortPropertySizes && *detection.shortPropertySizes != config.features.shortPropertySizes)
+			{
+				config.features.shortPropertySizes = *detection.shortPropertySizes;
+
+				const std::string sizesSummary = config.features.shortPropertySizes ? "Property ArrayDim and ElementSize are 16-bit." : "Property ArrayDim and ElementSize are 32-bit.";
+
+				Logger::Log(LogLevel::Info, "DETECTION", "%s", sizesSummary.c_str());
+				detectionSummary += " " + sizesSummary;
+			}
+
 			config.measuredMemberOffsets = detection.changed;
 			measuredMembers = detection.measured;
 			notFoundMembers = detection.notFound;
@@ -255,10 +301,10 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		}
 	}
 
-	names.ClearCache();
+	names->ClearCache();
 
 	std::unique_ptr<Engine> engine(
-	    new Engine(process, std::move(config), std::move(offsets), std::move(names), std::move(*objects)));
+	    new Engine(process, std::move(config), std::move(offsets), std::move(*names), std::move(*objects)));
 
 	if (decryption)
 	{

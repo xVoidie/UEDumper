@@ -50,20 +50,19 @@ void NameFlagsDetection::DetectNameFlags(const Process& process, const std::vect
 			smallSecondValue++;
 	}
 
-	if (std::max(outerAfterEightBytes, outerAfterSixteenBytes) < sampleCount / 2)
-	{
-		Logger::Log(LogLevel::Warning, "DETECTION", "Could not confirm the FName size from UObject::Outer (%d and %d of %d objects); keeping the FName flags",
-		            outerAfterEightBytes, outerAfterSixteenBytes, sampleCount);
-		return;
-	}
-
-	const bool hasTwelveByteName = outerAfterSixteenBytes > outerAfterEightBytes;
 	const bool secondIsDisplayIndex = matchingSecondIndex * 2 > sampleCount;
 
 	bool casePreserving = false;
 	bool outlineNumber = false;
 
-	if (hasTwelveByteName)
+	if (std::max(outerAfterEightBytes, outerAfterSixteenBytes) < sampleCount / 2)
+	{
+		casePreserving = secondIsDisplayIndex;
+
+		Logger::Log(LogLevel::Info, "DETECTION", "UObject::Outer doesn't follow the name (%d and %d of %d objects); the FName size comes from its second field", outerAfterEightBytes,
+		            outerAfterSixteenBytes, sampleCount);
+	}
+	else if (outerAfterSixteenBytes > outerAfterEightBytes)
 	{
 		casePreserving = true;
 	}
