@@ -230,6 +230,8 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		}
 	}
 
+	names.ClearCache();
+
 	std::unique_ptr<Engine> engine(
 	    new Engine(process, std::move(config), std::move(offsets), std::move(names), std::move(*objects)));
 
