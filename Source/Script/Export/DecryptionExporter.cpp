@@ -355,7 +355,7 @@ namespace DecryptionExporter
 		public:
 			explicit Translator(const std::vector<std::string>& memberHookNames) : memberHookNames(memberHookNames.begin(), memberHookNames.end()) {}
 
-			MdkGenerator::DecryptionCode Run(const Block& chunk)
+			DecryptionWriter::DecryptionCode Run(const Block& chunk)
 			{
 				CollectAssignedNames(chunk, assignedNames);
 
@@ -364,7 +364,7 @@ namespace DecryptionExporter
 				for (const auto& statement : chunk)
 					TranslateTopLevel(*statement);
 
-				MdkGenerator::DecryptionCode code;
+				DecryptionWriter::DecryptionCode code;
 				code.source = moduleCode.str();
 				code.source += std::format("{}\tinline void InitializeScript()\n\t{{\n{}\t}}\n", code.source.empty() ? "" : "\n", initializeCode.str());
 				code.hooks = std::move(definedHooks);
@@ -754,7 +754,7 @@ namespace DecryptionExporter
 				}
 
 				BeginFunction();
-				moduleCode << std::format("\tinline uint64_t {}({})\n\t{{\n{}", MdkGenerator::HookFunctionName(hookName), signature, body.str());
+				moduleCode << std::format("\tinline uint64_t {}({})\n\t{{\n{}", DecryptionWriter::HookFunctionName(hookName), signature, body.str());
 
 				if (!EndsWithReturn(function.blocks.front()))
 					moduleCode << std::format("\n\t\treturn {};\n", firstParameter);
@@ -1620,7 +1620,7 @@ namespace DecryptionExporter
 		}
 	}
 
-	std::expected<MdkGenerator::DecryptionCode, std::string> Translate(const std::string_view source, const std::vector<std::string>& memberHookNames)
+	std::expected<DecryptionWriter::DecryptionCode, std::string> Translate(const std::string_view source, const std::vector<std::string>& memberHookNames)
 	{
 		const auto chunk = LuaSyntax::Parse(source);
 
@@ -1639,10 +1639,10 @@ namespace DecryptionExporter
 		}
 	}
 
-	std::expected<MdkGenerator::DecryptionCode, std::string> TranslateForConfig(const EngineConfig& config, const std::filesystem::path& configDirectory)
+	std::expected<DecryptionWriter::DecryptionCode, std::string> TranslateForConfig(const EngineConfig& config, const std::filesystem::path& configDirectory)
 	{
 		if (config.decryptionScript.empty())
-			return MdkGenerator::DecryptionCode{};
+			return DecryptionWriter::DecryptionCode{};
 
 		const auto scriptPath = DecryptionScript::ResolvePath(config.decryptionScript, configDirectory);
 

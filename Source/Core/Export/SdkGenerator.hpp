@@ -2,6 +2,7 @@
 
 #include "Core/Dump/DumpProgress.hpp"
 #include "Core/Engine/EngineConfig.hpp"
+#include "Core/Export/DecryptionWriter.hpp"
 #include "Core/Reflection/Database.hpp"
 
 #include <cstdint>
@@ -18,6 +19,7 @@ namespace SdkGenerator
 		uint64_t gNamesRva = 0;
 		uint64_t gWorldRva = 0;
 		int processEventIndex = -1;
+		DecryptionWriter::DecryptionCode decryption;
 	};
 
 	[[nodiscard]] std::string OutputFolderName(int featureFlags);

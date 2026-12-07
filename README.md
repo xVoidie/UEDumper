@@ -120,7 +120,7 @@ The exporter checks the script against the dump and reports every problem with i
 - `if`/`elseif`/`else`, `while`, numeric `for` with a literal step, `for index, element in ipairs(array)`, `break`, `return`, `do ... end`.
 - Arithmetic with Lua's integer and float rules (`//` and `%` round toward negative infinity, `/` and `^` give floats), comparisons, `and`/`or`/`not` on booleans and objects, `..` on strings and numbers, `#` on arrays and strings, `tostring`, `Hex`, `print`/`Log`, and `math.floor`, `ceil`, `abs`, `sqrt`, `sin`, `cos`, `tan`, `exp`, `atan`, `min`, `max`, `pi`, `huge`.
 - Not supported: tables, closures, globals, `pairs`, string library calls, multiple assignment, `Process.*`, array element writes and game functions (UFunctions).
-- The MDK can't look up names or classes, so `FName` members, `GetName`, `GetPathName`, `IsA`, `Cast` and `FindObject` only export to the internal SDK; `As` works for both.
+- Exported MDK scripts don't use the MDK runtime yet, so `FName` members, `GetName`, `GetPathName`, `IsA`, `Cast` and `FindObject` only export to the internal SDK; `As` works for both.
 - `GetWorld()` uses the GWorld RVA from the engine config. The MDK version starts each `Run` with `MDKHandler::NewFrame()`.
 
 ## MCP server
@@ -281,10 +281,10 @@ end
 | `FName.Entry` | `function(bytes, index)`: the raw name bytes before UTF-16 decoding (the whole 1024-byte buffer for the older name arrays, cut at the first zero afterwards) |
 | `GWorld` | The world pointer read from GWorld |
 
-Hooks run in their own Lua state with the `Process` functions, `Bits`, `Hex` and `Log`, and are called one at a time; Lua tables keep state between calls, such as per-object caches of decrypted headers. An unknown hook name stops the engine setup; a hook that fails or returns the wrong type is logged once and the raw value is used. Apart from the two address hooks, layout auto-detection reads raw values, so for games with encrypted names or objects turn `AutoDetect` off and set the layouts in the config. The generated SDK doesn't decrypt yet.
+Hooks run in their own Lua state with the `Process` functions, `Bits`, `Hex` and `Log`, and are called one at a time; Lua tables keep state between calls, such as per-object caches of decrypted headers. An unknown hook name stops the engine setup; a hook that fails or returns the wrong type is logged once and the raw value is used. Apart from the two address hooks, layout auto-detection reads raw values, so for games with encrypted names or objects turn `AutoDetect` off and set the layouts in the config. The plain SDK headers only describe the layout and don't decrypt.
 
-#### Decryption in the MDK
-When the config has a decryption script, generating the MDK translates it to C++ into `Runtime/Decryption.hpp`. The translation fails the MDK with the line and the reason when the script uses something outside this subset:
+#### Decryption in the MDK and the internal SDK
+When the config has a decryption script, generating the MDK or the internal SDK translates it to C++, into `Runtime/Decryption.hpp` (MDK) or `SDK/Decryption.h` (internal SDK, which reads memory directly). The translation fails the MDK with the line and the reason when the script uses something outside this subset:
 
 - Integers are 64-bit with Lua's wrap-around, shift, comparison, `//` and `%` rules; booleans; tables of integers indexed by integers (`{}`, `{1, 2}`, `t[k]`, `t[k] = v`, `t[k] = nil`, `t[k] == nil`). No floats, strings, `/`, `^`, `..` or `#`.
 - `if`, `while`, numeric `for` with a constant step, `do`, `break`, `return` with several values, and `a and b or c` as a conditional value. Conditions have to be booleans.
@@ -295,6 +295,8 @@ When the config has a decryption script, generating the MDK translates it to C++
 `GNames.Resolve` and `FName.Entry` work on strings and can't be translated; decrypt names with `FName.Character` instead. The members the MDK reads (`UObject.ClassPrivate`, FName members and any other hooked member) carry their decrypt function, so `Get` returns decrypted values.
 
 The MDK also gets `Runtime/Runtime.hpp` (`MDKRuntime`), which reads GObjects and GNames through the same hooks: `Initialize`, `ObjectCount`, `ObjectAt`, `Objects`, `ResolveName`, `NameOf`, `PathName`, `FullName`, `ClassOf`, `OuterOf`, `IsA`, `FindObject(path)`, `FindObject<T>(path)`, `FindObjectsOfClass` and `FindWorld`. `FindWorld` uses GWorld when it is set, and otherwise searches GObjects for a `World` whose `LevelCollections` holds levels, for games that encrypt GWorld. The MDK test program uses it when neither `--gworld` nor `--world` is given.
+
+In the internal SDK, `UObject::ObjectCount`, `ObjectAt`, `FindObject`, `GetName`, `GetPathName`, `GetClass`, `GetOuter`, `IsA` and `FName::ToString` go through the hooks. The `UObject` fields themselves are the raw memory, so read the class, outer and name through those functions. Members whose configured offset lies outside the game's `UObject`, `UField` or `UStruct` size (offsets that only key a hook) are left out of the struct layouts.
 
 With `AutoDetect` on, the name and object array layouts are read from the game itself instead of being picked by engine version. The detection covers the layouts used from UE 4.0 to 5.9:
 

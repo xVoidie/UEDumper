@@ -34,6 +34,21 @@ namespace SdkGenerator
 
 		constexpr const char* ObjectClassPath = "/Script/CoreUObject.Object";
 
+		constexpr const char* InProcessMemoryAccess = R"(	namespace Memory
+	{
+		template <typename T>
+		T Read(const uint64_t address)
+		{
+			T value{};
+			std::memcpy(&value, reinterpret_cast<const void*>(static_cast<uintptr_t>(address)), sizeof(T));
+
+			return value;
+		}
+
+		uint64_t BaseAddress();
+	}
+)";
+
 		constexpr const char* ObjectRuntimeDeclarations = R"(
 	static int32_t ObjectCount();
 	static class UObject* ObjectAt(int32_t index);
@@ -47,6 +62,8 @@ namespace SdkGenerator
 
 	std::string GetName() const;
 	std::string GetPathName() const;
+	class UClass* GetClass() const;
+	class UObject* GetOuter() const;
 	bool IsA(const class UClass* baseClass) const;
 	void ProcessEvent(class UFunction* function, void* parameters) const;
 )";
@@ -1008,6 +1025,16 @@ namespace SdkGenerator
 			return true;
 		}
 
+		bool WriteDecryption(const std::filesystem::path& path, const EngineConfig& config, const RuntimeTarget& runtimeTarget)
+		{
+			auto memberOffsets = MemberOffsets::Compute(config);
+			memberOffsets.ApplyOverrides(config.memberOffsetOverrides);
+
+			const DecryptionWriter::Target target{ "SDKDecryption", "#include <cstring>\n", InProcessMemoryAccess };
+
+			return DecryptionWriter::Write(path, target, memberOffsets, runtimeTarget.decryption);
+		}
+
 		bool WriteOffsets(const std::filesystem::path& path, const EngineConfig& config, const RuntimeTarget& runtimeTarget)
 		{
 			std::ofstream stream(path);
@@ -1068,6 +1095,7 @@ namespace SdkGenerator
 			stream << std::format("\t\tinline constexpr int ComparisonIndex = {};\n", hex(memberOffsets.name.comparisonIndex));
 			stream << std::format("\t\tinline constexpr int Number = {};\n", hex(memberOffsets.name.number));
 			stream << std::format("\t\tinline constexpr int DisplayIndex = {};\n", hex(memberOffsets.name.displayIndex));
+			stream << std::format("\t\tinline constexpr int Size = {};\n", memberOffsets.name.record.size);
 			stream << "\t}\n\n";
 
 			stream << "\tnamespace Object\n\t{\n";
@@ -1115,7 +1143,7 @@ namespace SdkGenerator
 
 		const bool isInternal = featureFlags & FeatureFlags::Sdk::FunctionBodies;
 
-		if (isInternal && (!WriteTemplate(sdkRoot) || !WriteOffsets(packageDirectory / "Offsets.h", config, runtimeTarget)))
+		if (isInternal && (!WriteTemplate(sdkRoot) || !WriteOffsets(packageDirectory / "Offsets.h", config, runtimeTarget) || !WriteDecryption(packageDirectory / "Decryption.h", config, runtimeTarget)))
 			return false;
 
 		std::ofstream masterHeader(sdkRoot / "SDK.h");

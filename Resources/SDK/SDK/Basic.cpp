@@ -1,6 +1,8 @@
 #include "../SDK.h"
+#include "Decryption.h"
 #include "Offsets.h"
 
+#include <array>
 #include <cstring>
 #include <string>
 
@@ -21,6 +23,17 @@ namespace
 		return imageBase;
 	}
 
+	void InitializeDecryption()
+	{
+		static const bool initialized = []()
+		{
+			SDKDecryption::Initialize();
+			return true;
+		}();
+
+		(void)initialized;
+	}
+
 	template <typename T>
 	T Read(const uintptr_t address)
 	{
@@ -30,20 +43,42 @@ namespace
 		return value;
 	}
 
-	template <typename T>
-	T ReadMember(const void* object, const int offset)
+	uintptr_t ReadPointer(const uintptr_t address, uint64_t (*decrypt)(uint64_t, uint64_t))
 	{
-		return Read<T>(reinterpret_cast<uintptr_t>(object) + offset);
+		return static_cast<uintptr_t>(decrypt(Read<uint64_t>(address), address));
+	}
+
+	uintptr_t ReadMemberPointer(const void* object, const int offset, uint64_t (*decrypt)(uint64_t, uint64_t))
+	{
+		return ReadPointer(reinterpret_cast<uintptr_t>(object) + offset, decrypt);
+	}
+
+	uintptr_t ObjectArray()
+	{
+		InitializeDecryption();
+
+		const uintptr_t objectArray = ImageBase() + Offsets::GObjects;
+
+		return static_cast<uintptr_t>(SDKDecryption::GObjectsAddress(objectArray, objectArray));
 	}
 
 	uintptr_t ObjectList()
 	{
-		const uintptr_t objectArray = ImageBase() + Offsets::GObjects;
+		const uintptr_t listAddress = ObjectArray() + Offsets::ObjectArray::ObjectsOffset;
 
 		if (Offsets::ObjectArray::InlineChunks)
-			return objectArray + Offsets::ObjectArray::ObjectsOffset;
+			return listAddress;
 
-		return Read<uintptr_t>(objectArray + Offsets::ObjectArray::ObjectsOffset) ^ Offsets::ObjectArray::PointerXorKey;
+		return static_cast<uintptr_t>(SDKDecryption::GObjectsObjects(Read<uint64_t>(listAddress) ^ Offsets::ObjectArray::PointerXorKey, listAddress));
+	}
+
+	uintptr_t NamePool()
+	{
+		InitializeDecryption();
+
+		const uintptr_t namePool = ImageBase() + Offsets::GNames;
+
+		return static_cast<uintptr_t>(SDKDecryption::GNamesAddress(namePool, namePool));
 	}
 
 	uintptr_t ObjectItem(const int32_t index)
@@ -53,13 +88,12 @@ namespace
 		const uintptr_t list = ObjectList();
 
 		if (!Chunked)
-			return list + static_cast<uintptr_t>(index) * ItemStride;
+			return static_cast<uintptr_t>(SDKDecryption::GObjectsItemAddress(list + static_cast<uintptr_t>(index) * ItemStride, static_cast<uint64_t>(index)));
 
-		const auto chunk = Read<uintptr_t>(list + sizeof(uintptr_t) * (index / ElementsPerChunk));
-		if (!chunk)
-			return 0;
+		const auto chunk = ReadPointer(list + sizeof(uintptr_t) * (index / ElementsPerChunk), &SDKDecryption::GObjectsChunk);
+		const uintptr_t item = chunk ? chunk + ChunkPadding + static_cast<uintptr_t>(index % ElementsPerChunk) * ItemStride : 0;
 
-		return chunk + ChunkPadding + static_cast<uintptr_t>(index % ElementsPerChunk) * ItemStride;
+		return static_cast<uintptr_t>(SDKDecryption::GObjectsItemAddress(item, static_cast<uint64_t>(index)));
 	}
 
 	uintptr_t DecodeObjectItem(const uintptr_t item)
@@ -67,13 +101,13 @@ namespace
 		using namespace Offsets::ObjectArray;
 
 		if (!PackedItems)
-			return Read<uintptr_t>(item + ObjectPointerOffset);
+			return static_cast<uintptr_t>(SDKDecryption::GObjectsItem(Read<uint64_t>(item + ObjectPointerOffset), item));
 
 		const auto flagsAndReferenceCount = Read<uint64_t>(item);
 		const auto objectPointerLow = Read<uint32_t>(item + 8);
 		const uint64_t objectPointerHigh = (flagsAndReferenceCount >> 32) & 0x1FFF;
 
-		return static_cast<uintptr_t>(objectPointerHigh << 35 | static_cast<uint64_t>(objectPointerLow) << 3);
+		return static_cast<uintptr_t>(SDKDecryption::GObjectsItem(objectPointerHigh << 35 | static_cast<uint64_t>(objectPointerLow) << 3, item));
 	}
 
 	void AppendUtf8(std::string& text, const uint32_t codePoint)
@@ -130,93 +164,148 @@ namespace
 		return text;
 	}
 
+	std::string DecryptCharacters(std::string bytes, const bool wide)
+	{
+		if (!SDKDecryption::hasCharacterHook)
+			return bytes;
+
+		const size_t characterSize = wide ? sizeof(char16_t) : sizeof(char);
+		const size_t length = bytes.size() / characterSize;
+
+		for (size_t position = 0; position < length; position++)
+		{
+			uint64_t character = 0;
+			std::memcpy(&character, bytes.data() + position * characterSize, characterSize);
+
+			character = SDKDecryption::FNameCharacter(character, position, length, wide);
+			std::memcpy(bytes.data() + position * characterSize, &character, characterSize);
+		}
+
+		return bytes;
+	}
+
 	std::string ReadPoolName(const uint32_t index)
 	{
 		using namespace Offsets::NamePool;
 
-		const uintptr_t namePool = ImageBase() + Offsets::GNames;
 		const uint32_t blockIndex = index >> BlockBits;
 		const uint32_t slotIndex = index & ((1u << BlockBits) - 1);
 
-		const auto block = Read<uintptr_t>(namePool + BlocksOffset + sizeof(uintptr_t) * blockIndex);
-		if (!block)
+		const auto block = ReadPointer(NamePool() + BlocksOffset + sizeof(uintptr_t) * blockIndex, &SDKDecryption::GNamesBlock);
+		const uintptr_t defaultEntry = block ? block + static_cast<uintptr_t>(slotIndex) * EntryStride + EntryHeaderOffset : 0;
+
+		const auto entry = static_cast<uintptr_t>(SDKDecryption::GNamesEntryAddress(defaultEntry, index));
+		if (!entry)
 			return {};
 
-		const uintptr_t entry = block + static_cast<uintptr_t>(slotIndex) * EntryStride + EntryHeaderOffset;
-
-		const auto header = Read<uint16_t>(entry);
+		const auto header = static_cast<uint16_t>(SDKDecryption::FNameHeader(Read<uint16_t>(entry), entry));
 		const bool isWide = (header & 1) != 0;
 		const int length = header >> LengthShift;
 
 		if (length <= 0 || length > maximumNameLength)
 			return {};
 
-		if (isWide)
-			return ReadWideName(reinterpret_cast<const char16_t*>(entry + sizeof(header)), length);
+		std::string bytes(reinterpret_cast<const char*>(entry + sizeof(header)), static_cast<size_t>(length) * (isWide ? sizeof(char16_t) : sizeof(char)));
+		bytes = DecryptCharacters(std::move(bytes), isWide);
 
-		return std::string(reinterpret_cast<const char*>(entry + sizeof(header)), static_cast<size_t>(length));
+		if (!isWide)
+			return bytes;
+
+		std::u16string wideName(static_cast<size_t>(length), u'\0');
+		std::memcpy(wideName.data(), bytes.data(), bytes.size());
+
+		return ReadWideName(wideName.data(), length);
 	}
 
 	std::string ReadLegacyName(const uint32_t index)
 	{
 		using namespace Offsets::NamePool;
 
-		const uintptr_t arrayAddress = ImageBase() + Offsets::GNames + LegacyChunksOffset;
+		const uintptr_t arrayAddress = NamePool() + LegacyChunksOffset;
 
 		uintptr_t entries = 0;
 		uint32_t entryIndex = index;
 
 		if (PoolKind == Kind::LegacyFlat)
 		{
-			entries = Read<uintptr_t>(arrayAddress);
+			entries = ReadPointer(arrayAddress, &SDKDecryption::GNamesBlock);
 		}
 		else
 		{
-			const uintptr_t chunkTable = PoolKind == Kind::LegacyChunkTable ? Read<uintptr_t>(arrayAddress) : arrayAddress;
-			if (!chunkTable)
-				return {};
+			const uintptr_t chunkTable = PoolKind == Kind::LegacyChunkTable ? ReadPointer(arrayAddress, &SDKDecryption::GNamesBlock) : arrayAddress;
 
-			entries = Read<uintptr_t>(chunkTable + sizeof(uintptr_t) * (index / legacyElementsPerChunk));
+			if (chunkTable)
+				entries = ReadPointer(chunkTable + sizeof(uintptr_t) * (index / legacyElementsPerChunk), &SDKDecryption::GNamesBlock);
+
 			entryIndex = index % legacyElementsPerChunk;
 		}
 
-		if (!entries)
-			return {};
+		const uintptr_t defaultEntry = entries ? ReadPointer(entries + sizeof(uintptr_t) * entryIndex, &SDKDecryption::GNamesEntry) : 0;
 
-		const auto entry = Read<uintptr_t>(entries + sizeof(uintptr_t) * entryIndex);
+		const auto entry = static_cast<uintptr_t>(SDKDecryption::GNamesEntryAddress(defaultEntry, index));
 		if (!entry)
 			return {};
 
-		const auto* name = reinterpret_cast<const char*>(entry + LegacyNameOffset);
+		std::string name(reinterpret_cast<const char*>(entry + LegacyNameOffset), legacyNameLength);
+		name = DecryptCharacters(std::move(name), false);
+		name.resize(strnlen(name.data(), name.size()));
 
-		return std::string(name, strnlen(name, legacyNameLength));
+		return name;
 	}
+
+	std::string NameToString(const uintptr_t address, uint64_t (*decrypt)(uint64_t, uint64_t))
+	{
+		InitializeDecryption();
+
+		std::array<uint8_t, Offsets::Name::Size> bytes{};
+		std::memcpy(bytes.data(), reinterpret_cast<const void*>(address), bytes.size());
+
+		constexpr size_t decryptedSize = bytes.size() < sizeof(uint64_t) ? bytes.size() : sizeof(uint64_t);
+
+		uint64_t raw = 0;
+		std::memcpy(&raw, bytes.data(), decryptedSize);
+
+		raw = decrypt(raw, address);
+		std::memcpy(bytes.data(), &raw, decryptedSize);
+
+		constexpr bool isPool = Offsets::NamePool::PoolKind == Offsets::NamePool::Kind::Pool;
+		constexpr bool usesDisplayIndex = !isPool && Offsets::Name::DisplayIndex >= 0;
+		constexpr int indexOffset = usesDisplayIndex ? Offsets::Name::DisplayIndex : Offsets::Name::ComparisonIndex;
+
+		uint32_t index = 0;
+		std::memcpy(&index, bytes.data() + indexOffset, sizeof(index));
+
+		auto text = isPool ? ReadPoolName(index) : ReadLegacyName(index);
+
+		if constexpr (Offsets::Name::Number >= 0)
+		{
+			int32_t number = 0;
+			std::memcpy(&number, bytes.data() + Offsets::Name::Number, sizeof(number));
+
+			if (number > 0)
+				text += "_" + std::to_string(number - 1);
+		}
+
+		return text;
+	}
+}
+
+uint64_t SDKDecryption::Memory::BaseAddress()
+{
+	return ImageBase();
 }
 
 std::string FName::ToString() const
 {
-	constexpr bool isPool = Offsets::NamePool::PoolKind == Offsets::NamePool::Kind::Pool;
-	constexpr bool usesDisplayIndex = !isPool && Offsets::Name::DisplayIndex >= 0;
-	constexpr int indexOffset = usesDisplayIndex ? Offsets::Name::DisplayIndex : Offsets::Name::ComparisonIndex;
-
-	const auto index = ReadMember<uint32_t>(this, indexOffset);
-
-	auto text = isPool ? ReadPoolName(index) : ReadLegacyName(index);
-
-	if (Offsets::Name::Number >= 0)
-	{
-		const auto number = ReadMember<int32_t>(this, Offsets::Name::Number);
-
-		if (number > 0)
-			text += "_" + std::to_string(number - 1);
-	}
-
-	return text;
+	return NameToString(reinterpret_cast<uintptr_t>(this), &SDKDecryption::FNameRecord);
 }
 
 int32_t UObject::ObjectCount()
 {
-	return Read<int32_t>(ImageBase() + Offsets::GObjects + Offsets::ObjectArray::NumElementsOffset);
+	const uintptr_t countAddress = ObjectArray() + Offsets::ObjectArray::NumElementsOffset;
+	const auto count = static_cast<uint32_t>(Read<int32_t>(countAddress));
+
+	return static_cast<int32_t>(SDKDecryption::GObjectsNumElements(count, countAddress));
 }
 
 UObject* UObject::ObjectAt(const int32_t index)
@@ -253,34 +342,48 @@ UObject* UObject::FindObjectByPath(const std::string& pathName)
 
 std::string UObject::GetName() const
 {
-	return reinterpret_cast<const FName*>(reinterpret_cast<uintptr_t>(this) + Offsets::Object::Name)->ToString();
+	return NameToString(reinterpret_cast<uintptr_t>(this) + Offsets::Object::Name, &SDKDecryption::UObjectNamePrivate);
 }
 
 std::string UObject::GetPathName() const
 {
 	std::string path = GetName();
 
-	auto outer = ReadMember<const UObject*>(this, Offsets::Object::Outer);
+	const UObject* outer = GetOuter();
 
 	for (int depth = 0; outer && depth < maximumOuterDepth; depth++)
 	{
 		path = outer->GetName() + "." + path;
-		outer = ReadMember<const UObject*>(outer, Offsets::Object::Outer);
+		outer = outer->GetOuter();
 	}
 
 	return path;
 }
 
+UClass* UObject::GetClass() const
+{
+	InitializeDecryption();
+
+	return reinterpret_cast<UClass*>(ReadMemberPointer(this, Offsets::Object::Class, &SDKDecryption::UObjectClassPrivate));
+}
+
+UObject* UObject::GetOuter() const
+{
+	InitializeDecryption();
+
+	return reinterpret_cast<UObject*>(ReadMemberPointer(this, Offsets::Object::Outer, &SDKDecryption::UObjectOuterPrivate));
+}
+
 bool UObject::IsA(const UClass* baseClass) const
 {
-	auto currentClass = ReadMember<const void*>(this, Offsets::Object::Class);
+	auto currentClass = reinterpret_cast<uintptr_t>(GetClass());
 
 	for (int depth = 0; currentClass && depth < maximumSuperDepth; depth++)
 	{
-		if (currentClass == baseClass)
+		if (currentClass == reinterpret_cast<uintptr_t>(baseClass))
 			return true;
 
-		currentClass = ReadMember<const void*>(currentClass, Offsets::Struct::SuperStruct);
+		currentClass = ReadPointer(currentClass + Offsets::Struct::SuperStruct, &SDKDecryption::UStructSuperStruct);
 	}
 
 	return false;

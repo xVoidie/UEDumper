@@ -33,6 +33,12 @@ namespace
 		std::ranges::sort(structure.definedMembers, {}, &Member::offset);
 	}
 
+	void KeepMembersInside(Struct& structure, const int startOffset)
+	{
+		std::erase_if(structure.definedMembers, [&structure, startOffset](const Member& member)
+		              { return member.offset < startOffset || member.offset + member.size > structure.size; });
+	}
+
 	Struct MakeStruct(std::string fullName, std::string cppName, const int size, const bool isClass)
 	{
 		Struct structure;
@@ -64,6 +70,9 @@ namespace
 			{ { true, PropertyKind::ObjectProperty, "UObject" }, "OuterPrivate", offsets.object.outerPrivate, pointerSize },
 		};
 
+		KeepMembersInside(object, 0);
+		SortByOffset(object);
+
 		database.OverrideStruct(object);
 
 		auto field = MakeStruct("/Script/CoreUObject.Field", "UField", SizeOrRecord(gameSizes.field, offsets.field.record.size), true);
@@ -72,6 +81,8 @@ namespace
 		field.definedMembers = {
 			{ { true, PropertyKind::ObjectProperty, "UField" }, "Next", offsets.field.next, pointerSize },
 		};
+
+		KeepMembersInside(field, object.size);
 
 		database.OverrideStruct(field);
 
@@ -89,6 +100,7 @@ namespace
 			structure.definedMembers.push_back({ { false, PropertyKind::IntProperty, Text(Int32) }, "NumStructBasesInChainMinusOne", offsets.structure.baseChainInheritance + pointerSize, static_cast<int>(sizeof(int32_t)) });
 		}
 
+		KeepMembersInside(structure, field.size);
 		SortByOffset(structure);
 
 		database.OverrideStruct(structure);

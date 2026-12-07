@@ -328,7 +328,17 @@ export-lua:
 
 		if (outputs.internalSdk && !run("internal SDK", directory / SdkGenerator::OutputFolderName(FeatureFlags::Sdk::ExperimentalInternal), [&]
 		                                {
-			                                const auto runtimeTarget = SdkGenerator::ResolveRuntimeTarget(config, engine);
+			                                auto runtimeTarget = SdkGenerator::ResolveRuntimeTarget(config, engine);
+
+			                                auto decryption = DecryptionExporter::TranslateForConfig(config, ExecutableDirectory() / "Configs");
+
+			                                if (!decryption)
+			                                {
+				                                std::fprintf(stderr, "%s\n", decryption.error().c_str());
+				                                return false;
+			                                }
+
+			                                runtimeTarget.decryption = std::move(*decryption);
 
 			                                if (runtimeTarget.processEventIndex < 0)
 				                                std::fprintf(stderr, "Warning: the ProcessEvent index is unknown, generated functions won't run. Set Engine.ProcessEventIndex in the config.\n");

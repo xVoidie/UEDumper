@@ -62,7 +62,20 @@ namespace
 			    const auto& config = engine ? engine->Config() : Session::Config();
 
 			    const bool isInternal = featureFlags & FeatureFlags::Sdk::FunctionBodies;
-			    const auto runtimeTarget = isInternal ? SdkGenerator::ResolveRuntimeTarget(config, Session::GetEngine()) : SdkGenerator::RuntimeTarget{};
+			    auto runtimeTarget = isInternal ? SdkGenerator::ResolveRuntimeTarget(config, Session::GetEngine()) : SdkGenerator::RuntimeTarget{};
+
+			    if (isInternal)
+			    {
+				    auto decryption = DecryptionExporter::TranslateForConfig(config, Session::ConfigDirectory());
+
+				    if (!decryption)
+				    {
+					    error = decryption.error();
+					    return false;
+				    }
+
+				    runtimeTarget.decryption = std::move(*decryption);
+			    }
 
 			    if (SdkGenerator::Generate(Session::Database(), config, Session::ProjectDirectory(), featureFlags, runtimeTarget, progress))
 				    return true;
