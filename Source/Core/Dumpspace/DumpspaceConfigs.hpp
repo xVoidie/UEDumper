@@ -1,0 +1,33 @@
+#pragma once
+
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace DumpspaceConfigs
+{
+	struct Entry
+	{
+		std::string gameName;
+		std::string engine;
+		std::string platform;
+		std::string folder;
+		std::string uploader;
+		int64_t uploadedMilliseconds = 0;
+		bool hasDecryption = false;
+	};
+
+	struct Files
+	{
+		std::string config;
+		std::string decryption;
+	};
+
+	[[nodiscard]] std::expected<std::vector<Entry>, std::string> List();
+
+	[[nodiscard]] std::expected<Files, std::string> Download(const Entry& entry);
+
+	[[nodiscard]] std::expected<std::filesystem::path, std::string> Install(const Files& files, const std::filesystem::path& configDirectory, const std::string& executableStem);
+}

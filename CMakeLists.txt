@@ -88,6 +88,13 @@ if (WIN32)
     target_compile_definitions(uedumper_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 endif ()
 
+if (WIN32)
+    target_link_libraries(uedumper_core PRIVATE winhttp)
+else ()
+    find_package(CURL REQUIRED)
+    target_link_libraries(uedumper_core PRIVATE CURL::libcurl)
+endif ()
+
 if (MSVC)
     target_compile_options(uedumper_core PUBLIC /utf-8 /permissive- /Zc:__cplusplus /MP)
 endif ()

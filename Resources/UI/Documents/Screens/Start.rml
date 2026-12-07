@@ -84,7 +84,10 @@
 						<div class="step-body">
 							<div class="step-title">
 								<span>Engine config</span>
-								<button class="button button-small push-right" data-event-click="menu_action('engine_config')">
+								<button class="button button-small push-right" title="Download a config another user uploaded to Dumpspace" data-event-click="dumpspace('open')">
+									<span class="icon icon-13">&#xf0ed;</span><span>Dumpspace</span>
+								</button>
+								<button class="button button-small" data-event-click="menu_action('engine_config')">
 									<span class="icon icon-13">&#xf013;</span><span data-if="config_ready">Edit</span><span data-if="!config_ready">Set up</span>
 								</button>
 							</div>
@@ -94,7 +97,7 @@
 								<div class="fact"><span class="fact-label">GObjects</span><span class="mono">{{config_gobjects_text}}</span></div>
 								<div class="fact"><span class="fact-label">GNames</span><span class="mono">{{config_gnames_text}}</span></div>
 							</div>
-							<div class="status-line" data-if="!config_ready"><span>No config for this game yet. Set the engine version and the GObjects and GNames offsets.</span></div>
+							<div class="status-line" data-if="!config_ready"><span>No config for this game yet. Get one from Dumpspace, or set the engine version and the GObjects and GNames offsets.</span></div>
 						</div>
 					</div>
 				</div>

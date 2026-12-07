@@ -573,3 +573,59 @@
 .sort-arrow.descending {
 	transform: rotate(180deg);
 }
+
+.dumpspace-list {
+	flex: 3;
+	min-width: 0;
+	border-right: 1dp var(--line);
+}
+
+.dumpspace-preview {
+	flex: 4;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.dumpspace-row {
+	padding-left: 6dp;
+}
+
+.table-row.dumpspace-row {
+	cursor: pointer;
+}
+
+.table-row.dumpspace-row.selected {
+	background-color: var(--active);
+}
+
+.col-game {
+	flex: 3;
+	min-width: 0;
+}
+
+.col-platform {
+	width: 110dp;
+	flex-shrink: 0;
+}
+
+.col-uploader {
+	flex: 2;
+	min-width: 0;
+}
+
+.script-mark {
+	margin-left: 6dp;
+}
+
+.config-preview {
+	padding: 12dp 16dp;
+	font-family: "JetBrains Mono";
+	font-size: 12dp;
+}
+
+.config-line {
+	height: 18dp;
+	line-height: 18dp;
+	white-space: pre;
+}

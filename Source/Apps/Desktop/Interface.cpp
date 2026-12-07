@@ -9,6 +9,7 @@
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/UiFiles.hpp"
 #include "Apps/Desktop/Windows/DumpWindow.hpp"
+#include "Apps/Desktop/Windows/DumpspaceConfigDialog.hpp"
 #include "Apps/Desktop/Windows/EngineConfigDialog.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
 #include "Apps/Desktop/Windows/HelloWindow.hpp"
@@ -266,6 +267,7 @@ namespace
 		LiveWindow::Bind(constructor);
 		Palette::Bind(constructor);
 		ProcessPicker::Bind(constructor);
+		DumpspaceConfigDialog::Bind(constructor);
 		LogWindow::Bind(constructor);
 		Automation::Bind(constructor);
 
@@ -366,6 +368,7 @@ void Interface::Update()
 	LiveWindow::Update(model);
 	Palette::Update(model);
 	ProcessPicker::Update(model);
+	DumpspaceConfigDialog::Update(model);
 	LogWindow::Update(model);
 	Automation::Update(model);
 
