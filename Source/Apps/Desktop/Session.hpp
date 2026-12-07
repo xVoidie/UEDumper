@@ -53,6 +53,8 @@ namespace Session
 
 	[[nodiscard]] bool HasDump();
 
+	[[nodiscard]] uint64_t DumpGeneration();
+
 	void RunJob(JobWork work, JobDone done);
 
 	[[nodiscard]] bool IsBusy();

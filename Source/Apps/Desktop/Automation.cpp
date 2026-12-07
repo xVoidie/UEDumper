@@ -1,6 +1,7 @@
 #include "Apps/Desktop/Automation.hpp"
 
 #include "Apps/Desktop/Platform/Window.hpp"
+#include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Mcp/McpServer.hpp"
@@ -22,6 +23,26 @@ namespace
 	const Process* AttachedProcess()
 	{
 		return State::process ? &*State::process : nullptr;
+	}
+
+	ScriptEngine::GameContext CurrentGame()
+	{
+		if (Session::IsBusy() || !Session::HasDump() || !Session::GetEngine())
+			return {};
+
+		return { Session::GetEngine(), &Session::Database(), Session::DumpGeneration() };
+	}
+
+	McpTools::ExportContext CurrentExport()
+	{
+		if (Session::IsBusy() || !Session::HasDump())
+			return {};
+
+		const auto* engine = Session::GetEngine();
+		const auto& config = engine ? engine->Config() : Session::Config();
+		const auto gWorldRva = Engine::ResolveRva(config, engine ? &engine->GetProcess() : nullptr, "GWorld");
+
+		return { &Session::Database(), Session::ProjectDirectory(), gWorldRva };
 	}
 
 	Rml::String McpAddress()
@@ -91,11 +112,11 @@ void Automation::Bind(Rml::DataModelConstructor& constructor)
 
 void Automation::Initialize()
 {
-	scriptEngine = std::make_unique<ScriptEngine>(&AttachedProcess);
+	scriptEngine = std::make_unique<ScriptEngine>(&AttachedProcess, &CurrentGame);
 	mcpServer = std::make_unique<McpServer>();
 
 	mcpServer->SetWakeCallback(&Window::Wake);
-	McpTools::Register(*mcpServer, *scriptEngine, &AttachedProcess);
+	McpTools::Register(*mcpServer, *scriptEngine, &AttachedProcess, &CurrentExport);
 
 	ApplyMcpSetting();
 	DirtyMcpStatus();

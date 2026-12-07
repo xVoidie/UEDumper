@@ -23,6 +23,7 @@ namespace
 	Reflection::Database database;
 	std::unordered_map<uint32_t, std::string> loadedNames;
 	bool hasDump = false;
+	uint64_t dumpGeneration = 0;
 
 	DumpProgress progress;
 	std::jthread worker;
@@ -167,6 +168,11 @@ bool Session::HasDump()
 	return hasDump;
 }
 
+uint64_t Session::DumpGeneration()
+{
+	return dumpGeneration;
+}
+
 void Session::RunJob(JobWork work, JobDone done)
 {
 	if (jobRunning)
@@ -258,6 +264,7 @@ bool Session::CreateEngine(DumpProgress& jobProgress, std::string& error)
 	database.Clear();
 	loadedNames.clear();
 	hasDump = false;
+	dumpGeneration++;
 
 	auto created = Engine::Create(*State::process, config);
 
@@ -321,6 +328,7 @@ bool Session::LoadProject(const std::filesystem::path& path, std::string& error)
 {
 	engine.reset();
 	hasDump = false;
+	dumpGeneration++;
 
 	auto loaded = ProjectFile::Load(path, database);
 

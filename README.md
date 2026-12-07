@@ -29,10 +29,14 @@ UEDumperCLI processes --filter shipping
 UEDumperCLI dump --process OAR-Win64-Shipping.exe --all
 UEDumperCLI dump --process 0x730F6 --engine-version 4.27 --gobjects 0x4B08490 --gnames 0x4ACC140 --save-config --sdk
 UEDumperCLI generate --project Projects/OAR-Win64-Shipping/OAR-Win64-Shipping.uedproj --mdk --internal-sdk
+UEDumperCLI run-lua --process OAR-Win64-Shipping.exe --project Projects/OAR-Win64-Shipping/OAR-Win64-Shipping.uedproj --script Players.lua
+UEDumperCLI export-lua --project Projects/OAR-Win64-Shipping/OAR-Win64-Shipping.uedproj --script Players.lua
 ```
 
 - `dump` attaches to the process (name, or PID in decimal or `0x` hex), loads `Configs/<executable>.toml` or `--config`, applies `--engine-version`, `--gobjects`, `--gnames` and `--gworld` on top (`--save-config` writes them back), dumps, saves `Projects/<name>/<name>.uedproj` (`--project` sets the name, `--no-save` skips it) and writes the requested files.
 - `generate` writes files from a saved project without the game. The project keeps the ProcessEvent index found while dumping, so the internal SDK works offline too.
+- `run-lua` runs a Lua script against the game with the game object API below. With `--project` it uses the saved types instead of dumping first. There is no time limit.
+- `export-lua` translates a script into C++ (see [Exporting Lua to C++](#exporting-lua-to-c)); `--mdk` and `--internal-sdk` pick the targets, both by default.
 - Outputs: `--sdk` (`SDK`), `--internal-sdk` (`InternalSDK`), `--mdk` (`MDK`), `--dumpspace`, `--names`, or `--all`. `--output` changes the folder.
 - Only errors are printed besides the progress lines; `--verbose` prints the full log. The exit code is 0 on success, 1 for usage errors and 2 when attaching, dumping or writing fails.
 
@@ -66,6 +70,54 @@ A file that doesn't parse is reported in the log with its line and column, and t
 | `Hex(value, width)` | Formats a number as `0x…` |
 | `print(...)`, `Log(...)` | Output returned to the caller; `Log` also writes to UEDumper's log |
 
+After a dump, game objects are typed by the dump. Members are read and written by their C++ name; values follow the member's type:
+
+| Function | Does |
+|---|---|
+| `GetWorld()` | The `UWorld` behind GWorld, or nil |
+| `FindObject(path, className)` | The object with that path name if it is a `className` (default `UObject`), or nil |
+| `object.Member`, `object.Member = value` | Reads or writes a reflected member. Numbers, enums and booleans become Lua values, object pointers become objects or nil, `FString` and `FName` become strings, structs and `TArray` read through to game memory |
+| `object:GetName()`, `object:GetPathName()` | The object's name and path |
+| `object:IsA(className)`, `object:Cast(className)`, `object:As(className)` | Class check, checked cast (nil if it isn't one) and unchecked cast |
+| `object:Address()`, `struct:Address()` | The address in game memory |
+| `#array`, `array[i]`, `ipairs(array)` | Length and 1-based elements of a `TArray` |
+| `EnumName.Value` | An enum value, by its C++ name with or without the `EnumName__` prefix |
+
+### Exporting Lua to C++
+A script that sticks to the game object API can be translated into C++ for the MDK (external, reads memory) and the internal SDK (a DLL inside the game), so a feature can be written and tried live in Lua and then compiled. `UEDumperCLI export-lua` and the `export_lua` MCP tool write `Scripts/<Name>.hpp` and `Scripts/ScriptRuntime.hpp` into the project's `MDK` and `InternalSDK` folders. The entry point is `Scripts::<Name>::Run(std::ostream& output)`; `print` writes to `output`. Include the header after `MDKImports.h` (after `Memory::Attach`) or `SDK.h`.
+
+```lua
+---@param component USceneComponent
+---@return string
+local function Describe(component)
+	local location = component.RelativeLocation
+	return "(" .. location.X .. ", " .. location.Y .. ", " .. location.Z .. ")"
+end
+
+local world = GetWorld()
+if not world then
+	return
+end
+
+for index, player in ipairs(world.GameState.PlayerArray) do
+	local pawn = player.PawnPrivate
+
+	if pawn then
+		print(index, player.PlayerNamePrivate, Describe(pawn.RootComponent))
+	end
+end
+```
+
+The exporter checks the script against the dump and reports every problem with its line instead of writing code that wouldn't compile. What it accepts:
+
+- `local` variables only. A variable keeps the type of its first value; one that starts as nil needs `---@type <type>` above it. Types are `integer`, `number`, `boolean`, `string` and class or struct names from the dump.
+- Functions at the top level of the script, with `---@param name <type>` for every parameter. The return type comes from the first `return` or `---@return <type>`; functions can't return structs.
+- `if`/`elseif`/`else`, `while`, numeric `for` with a literal step, `for index, element in ipairs(array)`, `break`, `return`, `do ... end`.
+- Arithmetic with Lua's integer and float rules (`//` and `%` round toward negative infinity, `/` and `^` give floats), comparisons, `and`/`or`/`not` on booleans and objects, `..` on strings and numbers, `#` on arrays and strings, `tostring`, `Hex`, `print`/`Log`, and `math.floor`, `ceil`, `abs`, `sqrt`, `sin`, `cos`, `tan`, `exp`, `atan`, `min`, `max`, `pi`, `huge`.
+- Not supported: tables, closures, globals, `pairs`, string library calls, multiple assignment, `Process.*`, array element writes and game functions (UFunctions).
+- The MDK can't look up names or classes, so `FName` members, `GetName`, `GetPathName`, `IsA`, `Cast` and `FindObject` only export to the internal SDK; `As` works for both.
+- `GetWorld()` uses the GWorld RVA from the engine config. The MDK version starts each `Run` with `MDKHandler::NewFrame()`.
+
 ## MCP server
 *About & settings → MCP server* starts a [Model Context Protocol](https://modelcontextprotocol.io) server on `http://127.0.0.1:<port>/mcp` (Streamable HTTP, JSON responses). It only listens on localhost and refuses requests whose `Origin` isn't localhost. Tool calls run on the UI thread between frames, so they see the same state as the interface.
 
@@ -75,6 +127,7 @@ A file that doesn't parse is reported in the log with its line and column, and t
 | `list_modules` | Loaded modules, optionally filtered by name |
 | `read_memory` | Hex dump of up to 4096 bytes |
 | `run_lua` | Runs Lua with the API above and returns its output |
+| `export_lua` | Exports a Lua script to C++ for the MDK and the internal SDK, or returns the C++ with `write` false |
 | `get_log` | The newest log entries |
 
 To connect a client, add the address as an HTTP MCP server, for example `claude mcp add --transport http uedumper http://127.0.0.1:8765/mcp`.
@@ -131,7 +184,8 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | `Source/Core/Export` | SDK, MDK and Dumpspace generators with the package sorter and the shared `BasicType` definitions |
 | `Source/Core/Live` | Live editor backend: `LiveMemory` (refreshed memory blocks), `ValueReader` and value views, container readers, layouts and the `StructGraph` path finder |
 | `Source/Core/Project` | `ProjectFile`: saves and loads `.uedproj` projects with the engine config, names and packages |
-| `Source/Script` | `ScriptEngine`: Lua state, the `Process` bindings and the time limit |
+| `Source/Script` | `ScriptEngine`: Lua state, the `Process` bindings and the time limit. `GameBindings` (game objects typed by the dump) and `GameTypes` (member lookup shared with the exporter) |
+| `Source/Script/Export` | `LuaSyntax` (parser for the exportable subset) and `CppExporter` (type checks a script against the dump and writes MDK or internal SDK C++) |
 | `Source/Mcp` | `McpServer` (JSON-RPC over HTTP, tool registry, main-thread queue) and `McpTools` (the tools above) |
 | `Source/Apps/Desktop` | The RmlUi app, built as `UEDumper`: `Main.cpp`, `Interface.*`, `State.*`, `Session.*` (engine config, engine, database and background jobs), `Workspace.*` (the view of the dumped packages), `Settings.*`, `Automation.*` (script engine and MCP server) |
 | `Source/Apps/Cli` | The command line tool, built as `UEDumperCLI` |

@@ -1,6 +1,7 @@
 #include "Script/ScriptEngine.hpp"
 
 #include "Core/Base/Logger.hpp"
+#include "Script/GameBindings.hpp"
 
 #include <sol/sol.hpp>
 
@@ -127,7 +128,7 @@ namespace
 	}
 }
 
-ScriptEngine::ScriptEngine(ProcessProvider processProvider) : processProvider(std::move(processProvider))
+ScriptEngine::ScriptEngine(ProcessProvider processProvider, GameProvider gameProvider) : processProvider(std::move(processProvider)), gameProvider(std::move(gameProvider))
 {
 	CreateState();
 }
@@ -271,6 +272,8 @@ void ScriptEngine::CreateState()
 	processTable.set_function(
 	    "WriteBytes", [attachedProcess](const uint64_t address, const std::string& bytes)
 	    { return attachedProcess().Write(address, bytes.data(), bytes.size()); });
+
+	GameBindings::Register(lua, gameProvider);
 }
 
 ScriptResult ScriptEngine::Run(const std::string& code, const std::string& chunkName)

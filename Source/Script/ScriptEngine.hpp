@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Core/Engine/Engine.hpp"
+#include "Core/Reflection/Database.hpp"
 #include "Core/System/Process.hpp"
 
 #include <chrono>
@@ -18,9 +20,18 @@ struct ScriptResult
 class ScriptEngine
 {
 public:
+	struct GameContext
+	{
+		Engine* engine = nullptr;
+		const Reflection::Database* database = nullptr;
+		uint64_t generation = 0;
+	};
+
 	using ProcessProvider = std::function<const Process*()>;
 
-	explicit ScriptEngine(ProcessProvider processProvider);
+	using GameProvider = std::function<GameContext()>;
+
+	explicit ScriptEngine(ProcessProvider processProvider, GameProvider gameProvider = {});
 
 	ScriptEngine(const ScriptEngine&) = delete;
 
@@ -40,6 +51,7 @@ private:
 	void CreateState();
 
 	ProcessProvider processProvider;
+	GameProvider gameProvider;
 	std::chrono::milliseconds timeLimit{ 5000 };
 	std::unique_ptr<LuaState> luaState;
 };

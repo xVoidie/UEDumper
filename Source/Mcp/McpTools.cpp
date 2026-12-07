@@ -1,6 +1,7 @@
 #include "Mcp/McpTools.hpp"
 
 #include "Core/Base/Logger.hpp"
+#include "Script/Export/CppExporter.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -98,7 +99,7 @@ namespace
 	}
 }
 
-void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEngine::ProcessProvider processProvider)
+void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEngine::ProcessProvider processProvider, ExportProvider exportProvider)
 {
 	server.AddTool({
 	    "get_process",
@@ -196,7 +197,12 @@ void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEng
 	    "Process.FindModule(name), Process.ReadU8/U16/U32/U64/I8/I16/I32/I64/Float/Double/Pointer(address), "
 	    "matching Write functions, Process.ReadBytes(address, count), Process.ReadString(address, maxLength), "
 	    "Process.ReadWideString(address, maxLength), Process.WriteBytes(address, bytes), Hex(value, width), "
-	    "Log(...), print(...). Scripts are stopped after 5 seconds.",
+	    "Log(...), print(...). After a dump, game objects are typed by the dump: GetWorld(), "
+	    "FindObject(path, className), object.Member reads and writes reflected members by their C++ name, "
+	    "object:GetName(), object:GetPathName(), object:IsA(className), object:Cast(className) (nil if it isn't one), "
+	    "object:As(className), object:Address(), #array, array[i] (1-based), ipairs(array), EnumName.Value. "
+	    "Scripts that only use this API and local variables can be exported to C++ with export_lua. "
+	    "Scripts are stopped after 5 seconds.",
 	    {
 	        { "type", "object" },
 	        { "properties", { { "code", { { "type", "string" }, { "description", "Lua source to run" } } } } },
@@ -218,6 +224,77 @@ void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEng
 			    text = "The script finished without output.";
 
 		    return { text, !result.succeeded };
+	    },
+	});
+
+	server.AddTool({
+	    "export_lua",
+	    "Translates a Lua script that uses the game object API (see run_lua) into C++ for the generated MDK "
+	    "(external, reads memory) and the internal SDK (DLL). Writes Scripts/<name>.hpp and Scripts/ScriptRuntime.hpp "
+	    "into the project's MDK and InternalSDK folders; the C++ entry point is Scripts::<name>::Run(std::ostream&). "
+	    "Only local variables, top level functions with ---@param/---@return annotations, if/while/numeric for/ipairs loops, "
+	    "print and the game API are supported; anything else is reported with its line. With write false the C++ is returned instead.",
+	    {
+	        { "type", "object" },
+	        {
+	            "properties",
+	            {
+	                { "code", { { "type", "string" }, { "description", "Lua source to export" } } },
+	                { "name", { { "type", "string" }, { "description", "Script name, used for the file and the C++ namespace" } } },
+	                { "mdk", { { "type", "boolean" }, { "description", "Export for the MDK (default true)" } } },
+	                { "internal_sdk", { { "type", "boolean" }, { "description", "Export for the internal SDK (default true)" } } },
+	                { "write", { { "type", "boolean" }, { "description", "Write the files (default true) or return the C++" } } },
+	            },
+	        },
+	        { "required", Json::array({ "code", "name" }) },
+	    },
+	    [exportProvider](const Json& arguments) -> McpToolResult
+	    {
+		    const auto context = exportProvider();
+
+		    if (!context.database)
+			    return { "There is no dump yet. Dump the game or open a project in UEDumper first.", true };
+
+		    const auto code = arguments.at("code").get<std::string>();
+		    const auto scriptName = CppExporter::ScriptName(arguments.at("name").get<std::string>());
+		    const bool exportMdk = arguments.value("mdk", true);
+		    const bool exportSdk = arguments.value("internal_sdk", true);
+
+		    if (!exportMdk && !exportSdk)
+			    return { "Pick at least one of mdk and internal_sdk.", true };
+
+		    if (!arguments.value("write", true))
+		    {
+			    std::string text;
+
+			    for (const auto target : { CppExporter::Target::Mdk, CppExporter::Target::Sdk })
+			    {
+				    if ((target == CppExporter::Target::Mdk && !exportMdk) || (target == CppExporter::Target::Sdk && !exportSdk))
+					    continue;
+
+				    const auto header = CppExporter::Export(code, *context.database, target, scriptName);
+				    const auto* targetName = target == CppExporter::Target::Mdk ? "MDK" : "Internal SDK";
+
+				    if (!header)
+					    return { std::format("{}:\n{}", targetName, header.error()), true };
+
+				    text += std::format("// {}: Scripts/{}.hpp\n{}\n", targetName, scriptName, *header);
+			    }
+
+			    return { text };
+		    }
+
+		    const auto written = CppExporter::Write(code, *context.database, context.projectDirectory, { scriptName, context.gWorldRva, exportMdk, exportSdk });
+
+		    if (!written)
+			    return { written.error(), true };
+
+		    std::string text = "Wrote:\n";
+
+		    for (const auto& path : *written)
+			    text += path.string() + "\n";
+
+		    return { text };
 	    },
 	});
 

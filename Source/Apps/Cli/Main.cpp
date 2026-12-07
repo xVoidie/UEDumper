@@ -8,6 +8,8 @@
 #include "Core/Export/SdkGenerator.hpp"
 #include "Core/Project/ProjectFile.hpp"
 #include "Core/System/Process.hpp"
+#include "Script/Export/CppExporter.hpp"
+#include "Script/ScriptEngine.hpp"
 
 #if UEDUMPER_WINDOWS
 #include <windows.h>
@@ -19,6 +21,9 @@
 #include <cstdio>
 #include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -36,6 +41,8 @@ Commands:
   processes                 List running processes
   dump                      Attach to a game, dump it and write the requested files
   generate                  Write files from a saved project (.uedproj) without the game
+  run-lua                   Run a Lua script against the game with the dumped types
+  export-lua                Translate a Lua script into C++ for the MDK and the internal SDK
 
 Common options:
   --sdk                     Write the SDK (functions as comments)
@@ -65,6 +72,18 @@ dump:
 
 generate:
   --project FILE            Saved project file (.uedproj) (required)
+
+run-lua:
+  --process NAME|PID        Game to run against (required)
+  --script FILE             Lua script (required)
+  --project FILE            Use the types of a saved project instead of dumping first
+  --config, --engine-version, --gobjects, --gnames, --gworld as for dump
+
+export-lua:
+  --project FILE            Saved project file (.uedproj) (required)
+  --script FILE             Lua script (required)
+  --mdk, --internal-sdk     Targets (default: both), written to MDK/Scripts and InternalSDK/Scripts
+  --output DIR              Folder holding MDK and InternalSDK (default: the project's folder)
 )";
 
 	struct Outputs
@@ -86,6 +105,7 @@ generate:
 		std::string filter;
 		std::filesystem::path configPath;
 		std::filesystem::path outputDirectory;
+		std::filesystem::path scriptPath;
 		std::optional<EngineVersion> engineVersion;
 		std::optional<uint64_t> gObjectsRva;
 		std::optional<uint64_t> gNamesRva;
@@ -208,7 +228,7 @@ generate:
 				options.saveProject = false;
 			}
 			else if (argument == "--process" || argument == "--project" || argument == "--filter" || argument == "--config" ||
-			         argument == "--output" || argument == "--engine-version")
+			         argument == "--output" || argument == "--engine-version" || argument == "--script")
 			{
 				const auto value = nextValue();
 				if (!value)
@@ -224,6 +244,8 @@ generate:
 					options.configPath = std::filesystem::path(*value);
 				else if (argument == "--output")
 					options.outputDirectory = std::filesystem::path(*value);
+				else if (argument == "--script")
+					options.scriptPath = std::filesystem::path(*value);
 				else
 				{
 					options.engineVersion = ParseEngineVersion(*value);
@@ -368,34 +390,43 @@ generate:
 		return exitSuccess;
 	}
 
-	int Dump(const Options& options)
+	std::optional<Process> AttachProcess(const Options& options, const char* command)
 	{
 		if (options.process.empty())
 		{
-			std::fprintf(stderr, "dump needs --process.\n");
-			return exitUsage;
+			std::fprintf(stderr, "%s needs --process.\n", command);
+			return std::nullopt;
 		}
 
 		const auto processId = FindProcessId(options.process);
 		if (!processId)
 		{
 			std::fprintf(stderr, "No running process matches \"%s\".\n", options.process.c_str());
-			return exitFailure;
+			return std::nullopt;
 		}
 
 		auto process = Process::Attach(*processId);
 		if (!process)
 		{
 			std::fprintf(stderr, "Couldn't attach to PID %u: %s\n", *processId, Process::Describe(process.error()));
-			return exitFailure;
+			return std::nullopt;
 		}
 
 		std::printf("Attached to %s (PID %u), main module at 0x%llX\n", process->Name().c_str(), process->Id(), static_cast<unsigned long long>(process->MainModule().baseAddress));
 
-		const auto baseDirectory = ExecutableDirectory();
-		const auto executableStem = std::filesystem::path(process->Name()).stem().string();
-		const auto configPath = options.configPath.empty() ? baseDirectory / "Configs" / (executableStem + ".toml") : options.configPath;
+		return std::move(*process);
+	}
 
+	std::filesystem::path ConfigPathFor(const Options& options, const Process& process)
+	{
+		if (!options.configPath.empty())
+			return options.configPath;
+
+		return ExecutableDirectory() / "Configs" / (std::filesystem::path(process.Name()).stem().string() + ".toml");
+	}
+
+	std::optional<EngineConfig> PrepareConfig(const Options& options, const std::filesystem::path& configPath)
+	{
 		EngineConfig config = EngineConfig::Default(options.engineVersion.value_or(EngineVersion::UE4_27));
 
 		std::error_code errorCode;
@@ -406,7 +437,7 @@ generate:
 			if (!loaded)
 			{
 				std::fprintf(stderr, "%s\n", loaded.error().c_str());
-				return exitFailure;
+				return std::nullopt;
 			}
 
 			config = std::move(*loaded);
@@ -437,23 +468,30 @@ generate:
 			if (!config.Save(configPath))
 			{
 				std::fprintf(stderr, "Couldn't write %s\n", configPath.string().c_str());
-				return exitFailure;
+				return std::nullopt;
 			}
 
 			std::printf("Saved %s\n", configPath.string().c_str());
 		}
 
+		return config;
+	}
+
+	std::unique_ptr<Engine> SetUpEngine(const Process& process, const EngineConfig& config, const std::filesystem::path& configPath)
+	{
 		const auto engineStart = std::chrono::steady_clock::now();
 
-		auto engine = Engine::Create(*process, config);
+		auto engine = Engine::Create(process, config);
 		if (!engine)
 		{
 			std::fprintf(stderr, "Setting up the engine failed: %s\n", engine.error().c_str());
 
-			if (!std::filesystem::exists(configPath, errorCode))
+			std::error_code errorCode;
+
+			if (!configPath.empty() && !std::filesystem::exists(configPath, errorCode))
 				std::fprintf(stderr, "There's no engine config at %s. Pass --engine-version, --gobjects and --gnames (and --save-config to keep them).\n", configPath.string().c_str());
 
-			return exitFailure;
+			return nullptr;
 		}
 
 		const int processEventIndex = (*engine)->ProcessEventIndex();
@@ -461,25 +499,66 @@ generate:
 
 		std::printf("Engine %s set up (%s): %s ProcessEvent index: %s.\n", std::string(EngineVersionName((*engine)->Config().version)).c_str(), Seconds(engineStart).c_str(), (*engine)->DetectionSummary().c_str(), processEventText.c_str());
 
-		Reflection::Database database;
+		return std::move(*engine);
+	}
+
+	bool DumpPackages(Engine& engine, Reflection::Database& database)
+	{
 		DumpProgress progress;
 
 		const auto dumpStart = std::chrono::steady_clock::now();
 
-		if (!PackageGenerator::Generate(**engine, database, progress))
+		if (!PackageGenerator::Generate(engine, database, progress))
 		{
 			std::fprintf(stderr, "Generating the packages failed. Run with --verbose for details.\n");
-			return exitFailure;
+			return false;
 		}
 
-		std::printf("Dumped %zu packages from %d objects (%s)\n", database.Packages().size(), (*engine)->Objects().Count(), Seconds(dumpStart).c_str());
+		std::printf("Dumped %zu packages from %d objects (%s)\n", database.Packages().size(), engine.Objects().Count(), Seconds(dumpStart).c_str());
+		return true;
+	}
+
+	std::optional<std::string> ReadScript(const std::filesystem::path& scriptPath)
+	{
+		std::ifstream file(scriptPath, std::ios::binary);
+
+		if (!file)
+		{
+			std::fprintf(stderr, "Couldn't read %s\n", scriptPath.string().c_str());
+			return std::nullopt;
+		}
+
+		return std::string(std::istreambuf_iterator<char>(file), {});
+	}
+
+	int Dump(const Options& options)
+	{
+		auto process = AttachProcess(options, "dump");
+		if (!process)
+			return options.process.empty() ? exitUsage : exitFailure;
+
+		const auto configPath = ConfigPathFor(options, *process);
+
+		const auto config = PrepareConfig(options, configPath);
+		if (!config)
+			return exitFailure;
+
+		const auto engine = SetUpEngine(*process, *config, configPath);
+		if (!engine)
+			return exitFailure;
+
+		Reflection::Database database;
+
+		if (!DumpPackages(*engine, database))
+			return exitFailure;
 
 		if (!options.saveProject && !options.outputs.Any())
 			return exitSuccess;
 
-		const auto projectName = options.project.empty() ? executableStem : options.project;
-		const auto projectDirectory = options.outputDirectory.empty() ? baseDirectory / "Projects" / projectName : options.outputDirectory;
+		const auto projectName = options.project.empty() ? std::filesystem::path(process->Name()).stem().string() : options.project;
+		const auto projectDirectory = options.outputDirectory.empty() ? ExecutableDirectory() / "Projects" / projectName : options.outputDirectory;
 
+		std::error_code errorCode;
 		std::filesystem::create_directories(projectDirectory, errorCode);
 
 		if (errorCode)
@@ -488,15 +567,15 @@ generate:
 			return exitFailure;
 		}
 
-		const auto& engineConfig = (*engine)->Config();
-		const auto& names = (*engine)->Names().CachedNames();
+		const auto& engineConfig = engine->Config();
+		const auto& names = engine->Names().CachedNames();
 
 		if (options.saveProject)
 		{
 			const auto projectPath = projectDirectory / (projectName + ".uedproj");
 
 			auto projectConfig = engineConfig;
-			projectConfig.processEventIndex = (*engine)->ProcessEventIndex();
+			projectConfig.processEventIndex = engine->ProcessEventIndex();
 
 			if (!ProjectFile::Save(projectPath, projectConfig, database, names))
 			{
@@ -507,7 +586,137 @@ generate:
 			std::printf("Saved %s\n", projectPath.string().c_str());
 		}
 
-		return WriteOutputs(options.outputs, database, engineConfig, names, projectDirectory, engine->get()) ? exitSuccess : exitFailure;
+		return WriteOutputs(options.outputs, database, engineConfig, names, projectDirectory, engine.get()) ? exitSuccess : exitFailure;
+	}
+
+	int RunLua(const Options& options)
+	{
+		if (options.scriptPath.empty())
+		{
+			std::fprintf(stderr, "run-lua needs --script.\n");
+			return exitUsage;
+		}
+
+		const auto code = ReadScript(options.scriptPath);
+		if (!code)
+			return exitFailure;
+
+		auto process = AttachProcess(options, "run-lua");
+		if (!process)
+			return options.process.empty() ? exitUsage : exitFailure;
+
+		Reflection::Database database;
+		std::filesystem::path configPath;
+		EngineConfig config;
+
+		if (!options.project.empty())
+		{
+			auto loaded = ProjectFile::Load(options.project, database);
+			if (!loaded)
+			{
+				std::fprintf(stderr, "%s\n", loaded.error().c_str());
+				return exitFailure;
+			}
+
+			config = std::move(loaded->config);
+			std::printf("Loaded %s: %zu packages\n", options.project.c_str(), database.Packages().size());
+		}
+		else
+		{
+			configPath = ConfigPathFor(options, *process);
+
+			auto prepared = PrepareConfig(options, configPath);
+			if (!prepared)
+				return exitFailure;
+
+			config = std::move(*prepared);
+		}
+
+		const auto engine = SetUpEngine(*process, config, configPath);
+		if (!engine)
+			return exitFailure;
+
+		if (options.project.empty() && !DumpPackages(*engine, database))
+			return exitFailure;
+
+		const Process& attachedProcess = *process;
+
+		ScriptEngine scriptEngine([&attachedProcess]() -> const Process*
+		                          { return &attachedProcess; }, [&engine, &database]()
+		                          { return ScriptEngine::GameContext{ engine.get(), &database, 1 }; });
+		scriptEngine.SetTimeLimit(std::chrono::hours(24));
+
+		const auto result = scriptEngine.Run(*code, options.scriptPath.filename().string());
+
+		std::printf("%s", result.output.c_str());
+
+		if (!result.returnValue.empty())
+			std::printf("Returned: %s\n", result.returnValue.c_str());
+
+		if (!result.succeeded)
+		{
+			std::fprintf(stderr, "%s\n", result.error.c_str());
+			return exitFailure;
+		}
+
+		return exitSuccess;
+	}
+
+	int ExportLua(const Options& options)
+	{
+		if (options.project.empty() || options.scriptPath.empty())
+		{
+			std::fprintf(stderr, "export-lua needs --project with a .uedproj file and --script.\n");
+			return exitUsage;
+		}
+
+		if (options.outputs.sdk || options.outputs.dumpspace || options.outputs.names)
+		{
+			std::fprintf(stderr, "export-lua only takes --mdk and --internal-sdk.\n");
+			return exitUsage;
+		}
+
+		const auto code = ReadScript(options.scriptPath);
+		if (!code)
+			return exitFailure;
+
+		const std::filesystem::path projectPath(options.project);
+
+		Reflection::Database database;
+
+		auto loaded = ProjectFile::Load(projectPath, database);
+		if (!loaded)
+		{
+			std::fprintf(stderr, "%s\n", loaded.error().c_str());
+			return exitFailure;
+		}
+
+		const bool exportAll = !options.outputs.mdk && !options.outputs.internalSdk;
+		const auto gWorldRva = Engine::ResolveRva(loaded->config, nullptr, "GWorld");
+
+		if (!gWorldRva)
+			std::fprintf(stderr, "Warning: the project has no GWorld RVA, so GetWorld() won't work in the exported code.\n");
+
+		const CppExporter::WriteRequest request{
+			.scriptName = CppExporter::ScriptName(options.scriptPath),
+			.gWorldRva = gWorldRva,
+			.mdk = exportAll || options.outputs.mdk,
+			.sdk = exportAll || options.outputs.internalSdk,
+		};
+
+		const auto outputDirectory = options.outputDirectory.empty() ? projectPath.parent_path() : options.outputDirectory;
+
+		const auto written = CppExporter::Write(*code, database, outputDirectory, request);
+		if (!written)
+		{
+			std::fprintf(stderr, "%s", written.error().c_str());
+			return exitFailure;
+		}
+
+		for (const auto& path : *written)
+			std::printf("Wrote %s\n", path.string().c_str());
+
+		return exitSuccess;
 	}
 
 	int Generate(const Options& options)
@@ -580,6 +789,12 @@ int main(const int argumentCount, char** argumentValues)
 
 	if (options->command == "generate")
 		return Generate(*options);
+
+	if (options->command == "run-lua")
+		return RunLua(*options);
+
+	if (options->command == "export-lua")
+		return ExportLua(*options);
 
 	std::fprintf(stderr, "Unknown command \"%s\".\n\n%s", options->command.c_str(), usageText);
 	return exitUsage;
