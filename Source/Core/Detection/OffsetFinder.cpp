@@ -1205,7 +1205,7 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindEngineOffsets(Engine& engine, cons
 
 OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const EngineConfig& config, const std::shared_ptr<Decryption>& decryption)
 {
-	auto search = FindGlobals(process, decryption.get(), true, true, 0, 0);
+	auto search = FindGlobals(process, decryption.get(), !config.IsOffsetIgnored("GNames"), !config.IsOffsetIgnored("GObjects"), 0, 0);
 
 	auto engineConfig = config;
 
@@ -1220,10 +1220,13 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 		Logger::Log(LogLevel::Warning, "FINDER", "Not found: %s", failure.c_str());
 
 	std::erase_if(engineConfig.offsets, [](const OffsetLocation& offset)
-	              { return offset.name == "GWorld" || offset.name == "ProcessEvent" || offset.name == "DrawTransition"; });
+	              { return !offset.ignored && (offset.name == "GWorld" || offset.name == "ProcessEvent" || offset.name == "DrawTransition"); });
 
-	engineConfig.processEventIndex = -1;
-	engineConfig.drawTransitionIndex = -1;
+	if (!config.IsOffsetIgnored("ProcessEvent"))
+		engineConfig.processEventIndex = -1;
+
+	if (!config.IsOffsetIgnored("DrawTransition"))
+		engineConfig.drawTransitionIndex = -1;
 
 	auto engine = Engine::Create(process, engineConfig, decryption);
 

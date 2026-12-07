@@ -112,8 +112,8 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 			Logger::Log(LogLevel::Info, "DETECTION", "Detected Unreal Engine %s in the game", std::string(EngineVersionName(config.version)).c_str());
 	}
 
-	const bool findGNames = !IsOffsetSet(config, "GNames");
-	const bool findGObjects = !IsOffsetSet(config, "GObjects");
+	const bool findGNames = !IsOffsetSet(config, "GNames") && !config.IsOffsetIgnored("GNames");
+	const bool findGObjects = !IsOffsetSet(config, "GObjects") && !config.IsOffsetIgnored("GObjects");
 
 	std::vector<OffsetFinder::FoundOffset> foundOffsets;
 
@@ -289,7 +289,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 	OffsetFinder::GlobalsSearch engineSearch;
 
-	if (!IsOffsetSet(engineConfig, "ProcessEvent"))
+	if (!IsOffsetSet(engineConfig, "ProcessEvent") && !engineConfig.IsOffsetIgnored("ProcessEvent"))
 	{
 		const auto function = ProcessEventDetection::FunctionAt(*engine, engine->processEventIndex);
 
@@ -299,8 +299,8 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 			engineSearch.failures.emplace_back("ProcessEvent: its UObject vtable index wasn't found");
 	}
 
-	const bool findGWorld = !IsOffsetSet(engineConfig, "GWorld");
-	const bool findDrawTransition = !IsOffsetSet(engineConfig, "DrawTransition") || engineConfig.drawTransitionIndex < 0;
+	const bool findGWorld = !IsOffsetSet(engineConfig, "GWorld") && !engineConfig.IsOffsetIgnored("GWorld");
+	const bool findDrawTransition = !engineConfig.IsOffsetIgnored("DrawTransition") && (!IsOffsetSet(engineConfig, "DrawTransition") || engineConfig.drawTransitionIndex < 0);
 
 	auto offsetsSearch = OffsetFinder::FindEngineOffsets(*engine, findGWorld, findDrawTransition);
 

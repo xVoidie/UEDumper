@@ -32,6 +32,7 @@ namespace
 		offset.signature = table["Signature"].value_or(std::string());
 		offset.displacementOffset = table["DisplacementOffset"].value_or(offset.displacementOffset);
 		offset.instructionSize = table["InstructionSize"].value_or(offset.instructionSize);
+		offset.ignored = table["Ignore"].value_or(false);
 
 		const auto resolve = table["Resolve"].value_or(std::string("relative"));
 
@@ -247,6 +248,9 @@ std::string EngineConfig::ToToml() const
 			offsetTable.insert("InstructionSize", offset.instructionSize);
 		}
 
+		if (offset.ignored)
+			offsetTable.insert("Ignore", true);
+
 		offsetTables.insert(offset.name, std::move(offsetTable));
 	}
 
@@ -342,4 +346,11 @@ void EngineConfig::SetOffsetRva(const std::string& name, const uint64_t rva)
 	}
 
 	offsets.push_back({ .name = name, .rva = rva });
+}
+
+bool EngineConfig::IsOffsetIgnored(const std::string& name) const
+{
+	const auto* offset = FindOffset(name);
+
+	return offset && offset->ignored;
 }

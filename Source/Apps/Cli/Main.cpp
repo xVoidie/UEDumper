@@ -101,7 +101,7 @@ export-lua:
 
 find-offsets:
   --process NAME|PID        Game to search (required)
-  --config, --engine-version as for dump; the version is needed to find GWorld
+  --config, --engine-version as for dump
   --save-config             Write the found offsets into the config
 
 download-config:

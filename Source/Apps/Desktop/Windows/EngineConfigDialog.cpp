@@ -133,6 +133,11 @@ namespace
 		return std::format("Not measured: the {} layout is used as set. Pick Auto as the engine version to measure them in the game.", EngineVersionName(version));
 	}
 
+	Rml::String OffsetPlaceholder(const std::string& name)
+	{
+		return Session::Config().IsOffsetIgnored(name) ? "Ignored in the config" : "Searched when dumping";
+	}
+
 	Rml::String IndexText(const int index)
 	{
 		return index >= 0 ? std::format("0x{:X}", index) : Rml::String();
@@ -218,9 +223,15 @@ namespace
 		for (const std::string name : { "GObjects", "GNames", "GWorld", "ProcessEvent", "DrawTransition" })
 		{
 			const auto& text = *OffsetField(name);
+			const bool ignored = config.IsOffsetIgnored(name);
 
 			if (Rml::StringUtilities::StripWhitespace(text).empty())
+			{
+				if (ignored)
+					offsets.push_back({ .name = name, .ignored = true });
+
 				continue;
+			}
 
 			auto offset = ParseOffset(name, text, error);
 
@@ -230,6 +241,7 @@ namespace
 				return std::nullopt;
 			}
 
+			offset->ignored = ignored;
 			offsets.push_back(std::move(*offset));
 		}
 
@@ -413,12 +425,18 @@ void EngineConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 	constructor.BindFunc("config_gobjects_text", [](Rml::Variant& value)
 	                     {
 		                     const auto text = OffsetText(Session::Config().FindOffset("GObjects"));
-		                     value = text.empty() ? Rml::String("Searched when dumping") : text; });
+		                     value = text.empty() ? OffsetPlaceholder("GObjects") : text; });
 
 	constructor.BindFunc("config_gnames_text", [](Rml::Variant& value)
 	                     {
 		                     const auto text = OffsetText(Session::Config().FindOffset("GNames"));
-		                     value = text.empty() ? Rml::String("Searched when dumping") : text; });
+		                     value = text.empty() ? OffsetPlaceholder("GNames") : text; });
+
+	for (const std::string name : { "GObjects", "GNames", "GWorld", "ProcessEvent", "DrawTransition" })
+	{
+		constructor.BindFunc(std::format("config_{}_placeholder", name), [name](Rml::Variant& value)
+		                     { value = OffsetPlaceholder(name); });
+	}
 
 	constructor.BindEventCallback("engine_config", &ConfigAction);
 }

@@ -39,6 +39,7 @@ struct OffsetLocation
 	OffsetResolve resolve = OffsetResolve::Relative;
 	int displacementOffset = 3;
 	int instructionSize = 7;
+	bool ignored = false;
 
 	[[nodiscard]] bool IsSet() const { return rva != 0 || !signature.empty(); }
 };
@@ -80,6 +81,8 @@ struct EngineConfig
 	[[nodiscard]] const OffsetLocation* FindOffset(const std::string& name) const;
 
 	void SetOffsetRva(const std::string& name, uint64_t rva);
+
+	[[nodiscard]] bool IsOffsetIgnored(const std::string& name) const;
 
 	[[nodiscard]] std::string VersionName() const { return autoVersion && !versionFound ? std::string("unknown") : std::string(EngineVersionName(version)); }
 };

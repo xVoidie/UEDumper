@@ -22,6 +22,9 @@ Resolve = "relative"      # rip-relative: match + DisplacementOffset, then + Ins
 DisplacementOffset = 3
 InstructionSize = 7
 
+[Offsets.GWorld]
+Ignore = true             # never searched for, e.g. when the game encrypts it; Find offsets skips it too
+
 [NamePool]
 AutoDetect = true
 Kind = "pool"             # FNamePool (4.23+), or "legacy-flat", "legacy-chunked", "legacy-chunk-table" for older name arrays
@@ -65,7 +68,7 @@ GNames and GObjects that the config leaves empty are searched for before the eng
 - **ProcessEvent**: the function at the ProcessEvent vtable index of the first object, jump thunks followed.
 - **DrawTransition**: `UGameViewportClient::DrawTransition` and its vtable index. The function that references the loading screen strings (`LoadingMessage`, `SavingMessage`, `ConnectingMessage` and so on; split-off `.pdata` fragments count toward their parent function) is looked for among `Default__GameViewportClient`'s vtable entries 0x40 to 0xBF, directly or through up to four calls or jumps, entries that reach it in fewer steps first. Known DrawTransition prologues are the fallback. The index goes to `[Engine] DrawTransitionIndex`.
 
-These run with every engine setup that lacks them, and what's found is kept like GNames and GObjects. `SDK/Offsets.h` gets `ProcessEvent`, `DrawTransition` and `DrawTransitionIndex`, and the Dumpspace offsets `OFFSET_PROCESSEVENT`, `OFFSET_DRAWTRANSITION` and `INDEX_DRAWTRANSITION`.
+These run with every engine setup that lacks them, and what's found is kept like GNames and GObjects. `Ignore = true` in an offset's table turns its search off, for globals the game encrypts or that are never found. `SDK/Offsets.h` gets `ProcessEvent`, `DrawTransition` and `DrawTransitionIndex`, and the Dumpspace offsets `OFFSET_PROCESSEVENT`, `OFFSET_DRAWTRANSITION` and `INDEX_DRAWTRANSITION`.
 
 Two members the engine doesn't reflect are measured on the live objects and added to the dumped classes, so the SDK, the MDK and Dumpspace have them: `ULevel::Actors` (the first array between the `FURL` and `OwningWorld` that starts with an actor) and `AActor::OwnedComponents`. For that one, every candidate container between `RootComponent` and the component arrays has to hold the actor's root component and only components whose outer is the actor; up to 400 actors (or actor default objects in a menu) vote, and the element stride tells a `TArray` (8 bytes) from a `TSet` (16).
 

@@ -18,24 +18,24 @@
 					</div>
 					<div class="settings-row">
 						<span class="settings-label">GObjects</span>
-						<input type="text" class="input mono" placeholder="Searched when dumping" data-value="config_gobjects"/>
+						<input type="text" class="input mono" data-attr-placeholder="config_GObjects_placeholder" data-value="config_gobjects"/>
 					</div>
 					<div class="settings-row">
 						<span class="settings-label">GNames</span>
-						<input type="text" class="input mono" placeholder="Searched when dumping" data-value="config_gnames"/>
+						<input type="text" class="input mono" data-attr-placeholder="config_GNames_placeholder" data-value="config_gnames"/>
 					</div>
 					<div class="settings-row">
 						<span class="settings-label">GWorld</span>
-						<input type="text" class="input mono" placeholder="Searched when dumping" data-value="config_gworld"/>
+						<input type="text" class="input mono" data-attr-placeholder="config_GWorld_placeholder" data-value="config_gworld"/>
 					</div>
 					<div class="settings-row">
 						<span class="settings-label">ProcessEvent</span>
-						<input type="text" class="input mono" placeholder="Searched when dumping" data-value="config_process_event"/>
+						<input type="text" class="input mono" data-attr-placeholder="config_ProcessEvent_placeholder" data-value="config_process_event"/>
 						<input type="text" class="input mono settings-port" placeholder="Index" title="UObject vtable index" data-value="config_process_event_index"/>
 					</div>
 					<div class="settings-row">
 						<span class="settings-label">DrawTransition</span>
-						<input type="text" class="input mono" placeholder="Searched when dumping" data-value="config_draw_transition"/>
+						<input type="text" class="input mono" data-attr-placeholder="config_DrawTransition_placeholder" data-value="config_draw_transition"/>
 						<input type="text" class="input mono settings-port" placeholder="Index" title="UGameViewportClient vtable index" data-value="config_draw_transition_index"/>
 					</div>
 					<div class="settings-row">
