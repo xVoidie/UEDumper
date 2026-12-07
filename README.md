@@ -7,7 +7,7 @@ The app attaches to a running Unreal Engine game, dumps its packages, and writes
 ## Using it
 1. **Project name:** any name with at least 5 characters creates `Projects/<name>` next to the executable. Generated files and the saved project go there.
 2. **Running game:** *Find* attaches to a running process by executable name, or by PID in hex or decimal. The list button next to it shows the running processes (name, PID, threads and, on Linux, the main thread name); it can be filtered and sorted, and picking one attaches to it. The step then shows the process and the base address of its main module. On Linux, attaching to another user's process needs root or `CAP_SYS_PTRACE`, and with `kernel.yama.ptrace_scope` above 0 also to processes UEDumper didn't start; on Windows, protected processes need administrator rights. Games running under Wine or Proton work; the main module is the game's `.exe`.
-3. **Engine config:** after attaching, UEDumper loads `Configs/<executable>.toml`. Without one, *Set up* opens the engine config dialog: pick the engine version, and enter GObjects, GNames, GWorld, ProcessEvent and DrawTransition as RVAs (`0x4B08490`) or byte signatures (`48 8B 05 ? ? ? ?`), or leave them empty; ProcessEvent and DrawTransition also take their vtable index. Empty ones are searched for in the game when dumping (see [Finding GNames, GObjects, GWorld, ProcessEvent and DrawTransition](#finding-gnames-gobjects-gworld-processevent-and-drawtransition)), and what was found is saved into the config; *Find offsets* searches for all of them right away (GNames first, since GObjects is checked against the name pool), fills the fields, and logs each one it found. Saving writes the file, so the next run of the same game starts ready. See [Engine config](#engine-config) for everything the file can hold. *Dumpspace* lists the configs other users uploaded to [Dumpspace](https://dumpspace.spuckwaffel.com) with their dumps, shows their files, and *Use config* saves the chosen one as `Configs/<executable>.toml` with its decryption script where the config points, then loads it. A downloaded script path has to stay inside `Configs`.
+3. **Engine config:** after attaching, UEDumper loads `Configs/<executable>.toml`. Without one, *Set up* opens the engine config dialog: keep the engine version on *Auto* (detected in the game, with the member offsets measured) or pick one to use its layout as is, and enter GObjects, GNames, GWorld, ProcessEvent and DrawTransition as RVAs (`0x4B08490`) or byte signatures (`48 8B 05 ? ? ? ?`), or leave them empty; ProcessEvent and DrawTransition also take their vtable index. Empty ones are searched for in the game when dumping (see [Finding GNames, GObjects, GWorld, ProcessEvent and DrawTransition](#finding-gnames-gobjects-gworld-processevent-and-drawtransition)), and what was found is saved into the config; *Find offsets* searches for all of them right away (GNames first, since GObjects is checked against the name pool), fills the fields, and logs each one it found. Saving writes the file, so the next run of the same game starts ready. See [Engine config](#engine-config) for everything the file can hold. *Dumpspace* lists the configs other users uploaded to [Dumpspace](https://dumpspace.spuckwaffel.com) with their dumps, shows their files, and *Use config* saves the chosen one as `Configs/<executable>.toml` with its decryption script where the config points, then loads it. A downloaded script path has to stay inside `Configs`.
 4. **Dump game:** sets up the engine (resolves the offsets and auto-detects the object array, name pool and FName layout), checks the names, groups the objects into packages and generates them, then opens the editor. If a step fails, the error is shown and *Back* returns to the start screen.
 5. **Project menu:** *Save project* writes `<name>.uedproj`; *Generate SDK*, *Generate internal SDK*, *Generate MDK*, *Generate Dumpspace files* and *Generate FName dump* write into the project folder. *Generate Dumpspace files* also writes the engine config as `UEDumper.toml` and its decryption script as `UEDumper.lua` next to the JSON files, the names Dumpspace expects for an optional config upload. Right-clicking a package saves just that package as a header.
    The MDK folder is a complete CMake project: the MDK library (`Library`, from [MDK-Lib](https://github.com/xVoidie/MDK-Lib)), the generated `Packages` and `MDKImports.h`, and an `MDKTest` command-line program in `Test`. `Test/GameInfo.hpp` holds the process name and the GWorld offset from the engine config, so `./build.sh` (or `build.bat`) followed by `Output/<platform>/Release/MDKTest` attaches to the game and prints the world, level actors, player controller, pawn and its location. `--help` lists the options.
@@ -35,7 +35,7 @@ UEDumperCLI download-config --game "The Finals" --platform Steam --executable Di
 UEDumperCLI find-offsets --process OAR-Win64-Shipping.exe --save-config
 ```
 
-- `dump` attaches to the process (name, or PID in decimal or `0x` hex), loads `Configs/<executable>.toml` or `--config`, applies `--engine-version`, `--gobjects`, `--gnames` and `--gworld` on top (`--save-config` writes them back), dumps, saves `Projects/<name>/<name>.uedproj` (`--project` sets the name, `--no-save` skips it) and writes the requested files.
+- `dump` attaches to the process (name, or PID in decimal or `0x` hex), loads `Configs/<executable>.toml` or `--config`, applies `--engine-version` (`auto`, or a version whose layout is used as is), `--gobjects`, `--gnames` and `--gworld` on top (`--save-config` writes them back), dumps, saves `Projects/<name>/<name>.uedproj` (`--project` sets the name, `--no-save` skips it) and writes the requested files.
 - `generate` writes files from a saved project without the game. The project keeps the ProcessEvent index found while dumping, so the internal SDK works offline too.
 - `run-lua` runs a Lua script against the game with the game object API below. With `--project` it uses the saved types instead of dumping first. There is no time limit.
 - `export-lua` translates a script into C++ (see [Exporting Lua to C++](#exporting-lua-to-c)); `--mdk` and `--internal-sdk` pick the targets, both by default.
@@ -219,14 +219,14 @@ Each game gets one `.toml` file describing its engine. Everything except `Offset
 
 ```toml
 [Engine]
-Version = "5.3"           # 4.0 to 5.9
+Version = "Auto"          # "Auto" detects it in the game and measures the member offsets; "4.0" to "5.9" uses that version's layout as is
+DetectedVersion = "5.3"   # written with Auto: the version found last, used when generating from a saved project
 Abi = "msvc"              # or "itanium"
 CasePreservingName = false
 OutlineNumber = false
 ShortPropertySizes = false  # 16-bit ArrayDim and ElementSize (Sea of Thieves)
 ProcessEventIndex = -1    # UObject vtable index of ProcessEvent for the internal SDK; -1 finds it in the game
 DrawTransitionIndex = -1  # UGameViewportClient vtable index of DrawTransition; -1 finds it in the game
-DetectMemberOffsets = true  # measure the member offsets on the live objects (see below)
 
 [Offsets.GNames]
 Rva = 0x8A0B840
@@ -254,7 +254,7 @@ PointerXorKey = 0x0
 Script = "Decryption/Game.lua"  # relative to the Configs folder
 ```
 
-Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the configured version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. With `DetectMemberOffsets` on, they are then measured on the live objects, so games that changed the engine's layout dump without hand-written offsets. `[MemberOffsets]` overrides single members and always wins; overridden members, and members the decryption script hooks, aren't measured.
+Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. With `Version = "Auto"`, the version is read from the engine's branch string in the game (`++UE4+Release-4.27`), and the member offsets are then measured on the live objects, so games that changed the engine's layout dump without hand-written offsets. `[MemberOffsets]` overrides single members and always wins; overridden members, and members the decryption script hooks, aren't measured.
 
 The measurement follows known objects and their relations:
 

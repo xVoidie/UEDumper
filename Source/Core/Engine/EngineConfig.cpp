@@ -69,13 +69,15 @@ namespace
 	{
 		const auto engine = table["Engine"];
 
-		const auto versionText = engine["Version"].value_or(std::string("4.27"));
-		const auto version = ParseEngineVersion(versionText);
+		const auto versionText = engine["Version"].value_or(std::string("Auto"));
+		const bool autoVersion = versionText == "Auto";
+		const auto version = ParseEngineVersion(autoVersion ? engine["DetectedVersion"].value_or(std::string("4.27")) : versionText);
 
 		if (!version)
-			return std::unexpected(std::format("Engine.Version \"{}\" isn't a supported version (4.0 to 5.9)", versionText));
+			return std::unexpected(std::format("Engine.Version \"{}\" has to be \"Auto\" or a supported version (4.0 to 5.9)", versionText));
 
 		EngineConfig config;
+		config.autoVersion = autoVersion;
 		config.version = *version;
 
 		const auto abi = engine["Abi"].value_or(std::string("msvc"));
@@ -98,7 +100,6 @@ namespace
 		ReadValue(engine["ShortPropertySizes"], features.shortPropertySizes);
 		ReadValue(engine["ProcessEventIndex"], config.processEventIndex);
 		ReadValue(engine["DrawTransitionIndex"], config.drawTransitionIndex);
-		ReadValue(engine["DetectMemberOffsets"], config.detectMemberOffsets);
 
 		if (const auto* offsets = table["Offsets"].as_table())
 		{
@@ -209,7 +210,7 @@ std::expected<EngineConfig, std::string> EngineConfig::FromToml(const std::strin
 std::string EngineConfig::ToToml() const
 {
 	toml::table engine{
-		{ "Version", std::string(EngineVersionName(version)) },
+		{ "Version", autoVersion ? std::string("Auto") : std::string(EngineVersionName(version)) },
 		{ "Abi", abi == CompilerAbi::Msvc ? "msvc" : "itanium" },
 		{ "CasePreservingName", features.casePreservingName },
 		{ "OutlineNumber", features.outlineNumber },
@@ -221,8 +222,10 @@ std::string EngineConfig::ToToml() const
 		{ "ShortPropertySizes", features.shortPropertySizes },
 		{ "ProcessEventIndex", processEventIndex },
 		{ "DrawTransitionIndex", drawTransitionIndex },
-		{ "DetectMemberOffsets", detectMemberOffsets },
 	};
+
+	if (autoVersion)
+		engine.insert("DetectedVersion", std::string(EngineVersionName(version)));
 
 	toml::table offsetTables;
 

@@ -69,7 +69,8 @@ dump:
   --process NAME|PID        Executable name, or a PID in decimal or 0x hex (required)
   --project NAME            Project name (default: the executable name)
   --config FILE             Engine config (default: Configs/<executable>.toml next to UEDumperCLI)
-  --engine-version X.Y      Engine version, overrides the config
+  --engine-version X.Y|auto Engine version, overrides the config; auto detects it in the game and
+                            measures the member offsets, X.Y uses that version's layout
   --gobjects RVA            GObjects RVA, overrides the config
   --gnames RVA              GNames RVA, overrides the config
   --gworld RVA              GWorld RVA, overrides the config
@@ -129,6 +130,7 @@ download-config:
 		std::filesystem::path outputDirectory;
 		std::filesystem::path scriptPath;
 		std::optional<EngineVersion> engineVersion;
+		bool autoEngineVersion = false;
 		std::optional<uint64_t> gObjectsRva;
 		std::optional<uint64_t> gNamesRva;
 		std::optional<uint64_t> gWorldRva;
@@ -275,13 +277,17 @@ download-config:
 					options.platform = *value;
 				else if (argument == "--executable")
 					options.executable = *value;
+				else if (*value == "auto" || *value == "Auto")
+				{
+					options.autoEngineVersion = true;
+				}
 				else
 				{
 					options.engineVersion = ParseEngineVersion(*value);
 
 					if (!options.engineVersion)
 					{
-						error = std::format("\"{}\" isn't a supported engine version (4.0 to 5.9).", *value);
+						error = std::format("\"{}\" isn't \"auto\" or a supported engine version (4.0 to 5.9).", *value);
 						return std::nullopt;
 					}
 				}
@@ -475,6 +481,12 @@ download-config:
 			config = EngineConfig::Default(*options.engineVersion);
 			config.offsets = offsets;
 		}
+
+		if (options.engineVersion)
+			config.autoVersion = false;
+
+		if (options.autoEngineVersion)
+			config.autoVersion = true;
 
 		if (options.gObjectsRva)
 			config.SetOffsetRva("GObjects", *options.gObjectsRva);

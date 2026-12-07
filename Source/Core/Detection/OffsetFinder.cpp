@@ -1241,6 +1241,7 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 
 	std::ranges::copy((*engine)->OffsetFailures(), std::back_inserter(search.failures));
 
+	search.version = (*engine)->Config().version;
 	search.memberOffsets = (*engine)->MeasuredMembers();
 	search.changedMemberOffsets = (*engine)->Config().measuredMemberOffsets;
 

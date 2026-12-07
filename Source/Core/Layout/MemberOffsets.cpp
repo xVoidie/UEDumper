@@ -407,7 +407,8 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 
 	offsets.fProperties = ComputePropertyFamily(offsets.ffield.record, abi, nameSize, version, true, features);
 
-	offsets.ApplyOverrides(config.measuredMemberOffsets);
+	if (config.autoVersion)
+		offsets.ApplyOverrides(config.measuredMemberOffsets);
 
 	return offsets;
 }

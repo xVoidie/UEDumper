@@ -45,6 +45,7 @@ struct OffsetLocation
 
 struct EngineConfig
 {
+	bool autoVersion = true;
 	EngineVersion version = EngineVersion::UE4_27;
 	CompilerAbi abi = CompilerAbi::Msvc;
 	EngineFeatures features;
@@ -61,7 +62,6 @@ struct EngineConfig
 
 	std::map<std::string, int> memberOffsetOverrides;
 
-	bool detectMemberOffsets = true;
 	std::map<std::string, int> measuredMemberOffsets;
 
 	std::string decryptionScript;

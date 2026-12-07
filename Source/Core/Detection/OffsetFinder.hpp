@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,7 @@ namespace OffsetFinder
 		std::vector<std::string> failures;
 		std::map<std::string, int> memberOffsets;
 		std::map<std::string, int> changedMemberOffsets;
+		std::optional<EngineVersion> version;
 	};
 
 	[[nodiscard]] GlobalsSearch FindGlobals(const Process& process, const Decryption* decryption, bool findGNames, bool findGObjects, uint64_t knownGNames, uint64_t knownGObjects);

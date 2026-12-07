@@ -3,6 +3,7 @@
 #include "Core/Base/Logger.hpp"
 #include "Core/Detection/LayoutDetection.hpp"
 #include "Core/Detection/MemberDetection.hpp"
+#include "Core/Detection/VersionDetection.hpp"
 #include "Core/Detection/ProcessEventDetection.hpp"
 #include "Core/Objects/UClass.hpp"
 #include "Core/System/PatternScanner.hpp"
@@ -86,6 +87,26 @@ std::optional<uint64_t> Engine::ResolveGlobal(const Process& process, const Engi
 
 std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption)
 {
+	if (config.autoVersion)
+	{
+		const auto version = VersionDetection::Run(process);
+		if (!version)
+			return std::unexpected(version.error());
+
+		if (*version != config.version)
+		{
+			config.version = *version;
+
+			if (config.detectNamePool)
+				config.namePool = NamePoolLayout::Default(config.version, config.features.casePreservingName);
+
+			if (config.detectObjectArray)
+				config.objectArray = ObjectArrayLayout::Default(config.version, config.features.stats);
+		}
+
+		Logger::Log(LogLevel::Info, "DETECTION", "Detected Unreal Engine %s in the game", std::string(EngineVersionName(config.version)).c_str());
+	}
+
 	const bool findGNames = !IsOffsetSet(config, "GNames");
 	const bool findGObjects = !IsOffsetSet(config, "GObjects");
 
@@ -131,7 +152,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 	auto detectionSummary = LayoutDetection::Run(process, *gNames, *gObjects, config);
 
-	if (config.detectMemberOffsets)
+	if (config.autoVersion)
 		config.measuredMemberOffsets.clear();
 
 	auto offsets = MemberOffsets::Compute(config);
@@ -167,14 +188,14 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 	const bool hasEncryptedHeader = hookedMembers.contains("UObject.ClassPrivate") || hookedMembers.contains("UObject.NamePrivate") || hookedMembers.contains("UObject.OuterPrivate");
 
-	if (config.detectMemberOffsets && hasEncryptedHeader)
+	if (config.autoVersion && hasEncryptedHeader)
 	{
 		const std::string summary = "Member offsets: not measured, the decryption script decrypts the UObject header.";
 
 		Logger::Log(LogLevel::Info, "DETECTION", "%s", summary.c_str());
 		detectionSummary += " " + summary;
 	}
-	else if (config.detectMemberOffsets)
+	else if (config.autoVersion)
 	{
 		skippedMembers.merge(hookedMembers);
 
