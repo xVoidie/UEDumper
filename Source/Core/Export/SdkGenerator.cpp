@@ -946,7 +946,7 @@ namespace SdkGenerator
 				return false;
 			}
 
-			const auto definitions = BasicType::Definitions(config, withRuntime);
+			const auto definitions = BasicType::Definitions(config, withRuntime, BasicType::TextSize(database));
 			std::vector<std::string> missingDefinitions = database.UnknownTypes();
 
 			for (const auto& definition : definitions)

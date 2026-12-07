@@ -29,6 +29,8 @@ namespace
 	constexpr std::string_view levelFullName = "/Script/Engine.Level";
 	constexpr std::string_view actorFullName = "/Script/Engine.Actor";
 	constexpr std::string_view urlFullName = "/Script/Engine.URL";
+	constexpr std::string_view textFullName = "/Custom/FText";
+	constexpr std::string_view coreUObjectPath = "/Script/CoreUObject.";
 
 	constexpr int actorsArraySize = 0x10;
 	constexpr int32_t maximumActorCount = 100000;
@@ -100,6 +102,52 @@ namespace
 		return true;
 	}
 
+	GameStructSizes ReadGameStructSizes(Engine& engine, const std::vector<uint64_t>& objectAddresses, const std::string_view structClassName)
+	{
+		GameStructSizes sizes;
+
+		const std::array<std::pair<std::string_view, int*>, 3> wantedClasses{ {
+			{ "Object", &sizes.object },
+			{ "Field", &sizes.field },
+			{ structClassName, &sizes.structure },
+		} };
+
+		int foundCount = 0;
+
+		for (const auto objectAddress : objectAddresses)
+		{
+			if (!objectAddress)
+				continue;
+
+			const UObject object(&engine, objectAddress);
+			const auto name = object.NameString();
+
+			const auto wanted = std::ranges::find(wantedClasses, name, &std::pair<std::string_view, int*>::first);
+			if (wanted == wantedClasses.end() || *wanted->second > 0)
+				continue;
+
+			if (object.PathName() != std::string(coreUObjectPath) + name || !object.IsA("Class"))
+				continue;
+
+			*wanted->second = object.As<UStruct>().PropertiesSize();
+
+			if (++foundCount == static_cast<int>(wantedClasses.size()))
+				break;
+		}
+
+		return sizes;
+	}
+
+	void ApplyTextSize(Reflection::Package& basicTypes, const int textSize)
+	{
+		const auto text = std::ranges::find(basicTypes.structs, std::string(textFullName), &Reflection::Struct::fullName);
+		if (text == basicTypes.structs.end())
+			return;
+
+		text->size = textSize;
+		text->maxSize = textSize;
+	}
+
 	bool GenerateFunctions(Engine& engine, const UStruct& structure, std::vector<Reflection::Function>& functions, const DumpProgress& progress)
 	{
 		if (!structure.Children())
@@ -154,7 +202,7 @@ namespace
 		return true;
 	}
 
-	bool GenerateStructOrClass(Engine& engine, const UStruct& object, std::vector<Reflection::Struct>& structures, const DumpProgress& progress)
+	bool GenerateStructOrClass(Engine& engine, const UStruct& object, std::vector<Reflection::Struct>& structures, int& textSize, const DumpProgress& progress)
 	{
 		if (object.PropertiesSize() == 0)
 			return false;
@@ -200,9 +248,14 @@ namespace
 
 			if (member.type.kind == PropertyKind::Unknown)
 			{
-				Logger::Log(LogLevel::Debug, "CORE", "Struct %s: %s at offset 0x%X is unknown prop! Missing support?", structure.cppName.c_str(), member.name.c_str(), member.offset);
-				continue;
+				Logger::Log(LogLevel::Debug, "CORE", "Struct %s: %s at offset 0x%X has the unsupported type %s, writing it as bytes", structure.cppName.c_str(), member.name.c_str(), member.offset, member.type.name.c_str());
+
+				member.type = FieldType(false, PropertyKind::Int8Property, std::string(Reflection::BasicTypes::UnsignedChar));
+				member.arrayDim = member.size;
 			}
+
+			if (member.type.kind == PropertyKind::TextProperty && textSize == 0)
+				textSize = property.ElementSize();
 
 			if (member.type.kind == PropertyKind::BoolProperty)
 			{
@@ -419,7 +472,7 @@ namespace PackageGenerator
 		Logger::Log(LogLevel::Debug, "ENGINECORE", "reading overriding structs....");
 		Logger::Log(LogLevel::Debug, "ENGINECORE", "adding custom structs....");
 		Logger::Log(LogLevel::Debug, "ENGINECORE", "adding overriding unknown members....");
-		RegisterPredefinedStructs(database, engine.Offsets(), usesLowercaseStruct);
+		RegisterPredefinedStructs(database, engine.Offsets(), usesLowercaseStruct, ReadGameStructSizes(engine, objectAddresses, structClassName));
 
 		progress.BeginPhase(2, static_cast<int64_t>(objectAddresses.size()));
 
@@ -475,6 +528,8 @@ namespace PackageGenerator
 		std::unordered_map<std::string, std::string> usedNames;
 		auto& overridingStructs = database.OverridingStructs();
 
+		int textSize = 0;
+
 		for (const auto& [packageName, objects] : objectsByPackage)
 		{
 			Reflection::Package package;
@@ -523,7 +578,7 @@ namespace PackageGenerator
 
 					Logger::Log(LogLevel::Info, "CORE", "Generating %s %s::%s", naming, package.packageName.c_str(), cppName.c_str());
 
-					if (!GenerateStructOrClass(engine, object.As<UStruct>(), structures, progress))
+					if (!GenerateStructOrClass(engine, object.As<UStruct>(), structures, textSize, progress))
 						continue;
 
 					auto& generated = structures.back();
@@ -549,6 +604,9 @@ namespace PackageGenerator
 			database.Clear();
 			return false;
 		}
+
+		if (textSize > 0)
+			ApplyTextSize(packages.front(), textSize);
 
 		std::ranges::sort(packages, Reflection::Package::Compare);
 

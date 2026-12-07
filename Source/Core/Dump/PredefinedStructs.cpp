@@ -45,11 +45,16 @@ namespace
 		return structure;
 	}
 
-	void OverrideStructs(Reflection::Database& database, const MemberOffsets& offsets, const bool usesLowercaseStruct)
+	int SizeOrRecord(const int gameSize, const int recordSize)
+	{
+		return gameSize > 0 ? gameSize : recordSize;
+	}
+
+	void OverrideStructs(Reflection::Database& database, const MemberOffsets& offsets, const bool usesLowercaseStruct, const GameStructSizes& gameSizes)
 	{
 		using namespace Reflection::BasicTypes;
 
-		auto object = MakeStruct("/Script/CoreUObject.Object", "UObject", offsets.object.record.size, true);
+		auto object = MakeStruct("/Script/CoreUObject.Object", "UObject", SizeOrRecord(gameSizes.object, offsets.object.record.size), true);
 		object.definedMembers = {
 			{ { false, PropertyKind::ObjectProperty, "uint64_t" }, "vtable", offsets.object.vtable, pointerSize },
 			{ { true, PropertyKind::EnumProperty, "EObjectFlags" }, "ObjectFlags", offsets.object.objectFlags, objectFlagsSize },
@@ -61,7 +66,7 @@ namespace
 
 		database.OverrideStruct(object);
 
-		auto field = MakeStruct("/Script/CoreUObject.Field", "UField", offsets.field.record.size, true);
+		auto field = MakeStruct("/Script/CoreUObject.Field", "UField", SizeOrRecord(gameSizes.field, offsets.field.record.size), true);
 		field.inherited = true;
 		field.superNames = { "UObject" };
 		field.definedMembers = {
@@ -70,7 +75,7 @@ namespace
 
 		database.OverrideStruct(field);
 
-		auto structure = MakeStruct(usesLowercaseStruct ? "/Script/CoreUObject.struct" : "/Script/CoreUObject.Struct", "UStruct", offsets.structure.record.size, true);
+		auto structure = MakeStruct(usesLowercaseStruct ? "/Script/CoreUObject.struct" : "/Script/CoreUObject.Struct", "UStruct", SizeOrRecord(gameSizes.structure, offsets.structure.record.size), true);
 		structure.inherited = true;
 		structure.superNames = { "UField", "UObject" };
 		structure.definedMembers = {
@@ -252,23 +257,23 @@ namespace
 		database.CreateEnum(objectFlags);
 	}
 
-	void OverrideUnknownMembers(Reflection::Database& database, const MemberOffsets& offsets)
+	void OverrideUnknownMembers(Reflection::Database& database, const int objectSize)
 	{
 		Struct engine;
 		engine.fullName = "/Script/Engine.Engine";
 		engine.cppName = "UEngine";
 		engine.definedMembers = {
-			{ { true, PropertyKind::MulticastDelegateProperty, "FSimpleMulticastDelegate" }, "OnPostEngineInit", offsets.object.record.size, pointerSize },
+			{ { true, PropertyKind::MulticastDelegateProperty, "FSimpleMulticastDelegate" }, "OnPostEngineInit", objectSize, pointerSize },
 		};
 
 		database.OverrideStructMembers(engine);
 	}
 }
 
-void RegisterPredefinedStructs(Reflection::Database& database, const MemberOffsets& offsets, const bool usesLowercaseStruct)
+void RegisterPredefinedStructs(Reflection::Database& database, const MemberOffsets& offsets, const bool usesLowercaseStruct, const GameStructSizes& gameSizes)
 {
-	OverrideStructs(database, offsets, usesLowercaseStruct);
+	OverrideStructs(database, offsets, usesLowercaseStruct, gameSizes);
 	AddStructs(database, offsets);
 	AddEnums(database);
-	OverrideUnknownMembers(database, offsets);
+	OverrideUnknownMembers(database, SizeOrRecord(gameSizes.object, offsets.object.record.size));
 }

@@ -5,7 +5,6 @@
 #include "Core/Properties/ArrayProperty.hpp"
 #include "Core/Properties/ByteProperty.hpp"
 #include "Core/Properties/EnumProperty.hpp"
-#include "Core/Properties/FieldPathProperty.hpp"
 #include "Core/Properties/InterfaceProperty.hpp"
 #include "Core/Properties/MapProperty.hpp"
 #include "Core/Properties/ObjectPropertyBase.hpp"
@@ -207,6 +206,7 @@ namespace
 		case PropertyKind::TextProperty: return FieldType(true, kind, "FText");
 		case PropertyKind::EnumProperty: return FieldType(true, kind, TypeResolver::TypeName(property));
 		case PropertyKind::DelegateProperty: return FieldType(true, kind, TypeResolver::TypeName(property));
+		case PropertyKind::FieldPathProperty: return FieldType(true, kind, TypeResolver::TypeName(property));
 
 		case PropertyKind::MulticastDelegateProperty:
 		case PropertyKind::MulticastInlineDelegateProperty:
@@ -293,8 +293,6 @@ namespace TypeResolver
 				return { ObjectSubType(property.As<ObjectPropertyBase>().PropertyClass()) };
 			return { ObjectSubType(property.As<SoftClassProperty>().MetaClass()) };
 
-		case PropertyKind::FieldPathProperty: return { FieldType(true, PropertyKind::StructProperty, "F" + property.As<FieldPathProperty>().PropertyClass().NameString()) };
-
 		default: return {};
 		}
 	}
@@ -345,7 +343,7 @@ namespace TypeResolver
 		case PropertyKind::SoftObjectProperty:
 		case PropertyKind::SoftClassProperty: return "TSoftObjectPtr";
 		case PropertyKind::LazyObjectProperty: return "TLazyObjectPtr";
-		case PropertyKind::FieldPathProperty: return "TFieldPath";
+		case PropertyKind::FieldPathProperty: return "FFieldPath";
 		default: return property.Name();
 		}
 	}

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Engine/EngineConfig.hpp"
+#include "Core/Reflection/Database.hpp"
 
 #include <string>
 #include <vector>
@@ -13,5 +14,7 @@ namespace BasicType
 		std::string definition;
 	};
 
-	[[nodiscard]] std::vector<DefinedStruct> Definitions(const EngineConfig& config, bool withRuntime);
+	[[nodiscard]] int TextSize(const Reflection::Database& database);
+
+	[[nodiscard]] std::vector<DefinedStruct> Definitions(const EngineConfig& config, bool withRuntime, int textSize);
 }

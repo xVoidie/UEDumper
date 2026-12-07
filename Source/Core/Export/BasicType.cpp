@@ -1,8 +1,22 @@
 #include "Core/Export/BasicType.hpp"
 
+#include <format>
+
 namespace BasicType
 {
-	std::vector<DefinedStruct> Definitions(const EngineConfig& config, const bool withRuntime)
+	int TextSize(const Reflection::Database& database)
+	{
+		constexpr int defaultTextSize = 0x18;
+
+		const auto* text = database.FindType("FText");
+
+		if (!text || !text->structure)
+			return defaultTextSize;
+
+		return text->structure->size;
+	}
+
+	std::vector<DefinedStruct> Definitions(const EngineConfig& config, const bool withRuntime, const int textSize)
 	{
 		std::vector<DefinedStruct> definedStructs;
 
@@ -437,13 +451,22 @@ public:
 
 		definedStructs.push_back(definedStruct);
 
+		constexpr int textDataPointerSize = 8;
+
 		definedStruct.name = "FText";
-		definedStruct.definition =
-		    R"(
+		definedStruct.definition = textSize > textDataPointerSize ? std::format(R"(
+struct FText
+{{
+    FTextData* Data;
+    char UnknownData[0x{:X}];
+}};
+)",
+		                                                                        textSize - textDataPointerSize)
+		                                                          :
+		                                                          R"(
 struct FText
 {
     FTextData* Data;
-    char UnknownData[0x10];
 };
 )";
 
@@ -517,6 +540,29 @@ struct FMulticastInlineDelegate
 struct FMulticastSparseDelegate
 {
     uint8_t UnknownData;
+};
+)";
+		definedStructs.push_back(definedStruct);
+
+		definedStruct.name = "FDelegateProperty";
+		definedStruct.definition =
+		    R"(
+struct FDelegateProperty
+{
+    FWeakObjectPtr Object;
+    FName FunctionName;
+};
+)";
+		definedStructs.push_back(definedStruct);
+
+		definedStruct.name = "FFieldPath";
+		definedStruct.definition =
+		    R"(
+struct FFieldPath
+{
+    void* ResolvedField;
+    FWeakObjectPtr ResolvedOwner;
+    TArray<FName> Path;
 };
 )";
 		definedStructs.push_back(definedStruct);

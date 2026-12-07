@@ -3,10 +3,8 @@
 #include "Core/Base/Logger.hpp"
 
 #include <algorithm>
-#include <set>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 
 namespace PackageSorter
 {
@@ -28,126 +26,159 @@ namespace PackageSorter
 			return info->structure;
 		}
 
+		struct ComponentSearch
+		{
+			const std::vector<std::vector<size_t>>& dependencies;
+			std::vector<int> discoveryOrder;
+			std::vector<int> lowestReachable;
+			std::vector<bool> onStack;
+			std::vector<size_t> stack;
+			std::vector<size_t> componentOf;
+			std::vector<std::vector<size_t>> components;
+			int nextDiscovery = 0;
+		};
+
+		void FindComponent(ComponentSearch& search, const size_t packageIndex)
+		{
+			search.discoveryOrder[packageIndex] = search.nextDiscovery;
+			search.lowestReachable[packageIndex] = search.nextDiscovery;
+			search.nextDiscovery++;
+
+			search.stack.push_back(packageIndex);
+			search.onStack[packageIndex] = true;
+
+			for (const size_t dependencyIndex : search.dependencies[packageIndex])
+			{
+				if (search.discoveryOrder[dependencyIndex] < 0)
+				{
+					FindComponent(search, dependencyIndex);
+					search.lowestReachable[packageIndex] = std::min(search.lowestReachable[packageIndex], search.lowestReachable[dependencyIndex]);
+				}
+				else if (search.onStack[dependencyIndex])
+				{
+					search.lowestReachable[packageIndex] = std::min(search.lowestReachable[packageIndex], search.discoveryOrder[dependencyIndex]);
+				}
+			}
+
+			if (search.lowestReachable[packageIndex] != search.discoveryOrder[packageIndex])
+				return;
+
+			std::vector<size_t> component;
+			size_t memberIndex = 0;
+
+			do
+			{
+				memberIndex = search.stack.back();
+				search.stack.pop_back();
+				search.onStack[memberIndex] = false;
+
+				search.componentOf[memberIndex] = search.components.size();
+				component.push_back(memberIndex);
+			} while (memberIndex != packageIndex);
+
+			std::ranges::sort(component);
+			search.components.push_back(std::move(component));
+		}
+
+		MergedPackage MergeComponent(const std::vector<MergedPackage>& packages, const std::vector<size_t>& component, const int index)
+		{
+			MergedPackage merged;
+			merged.package.index = index;
+			merged.package.packageName = "merged";
+
+			for (const size_t packageIndex : component)
+			{
+				const auto& sourcePackage = packages[packageIndex];
+
+				merged.mergedPackages.insert(merged.mergedPackages.end(), sourcePackage.mergedPackages.begin(), sourcePackage.mergedPackages.end());
+				merged.package.packageName += "_" + sourcePackage.package.packageName;
+
+				merged.package.enums.insert(merged.package.enums.end(), sourcePackage.package.enums.begin(), sourcePackage.package.enums.end());
+				merged.package.combinedStructsAndClasses.insert(merged.package.combinedStructsAndClasses.end(), sourcePackage.package.combinedStructsAndClasses.begin(), sourcePackage.package.combinedStructsAndClasses.end());
+			}
+
+			for (const size_t packageIndex : component)
+			{
+				for (auto* dependencyPackage : packages[packageIndex].package.dependencyPackages)
+				{
+					if (std::ranges::find(merged.mergedPackages, dependencyPackage) == merged.mergedPackages.end())
+						merged.package.dependencyPackages.insert(dependencyPackage);
+				}
+			}
+
+			return merged;
+		}
+
 		bool MergePackages(std::vector<MergedPackage>& mergedPackages, DumpProgress& progress)
 		{
 			Logger::Log(LogLevel::Info, "SORTER", "Merging packages...");
 
-			bool anyMergeFound = false;
+			std::unordered_map<const Reflection::Package*, size_t> packageIndices;
 
-			do
+			for (size_t packageIndex = 0; packageIndex < mergedPackages.size(); packageIndex++)
+				packageIndices.emplace(mergedPackages[packageIndex].mergedPackages.front(), packageIndex);
+
+			std::vector<std::vector<size_t>> dependencies(mergedPackages.size());
+
+			for (size_t packageIndex = 0; packageIndex < mergedPackages.size(); packageIndex++)
+			{
+				for (const auto* dependencyPackage : mergedPackages[packageIndex].package.dependencyPackages)
+				{
+					const auto found = packageIndices.find(dependencyPackage);
+
+					if (found != packageIndices.end() && found->second != packageIndex)
+						dependencies[packageIndex].push_back(found->second);
+				}
+			}
+
+			ComponentSearch search{
+				dependencies,
+				std::vector<int>(mergedPackages.size(), -1),
+				std::vector<int>(mergedPackages.size(), 0),
+				std::vector<bool>(mergedPackages.size(), false),
+				{},
+				std::vector<size_t>(mergedPackages.size(), 0),
+				{},
+				0,
+			};
+
+			progress.Begin(static_cast<int64_t>(mergedPackages.size()));
+
+			for (size_t packageIndex = 0; packageIndex < mergedPackages.size(); packageIndex++)
 			{
 				if (progress.IsCancelled())
 					return false;
 
-				progress.Begin(static_cast<int64_t>(mergedPackages.size()));
-				anyMergeFound = false;
+				if (search.discoveryOrder[packageIndex] < 0)
+					FindComponent(search, packageIndex);
 
-				std::vector<MergedPackage> nextPackages;
-				std::vector<MergedPackage> newlyMergedPackages;
-				std::vector<std::string> skippedPackages;
+				progress.Advance();
+			}
 
-				for (auto& candidate : mergedPackages)
+			std::vector<MergedPackage> result;
+			result.reserve(search.components.size());
+
+			for (size_t packageIndex = 0; packageIndex < mergedPackages.size(); packageIndex++)
+			{
+				const auto& component = search.components[search.componentOf[packageIndex]];
+
+				if (component.size() == 1)
 				{
-					if (std::ranges::find(skippedPackages, candidate.package.packageName) != skippedPackages.end())
-						continue;
-
-					bool mergeFound = false;
-
-					for (auto* dependencyPackage : candidate.package.dependencyPackages)
-					{
-						for (auto* dependencyOfDependency : dependencyPackage->dependencyPackages)
-						{
-							if (std::ranges::find(candidate.mergedPackages, dependencyOfDependency) == candidate.mergedPackages.end())
-								continue;
-
-							Logger::Log(LogLevel::Info, "MDK GEN", "merge found with %s and %s origin %s", dependencyPackage->packageName.c_str(), dependencyOfDependency->packageName.c_str(), candidate.package.packageName.c_str());
-
-							anyMergeFound = true;
-							mergeFound = true;
-
-							candidate.mergedPackages.push_back(dependencyPackage);
-							skippedPackages.push_back(dependencyPackage->packageName);
-
-							break;
-						}
-					}
-
-					skippedPackages.push_back(candidate.package.packageName);
-
-					if (mergeFound)
-					{
-						MergedPackage merged;
-						merged.package.index = static_cast<int>(mergedPackages.size() + 100 + newlyMergedPackages.size());
-
-						std::set<Reflection::Package*> totalDependencies;
-						std::string mergedName = "merged";
-
-						for (const auto* sourcePackage : candidate.mergedPackages)
-						{
-							mergedName += "_" + sourcePackage->packageName;
-
-							merged.package.enums.insert(merged.package.enums.end(), sourcePackage->enums.begin(), sourcePackage->enums.end());
-							merged.package.combinedStructsAndClasses.insert(merged.package.combinedStructsAndClasses.end(), sourcePackage->combinedStructsAndClasses.begin(), sourcePackage->combinedStructsAndClasses.end());
-
-							for (auto* dependencyPackage : sourcePackage->dependencyPackages)
-							{
-								if (std::ranges::find(candidate.mergedPackages, dependencyPackage) == candidate.mergedPackages.end())
-									totalDependencies.insert(dependencyPackage);
-							}
-						}
-
-						merged.mergedPackages = candidate.mergedPackages;
-						merged.package.packageName = mergedName;
-						merged.package.dependencyPackages.insert(totalDependencies.begin(), totalDependencies.end());
-
-						nextPackages.push_back(merged);
-						newlyMergedPackages.push_back(merged);
-					}
-					else
-						nextPackages.push_back(candidate);
-
-					progress.Advance();
-				}
-
-				mergedPackages.clear();
-
-				if (newlyMergedPackages.empty())
-				{
-					mergedPackages = std::move(nextPackages);
+					result.push_back(std::move(mergedPackages[packageIndex]));
 					continue;
 				}
 
-				std::unordered_set<int> blacklistedPackages;
+				if (component.front() != packageIndex)
+					continue;
 
-				for (const auto& merged : newlyMergedPackages)
-				{
-					if (blacklistedPackages.contains(merged.package.index))
-						continue;
+				auto merged = MergeComponent(mergedPackages, component, static_cast<int>(mergedPackages.size() + 100 + result.size()));
 
-					const std::unordered_set<const Reflection::Package*> mergedElements(merged.mergedPackages.begin(), merged.mergedPackages.end());
+				Logger::Log(LogLevel::Info, "SORTER", "Merged %zu packages with cyclic imports into %s", component.size(), merged.package.packageName.c_str());
 
-					for (const auto& comparedPackage : nextPackages)
-					{
-						if (blacklistedPackages.contains(comparedPackage.package.index) || comparedPackage.package.index == merged.package.index)
-							continue;
+				result.push_back(std::move(merged));
+			}
 
-						for (const auto* sourcePackage : comparedPackage.mergedPackages)
-						{
-							if (mergedElements.contains(sourcePackage))
-							{
-								blacklistedPackages.insert(comparedPackage.package.index);
-								break;
-							}
-						}
-					}
-				}
-
-				for (auto& comparedPackage : nextPackages)
-				{
-					if (!blacklistedPackages.contains(comparedPackage.package.index))
-						mergedPackages.push_back(std::move(comparedPackage));
-				}
-			} while (anyMergeFound);
+			mergedPackages = std::move(result);
 
 			return true;
 		}
