@@ -117,6 +117,7 @@ namespace Identifier
 			"xor_eq",
 			"TRUE",
 			"FALSE",
+			"NULL",
 		};
 
 		if (!result.empty() && std::isdigit(static_cast<unsigned char>(result[0])))
