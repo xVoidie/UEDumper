@@ -3,8 +3,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <memory>
 #include <string>
 #include <vector>
+
+class MemoryProvider;
 
 struct Module
 {
@@ -92,6 +95,20 @@ public:
 private:
 	Process() = default;
 
+	static std::vector<RunningProcess> NativeList();
+
+	static uint32_t NativeFind(const std::string& processName);
+
+	static std::expected<Process, AttachError> NativeAttach(uint32_t processId);
+
+	std::vector<Module> NativeModules() const;
+
+	std::vector<MemoryRegion> NativeRegions() const;
+
+	bool NativeRead(uint64_t address, void* buffer, size_t size) const;
+
+	bool NativeWrite(uint64_t address, const void* buffer, size_t size) const;
+
 	void Close();
 
 	uint64_t ReadImageSize(uint64_t imageBase) const;
@@ -100,4 +117,5 @@ private:
 	std::string processName;
 	Module mainImage;
 	intptr_t handle = -1;
+	std::shared_ptr<MemoryProvider> provider;
 };

@@ -12,6 +12,7 @@
 #include "Core/Export/MdkGenerator.hpp"
 #include "Core/Export/SdkGenerator.hpp"
 #include "Core/Project/ProjectFile.hpp"
+#include "Core/System/MemoryProvider.hpp"
 #include "Core/System/Process.hpp"
 #include "Script/DecryptionScript.hpp"
 #include "Script/Export/CppExporter.hpp"
@@ -64,6 +65,9 @@ Common options:
   --idmap                   Write the IDA mappings (IDAMappings/mappings.idmap; vtables need the running game)
   --all                     Write all of the above
   --output DIR              Folder for the generated files (default: Projects/<name> next to UEDumperCLI)
+  --memory-provider HOST:PORT
+                            Read and write game memory through a memory provider server instead of the
+                            operating system (see Docs/MemoryProvider.md)
   --verbose                 Print every log message
   -h, --help                Show this help
   --version                 Show the version
@@ -135,6 +139,7 @@ download-config:
 		std::string game;
 		std::string platform;
 		std::string executable;
+		std::string memoryProvider;
 		std::filesystem::path configPath;
 		std::filesystem::path outputDirectory;
 		std::filesystem::path scriptPath;
@@ -276,7 +281,7 @@ download-config:
 			}
 			else if (argument == "--process" || argument == "--project" || argument == "--filter" || argument == "--config" ||
 			         argument == "--output" || argument == "--engine-version" || argument == "--script" || argument == "--game" || argument == "--platform" ||
-			         argument == "--executable")
+			         argument == "--executable" || argument == "--memory-provider")
 			{
 				const auto value = nextValue();
 				if (!value)
@@ -300,6 +305,8 @@ download-config:
 					options.platform = *value;
 				else if (argument == "--executable")
 					options.executable = *value;
+				else if (argument == "--memory-provider")
+					options.memoryProvider = *value;
 				else if (*value == "auto" || *value == "Auto")
 				{
 					options.autoEngineVersion = true;
@@ -1023,6 +1030,12 @@ int main(const int argumentCount, char** argumentValues)
 	}
 
 	Logger::SetConsoleLevel(options->verbose ? LogLevel::All : LogLevel::Error);
+
+	if (!MemoryProvider::Configure(options->memoryProvider))
+	{
+		std::fprintf(stderr, "\"%s\" isn't a memory provider address, use host:port such as 127.0.0.1:7878.\n", options->memoryProvider.c_str());
+		return exitUsage;
+	}
 
 	if (options->command == "processes")
 		return ListProcesses(*options);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <string>
 
 namespace Settings
 {
@@ -8,6 +9,7 @@ namespace Settings
 	inline bool showAllLogLevels = false;
 	inline bool mcpEnabled = false;
 	inline int mcpPort = 8765;
+	inline std::string memoryProvider;
 
 	void Load(const std::filesystem::path& path);
 

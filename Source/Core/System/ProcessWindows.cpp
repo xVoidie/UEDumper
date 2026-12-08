@@ -68,7 +68,7 @@ namespace
 	}
 }
 
-std::vector<RunningProcess> Process::List()
+std::vector<RunningProcess> Process::NativeList()
 {
 	std::vector<RunningProcess> processes;
 
@@ -96,7 +96,7 @@ std::vector<RunningProcess> Process::List()
 	return processes;
 }
 
-uint32_t Process::Find(const std::string& processName)
+uint32_t Process::NativeFind(const std::string& processName)
 {
 	const auto wantedLower = ToLower(processName);
 
@@ -111,7 +111,7 @@ uint32_t Process::Find(const std::string& processName)
 	return 0;
 }
 
-std::expected<Process, AttachError> Process::Attach(const uint32_t processId)
+std::expected<Process, AttachError> Process::NativeAttach(const uint32_t processId)
 {
 	if (!processId)
 		return std::unexpected(AttachError::NotFound);
@@ -155,7 +155,7 @@ void Process::Close()
 	handle = -1;
 }
 
-std::vector<Module> Process::Modules() const
+std::vector<Module> Process::NativeModules() const
 {
 	std::vector<Module> modules;
 
@@ -183,7 +183,7 @@ std::vector<Module> Process::Modules() const
 	return modules;
 }
 
-std::vector<MemoryRegion> Process::Regions() const
+std::vector<MemoryRegion> Process::NativeRegions() const
 {
 	std::vector<MemoryRegion> regions;
 
@@ -221,7 +221,7 @@ std::vector<MemoryRegion> Process::Regions() const
 	return regions;
 }
 
-bool Process::Read(const uint64_t address, void* buffer, const size_t size) const
+bool Process::NativeRead(const uint64_t address, void* buffer, const size_t size) const
 {
 	const HANDLE process = ProcessHandle(handle);
 
@@ -248,7 +248,7 @@ bool Process::Read(const uint64_t address, void* buffer, const size_t size) cons
 	return complete;
 }
 
-bool Process::Write(const uint64_t address, const void* buffer, const size_t size) const
+bool Process::NativeWrite(const uint64_t address, const void* buffer, const size_t size) const
 {
 	SIZE_T bytesWritten = 0;
 

@@ -56,6 +56,16 @@
 				</div>
 
 				<div class="settings-section">
+					<h3><span class="icon icon-13">&#xf2db;</span><span>Memory provider</span><span class="faint small">Your own server for reading game memory, e.g. a driver or DMA</span></h3>
+					<div class="settings-row">
+						<span class="settings-label">Address</span>
+						<input type="text" class="input mono settings-provider" placeholder="Empty uses the operating system" data-value="memory_provider_draft"/>
+						<button class="button button-small" data-event-click="apply_memory_provider"><span>Apply</span></button>
+					</div>
+					<div class="settings-row"><span class="settings-label">Now</span><span class="mono faint">{{memory_provider_status}}</span></div>
+				</div>
+
+				<div class="settings-section">
 					<h3><span class="icon icon-13">&#xf1c9;</span><span>Engine config</span></h3>
 					<div class="settings-row"><span class="settings-label">File</span><span class="mono">{{config_path}}</span></div>
 					<div class="settings-row">

@@ -150,6 +150,11 @@
 	flex: none;
 }
 
+.settings-provider {
+	width: 220dp;
+	flex: none;
+}
+
 .error-text {
 	color: var(--error);
 }

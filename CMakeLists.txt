@@ -89,7 +89,7 @@ if (WIN32)
 endif ()
 
 if (WIN32)
-    target_link_libraries(uedumper_core PRIVATE winhttp)
+    target_link_libraries(uedumper_core PRIVATE winhttp ws2_32)
 else ()
     find_package(CURL REQUIRED)
     target_link_libraries(uedumper_core PRIVATE CURL::libcurl)

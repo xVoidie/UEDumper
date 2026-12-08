@@ -3,6 +3,7 @@
 #include "Apps/Desktop/Interface.hpp"
 #include "Apps/Desktop/Platform/Window.hpp"
 #include "Apps/Desktop/Settings.hpp"
+#include "Core/System/MemoryProvider.hpp"
 
 #include <SDL3/SDL_main.h>
 
@@ -15,6 +16,7 @@ int main(int, char**)
 
 	Settings::Load(Window::GetBaseDirectory() / "UEDumper.toml");
 	Logger::SetLogLevel(Settings::showAllLogLevels ? LogLevel::All : LogLevel::Normal);
+	MemoryProvider::Configure(Settings::memoryProvider);
 
 	if (!Interface::Initialize())
 	{

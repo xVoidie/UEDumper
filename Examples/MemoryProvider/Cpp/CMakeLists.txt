@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.20)
+project(MemoryProvider LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+if(WIN32)
+	add_executable(MemoryProvider Main.cpp Protocol.cpp BackendWindows.cpp)
+	target_link_libraries(MemoryProvider PRIVATE ws2_32 psapi)
+	target_compile_definitions(MemoryProvider PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+else()
+	add_executable(MemoryProvider Main.cpp Protocol.cpp BackendLinux.cpp)
+endif()
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+	target_compile_options(MemoryProvider PRIVATE -Wall -Wextra)
+	if(WIN32)
+		target_link_options(MemoryProvider PRIVATE -static)
+	endif()
+elseif(MSVC)
+	target_compile_options(MemoryProvider PRIVATE /W4)
+endif()

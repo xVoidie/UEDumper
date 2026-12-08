@@ -14,6 +14,7 @@
 #include "Core/Export/FeatureFlags.hpp"
 #include "Core/Export/MdkGenerator.hpp"
 #include "Core/Export/SdkGenerator.hpp"
+#include "Core/System/MemoryProvider.hpp"
 #include "Script/DecryptionScript.hpp"
 #include "Script/Export/ExportTargets.hpp"
 #include "Apps/Desktop/Settings.hpp"
@@ -25,11 +26,13 @@
 #include "Apps/Desktop/Windows/Palette.hpp"
 
 #include <RmlUi/Core/Event.h>
+#include <RmlUi/Core/StringUtilities.h>
 
 namespace
 {
 	Rml::String openMenu;
 	std::vector<Rml::String> undefinedTypes;
+	Rml::String memoryProviderDraft;
 
 	void CopyUndefinedTypes()
 	{
@@ -304,6 +307,26 @@ namespace
 		State::Model().DirtyAllVariables();
 	}
 
+	void ApplyMemoryProvider(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList&)
+	{
+		const auto endpoint = Rml::StringUtilities::StripWhitespace(memoryProviderDraft);
+
+		if (!MemoryProvider::Configure(endpoint))
+		{
+			State::ShowToast("Use host:port, such as 127.0.0.1:7878");
+			return;
+		}
+
+		Settings::memoryProvider = endpoint;
+		memoryProviderDraft = endpoint;
+		Settings::Save();
+
+		State::ShowToast(endpoint.empty() ? "Memory access uses the operating system" : "Memory access uses " + endpoint);
+
+		model.DirtyVariable("memory_provider_draft");
+		model.DirtyVariable("memory_provider_status");
+	}
+
 	void RunMenuAction(const Rml::String& action)
 	{
 		if (action == "load_project")
@@ -362,7 +385,11 @@ namespace
 		else if (action == "follow")
 			State::ShowToast("Opens twitter.com/Spuckwaffel");
 		else if (action == "open_settings")
+		{
+			memoryProviderDraft = Settings::memoryProvider;
+			State::Dirty("memory_provider_draft");
 			State::OpenDialog("settings");
+		}
 		else if (action == "open_palette")
 			Palette::Open();
 	}
@@ -385,6 +412,12 @@ void MenuBar::Bind(Rml::DataModelConstructor& constructor)
 {
 	constructor.Bind("open_menu", &openMenu);
 	constructor.Bind("light_theme", &Settings::lightTheme);
+	constructor.Bind("memory_provider_draft", &memoryProviderDraft);
+
+	constructor.BindFunc("memory_provider_status", [](Rml::Variant& value)
+	                     { value = Settings::memoryProvider.empty() ? Rml::String("Using the operating system") : "Using " + Settings::memoryProvider; });
+
+	constructor.BindEventCallback("apply_memory_provider", &ApplyMemoryProvider);
 
 	constructor.Bind("undefined_types", &undefinedTypes);
 

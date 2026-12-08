@@ -117,6 +117,7 @@
 <li>Lua scripts run against the game with its objects typed by the dump, and can be exported to C++ for the MDK and the internal SDK. See <a href="Docs/Lua.md">Docs/Lua.md</a>.</li>
 <li><code>UEDumperCLI</code> runs the same dump and generators without the interface. See <a href="Docs/CommandLine.md">Docs/CommandLine.md</a>.</li>
 <li><em>About &amp; settings &rarr; MCP server</em> starts a local MCP server, so tools like Claude Code can inspect and dump the game. See <a href="Docs/Mcp.md">Docs/Mcp.md</a>.</li>
+<li><em>About &amp; settings &rarr; Memory provider</em> sends every memory read and write to your own local server, so a driver or DMA card can do the reading. See <a href="Docs/MemoryProvider.md">Docs/MemoryProvider.md</a>.</li>
 </ul>
 </li>
 <li>Settings
@@ -133,6 +134,7 @@
 <li><a href="Docs/CommandLine.md">Command line</a>: every <code>UEDumperCLI</code> command and option.</li>
 <li><a href="Docs/Lua.md">Lua</a>: the scripting API and exporting scripts to C++.</li>
 <li><a href="Docs/Mcp.md">MCP server</a>: the tools it offers.</li>
+<li><a href="Docs/MemoryProvider.md">Memory provider</a>: the protocol for your own memory backend, with C++ and Python examples.</li>
 <li><a href="Docs/Development.md">Development</a>: dependencies, source layout and notes on RmlUi.</li>
 </ul>
 <h2>Building</h2>

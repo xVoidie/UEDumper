@@ -41,6 +41,7 @@ void Settings::Load(const std::filesystem::path& path)
 	lightTheme = table["Interface"]["Theme"].value_or(std::string("dark")) == "light";
 	showAllLogLevels = table["Interface"]["LogLevel"].value_or(std::string("normal")) == "all";
 	mcpEnabled = table["Mcp"]["Enabled"].value_or(false);
+	memoryProvider = table["Memory"]["Provider"].value_or(std::string());
 
 	const auto port = table["Mcp"]["Port"].value_or(mcpPort);
 
@@ -58,6 +59,7 @@ void Settings::Save()
 	const toml::table table{
 		{ "Interface", toml::table{ { "Theme", lightTheme ? "light" : "dark" }, { "LogLevel", showAllLogLevels ? "all" : "normal" } } },
 		{ "Mcp", toml::table{ { "Enabled", mcpEnabled }, { "Port", mcpPort } } },
+		{ "Memory", toml::table{ { "Provider", memoryProvider } } },
 	};
 
 	std::ofstream file(settingsPath);
