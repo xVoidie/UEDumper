@@ -235,13 +235,20 @@ namespace MdkGenerator
 			}
 		}
 
-		void WriteEnums(std::ostream& stream, const std::vector<Reflection::Enum>& enums)
+		void WriteEnums(std::ostream& stream, const std::vector<Reflection::Enum>& enums, std::vector<std::string>& allNames)
 		{
 			for (const auto& enumeration : enums)
 			{
+				const auto enumName = Identifier::Sanitize(enumeration.cppName);
+
+				if (std::ranges::find(allNames, enumName) != allNames.end())
+					continue;
+
+				allNames.push_back(enumName);
+
 				stream << "/// Enum " << enumeration.fullName << std::endl;
 				stream << "/// " << std::format("Size: 0x{:02}", enumeration.members.size()) << std::endl;
-				stream << "enum class " << Identifier::Sanitize(enumeration.cppName) << " : " << enumeration.type << std::endl;
+				stream << "enum class " << enumName << " : " << enumeration.type << std::endl;
 				stream << "{" << std::endl;
 
 				size_t memberNumber = 0;
@@ -273,7 +280,7 @@ namespace MdkGenerator
 			stream << "\n";
 
 			WriteStructs(stream, package.combinedStructsAndClasses, allNames, memberDecryption);
-			WriteEnums(stream, package.enums);
+			WriteEnums(stream, package.enums, allNames);
 		}
 
 		bool WriteTemplate(const std::filesystem::path& mdkRoot)

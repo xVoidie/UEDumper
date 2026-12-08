@@ -81,9 +81,14 @@ namespace
 		return kind;
 	}
 
+	std::string ClassCppName(const UObject& classObject)
+	{
+		return classObject ? TypeResolver::CppName(classObject) : std::string("UObject");
+	}
+
 	FieldType ObjectSubType(const UObject& object)
 	{
-		return FieldType(true, PropertyKind::ObjectProperty, TypeResolver::CppName(object));
+		return FieldType(true, PropertyKind::ObjectProperty, ClassCppName(object));
 	}
 
 	std::string BoolTypeName(const BoolProperty& property)
@@ -319,7 +324,7 @@ namespace TypeResolver
 		case PropertyKind::MulticastDelegateProperty:
 		case PropertyKind::MulticastInlineDelegateProperty: return SignatureSubTypes(property.As<MulticastDelegateProperty>().SignatureFunction());
 
-		case PropertyKind::InterfaceProperty: return { FieldType(true, PropertyKind::InterfaceProperty, CppName(property.As<InterfaceProperty>().InterfaceClass())) };
+		case PropertyKind::InterfaceProperty: return { FieldType(true, PropertyKind::InterfaceProperty, ClassCppName(property.As<InterfaceProperty>().InterfaceClass())) };
 
 		case PropertyKind::WeakObjectProperty:
 		case PropertyKind::SoftObjectProperty:
@@ -356,7 +361,7 @@ namespace TypeResolver
 		case PropertyKind::DoubleProperty: return std::string(Double);
 		case PropertyKind::BoolProperty: return BoolTypeName(property.As<BoolProperty>());
 		case PropertyKind::ObjectProperty:
-		case PropertyKind::ClassProperty: return CppName(property.As<ObjectPropertyBase>().PropertyClass());
+		case PropertyKind::ClassProperty: return ClassCppName(property.As<ObjectPropertyBase>().PropertyClass());
 		case PropertyKind::InterfaceProperty: return "TScriptInterface";
 		case PropertyKind::NameProperty: return "FName";
 		case PropertyKind::StructProperty: return CppName(property.As<StructProperty>().Struct());

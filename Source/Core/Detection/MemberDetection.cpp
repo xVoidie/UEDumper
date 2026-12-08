@@ -120,12 +120,13 @@ namespace
 			Measure("UObject.OuterPrivate", object.outerPrivate, FindOuterPrivate());
 
 			MeasureNameOrder();
+			MeasureDisplayIndex();
 
 			Measure("UObject.ObjectFlags", object.objectFlags, FindObjectFlags());
 
 			IndexObjects();
 
-			result.usesFieldProperties = !objectsByName.contains("IntProperty");
+			result.usesFieldProperties = !HasPropertyObjects();
 
 			auto& structure = offsets.structure;
 
@@ -342,6 +343,47 @@ namespace
 			Measure("FName.Number", name.number, 0);
 		}
 
+		void MeasureDisplayIndex()
+		{
+			auto& name = offsets.name;
+			const int nameOffset = offsets.object.namePrivate;
+
+			const bool hasBothFields = name.displayIndex >= 0 && name.number >= 0;
+			const bool canSwap = !skipped.contains("FName.Number") && !skipped.contains("FName.DisplayIndex");
+
+			if (!hasBothFields || !canSwap || !result.measured.contains("UObject.NamePrivate"))
+				return;
+
+			const size_t sampled = std::min(sample.size(), nameSampleCount);
+
+			int displayMatches = 0;
+			int numberMatches = 0;
+
+			for (size_t index = 0; index < sampled; index++)
+			{
+				const uint64_t nameAddress = sample[index] + nameOffset;
+				const auto comparisonIndex = ReadUInt32(nameAddress + name.comparisonIndex);
+
+				if (!comparisonIndex)
+					continue;
+
+				if (ReadUInt32(nameAddress + name.displayIndex) == comparisonIndex)
+					displayMatches++;
+
+				if (ReadUInt32(nameAddress + name.number) == comparisonIndex)
+					numberMatches++;
+			}
+
+			if (numberMatches <= displayMatches || numberMatches < Required(sampled))
+				return;
+
+			const int displayOffset = name.number;
+			const int numberOffset = name.displayIndex;
+
+			Measure("FName.DisplayIndex", name.displayIndex, displayOffset);
+			Measure("FName.Number", name.number, numberOffset);
+		}
+
 		[[nodiscard]] std::optional<int> FindOuterPrivate() const
 		{
 			const int classOffset = offsets.object.classPrivate;
@@ -444,6 +486,19 @@ namespace
 
 				objectsByName[ObjectName(objectAddress)].push_back(objectAddress);
 			}
+		}
+
+		[[nodiscard]] bool HasPropertyObjects() const
+		{
+			const auto intPropertyClass = FindTyped("IntProperty", "Class");
+			if (!intPropertyClass)
+				return false;
+
+			return std::ranges::any_of(objects, [&](const uint64_t objectAddress)
+			                           {
+				                           const bool isPropertyInstance = PointerValidation::IsPlausiblePointer(objectAddress) && ClassOf(objectAddress) == intPropertyClass;
+
+				                           return isPropertyInstance && !ObjectName(objectAddress).starts_with("Default__"); });
 		}
 
 		[[nodiscard]] std::string ClassNameOf(const uint64_t objectAddress) const
