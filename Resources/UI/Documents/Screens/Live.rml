@@ -107,7 +107,9 @@
 									<span class="icon icon-12">&#xf054;</span>
 								</button>
 								<span class="twisty-spacer" data-if="!row.has_twisty"></span>
-								<span data-for="token : row.tokens" data-attr-class="'token-' + token.style">{{token.text}}</span>
+								<div class="type-tokens">
+									<span data-for="token : row.tokens" data-attr-class="'token-' + token.style">{{token.text}}</span>
+								</div>
 								<span class="faint" data-if="row.bit_suffix != ''">{{row.bit_suffix}}</span>
 							</div>
 							<span class="cell col-name" data-class-faint="row.name_faint" data-style-flex="name_column_flex">{{row.name}}</span>

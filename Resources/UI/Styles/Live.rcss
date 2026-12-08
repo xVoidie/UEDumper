@@ -114,6 +114,12 @@
 	white-space: pre;
 }
 
+.type-tokens {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+}
+
 .indent {
 	flex-shrink: 0;
 	margin-right: -6dp;
