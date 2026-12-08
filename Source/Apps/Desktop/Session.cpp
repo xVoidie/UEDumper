@@ -312,7 +312,7 @@ bool Session::GeneratePackages(DumpProgress& jobProgress, std::string& error)
 	return true;
 }
 
-bool Session::SaveProject(const std::filesystem::path& path, std::string& error)
+bool Session::SaveProject(const std::filesystem::path& path, DumpProgress& progress, std::string& error)
 {
 	if (!hasDump)
 	{
@@ -328,7 +328,7 @@ bool Session::SaveProject(const std::filesystem::path& path, std::string& error)
 	if (engine)
 		projectConfig.processEventIndex = engine->ProcessEventIndex();
 
-	if (!ProjectFile::Save(path, projectConfig, database, Names()))
+	if (!ProjectFile::Save(path, projectConfig, database, Names(), progress))
 	{
 		error = "Couldn't write " + path.string();
 		return false;

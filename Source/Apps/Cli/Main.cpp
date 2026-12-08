@@ -681,7 +681,9 @@ download-config:
 			auto projectConfig = engineConfig;
 			projectConfig.processEventIndex = engine->ProcessEventIndex();
 
-			if (!ProjectFile::Save(projectPath, projectConfig, database, names))
+			DumpProgress saveProgress;
+
+			if (!ProjectFile::Save(projectPath, projectConfig, database, names, saveProgress))
 			{
 				std::fprintf(stderr, "Couldn't write %s\n", projectPath.string().c_str());
 				return exitFailure;

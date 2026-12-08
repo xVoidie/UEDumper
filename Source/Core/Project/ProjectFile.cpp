@@ -5,6 +5,7 @@
 #include <AES/AES.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <charconv>
 #include <cstring>
 #include <fstream>
@@ -20,6 +21,12 @@ namespace
 	constexpr std::string_view projectPrefix = "{\"EngineConfig\"";
 	constexpr size_t blockSize = 16;
 	constexpr size_t minimumFileSize = 100;
+	constexpr size_t encryptionSliceSize = 1 << 20;
+
+	constexpr int64_t saveProgressTotal = 1000;
+	constexpr int64_t namesProgressEnd = 40;
+	constexpr int64_t packagesProgressEnd = 340;
+	constexpr int64_t serializeProgressEnd = 480;
 
 	std::unique_ptr<unsigned char[]> Transform(const unsigned char* data, const size_t size, const bool encrypt)
 	{
@@ -336,14 +343,25 @@ namespace
 
 namespace ProjectFile
 {
-	bool Save(const std::filesystem::path& path, const EngineConfig& config, const Reflection::Database& database, const std::unordered_map<uint32_t, std::string>& names)
+	bool Save(const std::filesystem::path& path, const EngineConfig& config, const Reflection::Database& database, const std::unordered_map<uint32_t, std::string>& names, DumpProgress& progress)
 	{
 		Logger::Log(LogLevel::Info, "ENGINECORE", "Saving to disk...");
 
+		progress.Begin(saveProgressTotal);
+
+		const auto reportStage = [&progress](const int64_t stageBegin, const int64_t stageEnd, const size_t completed, const size_t count)
+		{
+			progress.done = stageBegin + (stageEnd - stageBegin) * static_cast<int64_t>(completed) / static_cast<int64_t>(std::max<size_t>(count, 1));
+		};
+
 		json nameCache = json::object();
+		size_t namesWritten = 0;
 
 		for (const auto& [index, name] : names)
+		{
 			nameCache[std::to_string(index)] = name;
+			reportStage(0, namesProgressEnd, ++namesWritten, names.size());
+		}
 
 		json overridingStructs = json::object();
 
@@ -351,9 +369,13 @@ namespace ProjectFile
 			overridingStructs[fullName] = StructToJson(structure);
 
 		json packages = json::array();
+		const auto& databasePackages = database.Packages();
 
-		for (const auto& package : database.Packages())
+		for (const auto& package : databasePackages)
+		{
 			packages.push_back(PackageToJson(package));
+			reportStage(namesProgressEnd, packagesProgressEnd, packages.size(), databasePackages.size());
+		}
 
 		json customStructs = json::array();
 
@@ -367,12 +389,11 @@ namespace ProjectFile
 		};
 
 		const auto text = project.dump(-1, ' ', false, json::error_handler_t::replace);
+		progress.done = serializeProgressEnd;
 
 		const size_t paddingBytes = blockSize - text.length() % blockSize;
 		std::vector<unsigned char> plainBytes(text.length() + paddingBytes, 0);
 		std::memcpy(plainBytes.data(), text.data(), text.length());
-
-		const auto encrypted = Transform(plainBytes.data(), plainBytes.size(), true);
 
 		std::ofstream file(path, std::ios::binary);
 		if (!file)
@@ -381,13 +402,23 @@ namespace ProjectFile
 			return false;
 		}
 
-		file.write(reinterpret_cast<const char*>(encrypted.get()), static_cast<std::streamsize>(plainBytes.size()));
-
-		if (!file)
+		for (size_t offset = 0; offset < plainBytes.size(); offset += encryptionSliceSize)
 		{
-			Logger::Log(LogLevel::Error, "ENGINECORE", "Couldn't write %s", path.string().c_str());
-			return false;
+			const auto sliceSize = std::min(encryptionSliceSize, plainBytes.size() - offset);
+			const auto encrypted = Transform(plainBytes.data() + offset, sliceSize, true);
+
+			file.write(reinterpret_cast<const char*>(encrypted.get()), static_cast<std::streamsize>(sliceSize));
+
+			if (!file)
+			{
+				Logger::Log(LogLevel::Error, "ENGINECORE", "Couldn't write %s", path.string().c_str());
+				return false;
+			}
+
+			reportStage(serializeProgressEnd, saveProgressTotal, offset + sliceSize, plainBytes.size());
 		}
+
+		progress.Finish();
 
 		Logger::Log(LogLevel::Info, "ENGINECORE", "Saved!");
 

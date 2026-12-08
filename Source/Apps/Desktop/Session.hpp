@@ -69,7 +69,7 @@ namespace Session
 
 	bool GeneratePackages(DumpProgress& progress, std::string& error);
 
-	bool SaveProject(const std::filesystem::path& path, std::string& error);
+	bool SaveProject(const std::filesystem::path& path, DumpProgress& progress, std::string& error);
 
 	bool LoadProject(const std::filesystem::path& path, std::string& error);
 

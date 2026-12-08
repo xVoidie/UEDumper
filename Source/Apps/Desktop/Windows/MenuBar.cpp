@@ -203,8 +203,8 @@ namespace
 		const auto path = Session::ProjectDirectory() / (State::projectName + ".uedproj");
 
 		RunExport(
-		    "Saving project", [path](DumpProgress&, std::string& error)
-		    { return Session::SaveProject(path, error); },
+		    "Saving project", [path](DumpProgress& progress, std::string& error)
+		    { return Session::SaveProject(path, progress, error); },
 		    "Saved " + path.filename().string());
 	}
 
