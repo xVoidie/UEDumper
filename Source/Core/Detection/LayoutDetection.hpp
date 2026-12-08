@@ -4,9 +4,10 @@
 #include "Core/System/Process.hpp"
 
 #include <cstdint>
+#include <expected>
 #include <string>
 
 namespace LayoutDetection
 {
-	std::string Run(const Process& process, uint64_t gNames, uint64_t gObjects, EngineConfig& config);
+	std::expected<std::string, std::string> Run(const Process& process, uint64_t gNames, uint64_t gObjects, EngineConfig& config);
 }

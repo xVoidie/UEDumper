@@ -51,6 +51,7 @@ EngineConfig EngineConfig::Default(const EngineVersion version)
 {
 	EngineConfig config;
 	config.version = version;
+	config.features.fieldProperties = version >= EngineVersion::UE4_25;
 	config.namePool = NamePoolLayout::Default(version, config.features.casePreservingName);
 	config.objectArray = ObjectArrayLayout::Default(version, config.features.stats);
 
@@ -82,6 +83,7 @@ namespace
 		EngineConfig config;
 		config.autoVersion = autoVersion;
 		config.versionFound = !hasBaseLayout;
+		config.detectionDone = autoVersion && engine["DetectionDone"].value_or(false);
 		config.version = *version;
 
 		const auto abi = engine["Abi"].value_or(std::string("msvc"));
@@ -94,6 +96,9 @@ namespace
 			return std::unexpected(std::format("Engine.Abi has to be \"msvc\" or \"itanium\", not \"{}\"", abi));
 
 		auto& features = config.features;
+		features.fieldProperties = config.version >= EngineVersion::UE4_25;
+
+		ReadValue(engine["FieldProperties"], features.fieldProperties);
 		ReadValue(engine["CasePreservingName"], features.casePreservingName);
 		ReadValue(engine["OutlineNumber"], features.outlineNumber);
 		ReadValue(engine["FastIsChildOf"], features.fastIsChildOf);
@@ -224,12 +229,16 @@ std::string EngineConfig::ToToml() const
 		{ "LiveCoding", features.liveCoding },
 		{ "Stats", features.stats },
 		{ "ShortPropertySizes", features.shortPropertySizes },
+		{ "FieldProperties", features.fieldProperties },
 		{ "ProcessEventIndex", processEventIndex },
 		{ "DrawTransitionIndex", drawTransitionIndex },
 	};
 
 	if (autoVersion)
+	{
 		engine.insert(versionFound ? "DetectedVersion" : "BaseLayout", std::string(EngineVersionName(version)));
+		engine.insert("DetectionDone", detectionDone);
+	}
 
 	toml::table offsetTables;
 

@@ -6,6 +6,7 @@
 #include <array>
 #include <bit>
 #include <cctype>
+#include <cstring>
 #include <functional>
 #include <iterator>
 #include <span>
@@ -25,6 +26,10 @@ namespace
 	constexpr size_t flagSampleCount = 0x200;
 	constexpr size_t enumSampleCount = 64;
 	constexpr size_t functionSampleCount = 2048;
+	constexpr size_t structSampleCount = 400;
+	constexpr size_t propertySampleCount = 96;
+	constexpr size_t propertyOwnerScanLimit = 120000;
+	constexpr int subclassSearchRange = 0x30;
 	constexpr size_t ownerGroupCount = 24;
 	constexpr size_t ownerGroupSampleCount = 64;
 	constexpr size_t minimumOwnerGroupSize = 8;
@@ -85,6 +90,13 @@ namespace
 		return std::max(12, static_cast<int>(sampleCount * 3 / 4));
 	}
 
+	struct ObjectHeader
+	{
+		uint64_t classAddress = 0;
+		uint64_t outerAddress = 0;
+		uint32_t comparisonIndex = 0;
+	};
+
 	class Detector
 	{
 	public:
@@ -121,6 +133,7 @@ namespace
 
 			MeasureNameOrder();
 			MeasureDisplayIndex();
+			MeasureNameFields();
 
 			Measure("UObject.ObjectFlags", object.objectFlags, FindObjectFlags());
 
@@ -165,33 +178,52 @@ namespace
 			result.measured.emplace(path, field);
 		}
 
-		void Shift(const std::string& path, int& field, const int delta)
-		{
-			if (!skipped.contains(path) && field >= 0)
-				field += delta;
-		}
-
 		[[nodiscard]] uint64_t ReadPointer(const uint64_t address) const { return process.Read<uint64_t>(address); }
 
 		[[nodiscard]] uint32_t ReadUInt32(const uint64_t address) const { return process.Read<uint32_t>(address); }
 
 		[[nodiscard]] bool IsObject(const uint64_t address) const { return objectIndices.contains(address); }
 
-		[[nodiscard]] std::string NameAt(const uint64_t address) const
+		[[nodiscard]] std::string NameOfIndex(const uint32_t comparisonIndex) const
 		{
-			const auto comparisonIndex = ReadUInt32(address + std::max(offsets.name.comparisonIndex, 0));
-
 			if (comparisonIndex == 0 || comparisonIndex > maximumComparisonIndex)
 				return {};
 
 			return names.Resolve(comparisonIndex);
 		}
 
-		[[nodiscard]] std::string ObjectName(const uint64_t objectAddress) const { return NameAt(objectAddress + offsets.object.namePrivate); }
+		[[nodiscard]] std::string NameAt(const uint64_t address) const { return NameOfIndex(ReadUInt32(address + std::max(offsets.name.comparisonIndex, 0))); }
 
-		[[nodiscard]] uint64_t ClassOf(const uint64_t objectAddress) const { return ReadPointer(objectAddress + offsets.object.classPrivate); }
+		[[nodiscard]] const ObjectHeader* CachedHeader(const uint64_t objectAddress) const
+		{
+			const auto header = headers.find(objectAddress);
 
-		[[nodiscard]] uint64_t OuterOf(const uint64_t objectAddress) const { return ReadPointer(objectAddress + offsets.object.outerPrivate); }
+			return header != headers.end() ? &header->second : nullptr;
+		}
+
+		[[nodiscard]] std::string ObjectName(const uint64_t objectAddress) const
+		{
+			if (const auto* header = CachedHeader(objectAddress))
+				return NameOfIndex(header->comparisonIndex);
+
+			return NameAt(objectAddress + offsets.object.namePrivate);
+		}
+
+		[[nodiscard]] uint64_t ClassOf(const uint64_t objectAddress) const
+		{
+			if (const auto* header = CachedHeader(objectAddress))
+				return header->classAddress;
+
+			return ReadPointer(objectAddress + offsets.object.classPrivate);
+		}
+
+		[[nodiscard]] uint64_t OuterOf(const uint64_t objectAddress) const
+		{
+			if (const auto* header = CachedHeader(objectAddress))
+				return header->outerAddress;
+
+			return ReadPointer(objectAddress + offsets.object.outerPrivate);
+		}
 
 		[[nodiscard]] bool IsClassCycle(const uint64_t objectAddress, const int classOffset) const
 		{
@@ -374,14 +406,37 @@ namespace
 					numberMatches++;
 			}
 
-			if (numberMatches <= displayMatches || numberMatches < Required(sampled))
+			const bool numberIsDisplay = numberMatches > displayMatches;
+
+			if (std::max(numberMatches, displayMatches) < Required(sampled))
 				return;
 
-			const int displayOffset = name.number;
-			const int numberOffset = name.displayIndex;
+			const int displayOffset = numberIsDisplay ? name.number : name.displayIndex;
+			const int numberOffset = numberIsDisplay ? name.displayIndex : name.number;
 
 			Measure("FName.DisplayIndex", name.displayIndex, displayOffset);
 			Measure("FName.Number", name.number, numberOffset);
+		}
+
+		void MeasureNameFields()
+		{
+			auto& name = offsets.name;
+
+			if (!result.measured.contains("UObject.NamePrivate"))
+				return;
+
+			Measure("FName.ComparisonIndex", name.comparisonIndex, name.comparisonIndex);
+
+			if (name.number < 0 || result.measured.contains("FName.Number"))
+				return;
+
+			const size_t sampled = std::min(sample.size(), nameSampleCount);
+			const uint64_t numberOffset = offsets.object.namePrivate + name.number;
+
+			const auto numbers = std::ranges::count_if(sample.begin(), sample.begin() + static_cast<std::ptrdiff_t>(sampled), [&](const uint64_t objectAddress)
+			                                           { return ReadUInt32(objectAddress + numberOffset) <= maximumNameNumber; });
+
+			Measure("FName.Number", name.number, numbers >= Required(sampled) ? std::optional(name.number) : std::nullopt);
 		}
 
 		[[nodiscard]] std::optional<int> FindOuterPrivate() const
@@ -474,17 +529,32 @@ namespace
 
 		void IndexObjects()
 		{
+			const auto& object = offsets.object;
+			const int nameField = object.namePrivate + std::max(offsets.name.comparisonIndex, 0);
+			const int headerSize = std::max({ object.classPrivate + pointerSize, object.outerPrivate + pointerSize, nameField + 4 });
+
+			std::vector<uint8_t> headerBytes(static_cast<size_t>(headerSize));
+			headers.reserve(objects.size());
+
 			for (const auto objectAddress : objects)
 			{
 				if (!PointerValidation::IsPlausiblePointer(objectAddress))
 					continue;
 
-				const auto outer = OuterOf(objectAddress);
+				std::ranges::fill(headerBytes, 0);
+				process.Read(objectAddress, headerBytes.data(), headerBytes.size());
 
-				if (outer)
-					ownedObjects[outer].push_back(objectAddress);
+				ObjectHeader header;
+				std::memcpy(&header.classAddress, headerBytes.data() + object.classPrivate, sizeof(header.classAddress));
+				std::memcpy(&header.outerAddress, headerBytes.data() + object.outerPrivate, sizeof(header.outerAddress));
+				std::memcpy(&header.comparisonIndex, headerBytes.data() + nameField, sizeof(header.comparisonIndex));
 
-				objectsByName[ObjectName(objectAddress)].push_back(objectAddress);
+				headers.emplace(objectAddress, header);
+
+				if (header.outerAddress)
+					ownedObjects[header.outerAddress].push_back(objectAddress);
+
+				objectsByName[NameOfIndex(header.comparisonIndex)].push_back(objectAddress);
 			}
 		}
 
@@ -759,12 +829,8 @@ namespace
 				}
 			}
 
-			const int previousName = offsets.ffield.namePrivate;
-
 			Measure("FField.NamePrivate", offsets.ffield.namePrivate, nameOffset);
 			Measure("FField.Next", offsets.ffield.next, nextOffset);
-
-			Shift("FField.FlagsPrivate", offsets.ffield.flagsPrivate, offsets.ffield.namePrivate - previousName);
 		}
 
 		[[nodiscard]] uint64_t FirstChild(const uint64_t owner) const
@@ -824,10 +890,42 @@ namespace
 
 		[[nodiscard]] std::optional<int> FindMinAlignment() const
 		{
-			const auto transform = FindStruct("Transform");
-			const auto playerController = FindClass("PlayerController");
+			std::vector<uint64_t> structures;
 
-			return FindUInt32({ { transform, 0x10 }, { playerController, 8 } }, offsets.structure.propertiesSize + 4, 0x120, 4);
+			for (const auto objectAddress : objects)
+			{
+				if (structures.size() >= structSampleCount)
+					break;
+
+				if (PointerValidation::IsPlausiblePointer(objectAddress) && ClassNameOf(objectAddress) == "ScriptStruct")
+					structures.push_back(objectAddress);
+			}
+
+			if (structures.size() < 16)
+				return std::nullopt;
+
+			for (int candidate = offsets.structure.propertiesSize + 4; candidate < 0x120; candidate += 4)
+			{
+				std::set<uint32_t> alignments;
+				int matches = 0;
+
+				for (const auto structure : structures)
+				{
+					const auto alignment = ReadUInt32(structure + candidate);
+					const auto propertiesSize = ReadUInt32(structure + offsets.structure.propertiesSize);
+
+					if (alignment == 0 || alignment > 16 || !std::has_single_bit(alignment) || propertiesSize % alignment != 0)
+						continue;
+
+					alignments.insert(alignment);
+					matches++;
+				}
+
+				if (matches >= Required(structures.size()) && alignments.size() >= 2)
+					return candidate;
+			}
+
+			return std::nullopt;
 		}
 
 		void MeasureEnumNames()
@@ -863,11 +961,7 @@ namespace
 				}
 			}
 
-			const int previousNames = enumeration.names;
-
 			Measure("UEnum.Names", enumeration.names, namesOffset);
-
-			Shift("UEnum.CppForm", enumeration.cppForm, enumeration.names - previousNames);
 		}
 
 		void MeasureFunction()
@@ -891,26 +985,7 @@ namespace
 				}
 			}
 
-			const int previousFlags = function.functionFlags;
-
 			Measure("UFunction.FunctionFlags", function.functionFlags, flagsOffset);
-
-			const int delta = function.functionFlags - previousFlags;
-
-			for (const auto& [path, field] : std::initializer_list<std::pair<const char*, int*>>{
-			         { "UFunction.RepOffset", &function.repOffset },
-			         { "UFunction.NumParms", &function.numParms },
-			         { "UFunction.ParmsSize", &function.parmsSize },
-			         { "UFunction.ReturnValueOffset", &function.returnValueOffset },
-			         { "UFunction.RPCId", &function.rpcId },
-			         { "UFunction.RPCResponseId", &function.rpcResponseId },
-			         { "UFunction.FirstPropertyToInit", &function.firstPropertyToInit },
-			         { "UFunction.EventGraphFunction", &function.eventGraphFunction },
-			         { "UFunction.EventGraphCallOffset", &function.eventGraphCallOffset },
-			         { "UFunction.SingletonPtr", &function.singletonPtr },
-			         { "UFunction.Func", &function.func },
-			     })
-				Shift(path, *field, delta);
 
 			std::vector<uint64_t> functions;
 
@@ -995,14 +1070,7 @@ namespace
 		{
 			auto& classOffsets = offsets.classOffsets;
 
-			const int previousCastFlags = classOffsets.classCastFlags;
-
 			Measure("UClass.ClassCastFlags", classOffsets.classCastFlags, FindCastFlags());
-
-			const int delta = classOffsets.classCastFlags - previousCastFlags;
-
-			Shift("UClass.ClassFlags", classOffsets.classFlags, delta);
-			Shift("UClass.ClassWithin", classOffsets.classWithin, delta);
 
 			const auto defaultObject = FindPointerPair(
 			    { { { FindClass("Actor"), FindObject("Default__Actor") }, { FindClass("Object"), FindObject("Default__Object") } } }, classOffsets.classCastFlags + pointerSize, 0x200);
@@ -1084,7 +1152,15 @@ namespace
 			Measure(FamilyPath("Property", "ElementSize"), property.elementSize, sizeFields ? std::optional(sizeFields->elementSize) : std::nullopt);
 			Measure(FamilyPath("Property", "ArrayDim"), property.arrayDim, sizeFields ? std::optional(sizeFields->arrayDim) : std::nullopt);
 
-			const int previousOffset = property.offset;
+			const auto vectorX = FindChild(FindStruct("Vector"), "X");
+
+			if (sizeFields && vectorX)
+			{
+				const auto vectorComponentSize = ReadPropertySize(vectorX, property.elementSize, sizeBytes);
+
+				if (vectorComponentSize == 4 || vectorComponentSize == 8)
+					result.doubleVectors = vectorComponentSize == 8;
+			}
 
 			Measure(FamilyPath("Property", "Offset_Internal"), property.offset, FindUInt32({ { colorB, 0 }, { colorG, 1 }, { guidC, 8 } }, fieldEnd, 0x80, 4));
 
@@ -1109,14 +1185,6 @@ namespace
 
 			Measure(FamilyPath("Property", "PropertyFlags"), property.propertyFlags, flagsOffset);
 
-			const int linkDelta = property.offset - previousOffset;
-
-			Shift(FamilyPath("Property", "RepNotifyFunc"), property.repNotifyFunc, linkDelta);
-			Shift(FamilyPath("Property", "PropertyLinkNext"), property.propertyLinkNext, linkDelta);
-			Shift(FamilyPath("Property", "NextRef"), property.nextRef, linkDelta);
-			Shift(FamilyPath("Property", "DestructorLinkNext"), property.destructorLinkNext, linkDelta);
-			Shift(FamilyPath("Property", "PostConstructLinkNext"), property.postConstructLinkNext, linkDelta);
-
 			MeasurePropertySubclasses();
 		}
 
@@ -1128,33 +1196,6 @@ namespace
 
 			const auto controller = FindClass("Controller");
 			const auto objectClass = FindPointerPair({ { { FindChild(controller, "PlayerState"), FindClass("PlayerState") }, { FindChild(controller, "Pawn"), FindClass("Pawn") } } }, searchStart, 0xA0);
-
-			const int delta = objectClass ? *objectClass - family.objectProperty.propertyClass : 0;
-
-			const std::initializer_list<std::tuple<const char*, const char*, int*>> subclassMembers{
-				{ "ByteProperty", "Enum", &family.byteProperty.enumObject },
-				{ "BoolProperty", "FieldSize", &family.boolProperty.fieldSize },
-				{ "BoolProperty", "ByteOffset", &family.boolProperty.byteOffset },
-				{ "BoolProperty", "ByteMask", &family.boolProperty.byteMask },
-				{ "BoolProperty", "FieldMask", &family.boolProperty.fieldMask },
-				{ "ClassProperty", "MetaClass", &family.classProperty.metaClass },
-				{ "SoftClassProperty", "MetaClass", &family.softClassProperty.metaClass },
-				{ "InterfaceProperty", "InterfaceClass", &family.interfaceProperty.interfaceClass },
-				{ "StructProperty", "Struct", &family.structProperty.structObject },
-				{ "ArrayProperty", "Inner", &family.arrayProperty.inner },
-				{ "ArrayProperty", "ArrayFlags", &family.arrayProperty.arrayFlags },
-				{ "MapProperty", "KeyProp", &family.mapProperty.keyProperty },
-				{ "MapProperty", "ValueProp", &family.mapProperty.valueProperty },
-				{ "SetProperty", "ElementProp", &family.setProperty.elementProperty },
-				{ "DelegateProperty", "SignatureFunction", &family.delegateProperty.signatureFunction },
-				{ "MulticastDelegateProperty", "SignatureFunction", &family.multicastDelegateProperty.signatureFunction },
-				{ "EnumProperty", "UnderlyingProp", &family.enumProperty.underlyingProperty },
-				{ "EnumProperty", "Enum", &family.enumProperty.enumObject },
-				{ "FieldPathProperty", "PropertyClass", &family.fieldPathProperty.propertyClass },
-			};
-
-			for (const auto& [className, member, field] : subclassMembers)
-				Shift(FamilyPath(className, member), *field, delta);
 
 			Measure(FamilyPath("ObjectPropertyBase", "PropertyClass"), family.objectProperty.propertyClass, objectClass);
 
@@ -1194,6 +1235,205 @@ namespace
 			}
 
 			Measure(FamilyPath("ArrayProperty", "Inner"), family.arrayProperty.inner, innerOffset);
+
+			MeasureReferenceMembers(family);
+		}
+
+		[[nodiscard]] std::string PropertyClassName(const uint64_t field) const
+		{
+			if (fieldBased)
+				return FieldClassName(field, offsets.ffield.classPrivate, offsets.fieldClass.name);
+
+			return IsObject(field) ? ClassNameOf(field) : std::string();
+		}
+
+		void CollectProperties()
+		{
+			size_t scanned = 0;
+
+			for (const auto objectAddress : objects)
+			{
+				if (scanned++ >= propertyOwnerScanLimit)
+					break;
+
+				if (!PointerValidation::IsPlausiblePointer(objectAddress))
+					continue;
+
+				const auto ownerClass = ClassNameOf(objectAddress);
+				if (!ownerClass.ends_with("Class") && ownerClass != "ScriptStruct" && !ownerClass.ends_with("Function"))
+					continue;
+
+				uint64_t field = FirstChild(objectAddress);
+
+				for (int depth = 0; depth < maximumFieldChain && PointerValidation::IsPlausiblePointer(field); depth++)
+				{
+					auto& samples = propertiesByClass[PropertyClassName(field)];
+
+					if (samples.size() < propertySampleCount)
+						samples.push_back(field);
+
+					field = NextChild(field);
+				}
+			}
+		}
+
+		[[nodiscard]] std::vector<uint64_t> PropertiesOf(const std::initializer_list<std::string_view> classNames) const
+		{
+			std::vector<uint64_t> properties;
+
+			for (const auto className : classNames)
+			{
+				const auto found = propertiesByClass.find(std::string(className));
+
+				if (found != propertiesByClass.end())
+					properties.insert(properties.end(), found->second.begin(), found->second.end());
+			}
+
+			return properties;
+		}
+
+		[[nodiscard]] std::vector<int> FindPointerMembers(const std::vector<uint64_t>& properties, const int start, const std::function<bool(uint64_t)>& matches) const
+		{
+			std::vector<int> found;
+
+			if (properties.size() < 3)
+				return found;
+
+			const int required = std::max(3, static_cast<int>(properties.size() * 3 / 4));
+
+			for (int candidate = start; candidate < start + subclassSearchRange; candidate += pointerSize)
+			{
+				const auto matching = std::ranges::count_if(properties, [&](const uint64_t property)
+				                                            { return matches(ReadPointer(property + candidate)); });
+
+				if (matching >= required)
+					found.push_back(candidate);
+			}
+
+			return found;
+		}
+
+		[[nodiscard]] std::optional<int> FirstPointerMember(const std::vector<uint64_t>& properties, const int start, const std::function<bool(uint64_t)>& matches) const
+		{
+			const auto found = FindPointerMembers(properties, start, matches);
+
+			return found.empty() ? std::nullopt : std::optional(found.front());
+		}
+
+		[[nodiscard]] bool IsClassObject(const uint64_t address) const { return IsObject(address) && ClassNameOf(address).ends_with("Class"); }
+
+		[[nodiscard]] bool IsFunctionObject(const uint64_t address) const { return IsObject(address) && ClassNameOf(address).ends_with("Function"); }
+
+		[[nodiscard]] bool IsProperty(const uint64_t address) const { return PointerValidation::IsPlausiblePointer(address) && PropertyClassName(address).ends_with("Property"); }
+
+		[[nodiscard]] bool IsFieldClass(const uint64_t address) const
+		{
+			return PointerValidation::IsPlausiblePointer(address) && !IsObject(address) && NameAt(address + offsets.fieldClass.name).ends_with("Property");
+		}
+
+		void MeasureReferenceMembers(PropertyFamilyOffsets& family)
+		{
+			CollectProperties();
+
+			const int propertyEnd = family.objectProperty.propertyClass;
+			const int objectPropertyEnd = propertyEnd + pointerSize;
+
+			const auto isClass = [this](const uint64_t address)
+			{ return IsClassObject(address); };
+
+			const auto isFunction = [this](const uint64_t address)
+			{ return IsFunctionObject(address); };
+
+			const auto isProperty = [this](const uint64_t address)
+			{ return IsProperty(address); };
+
+			Measure(FamilyPath("ClassProperty", "MetaClass"), family.classProperty.metaClass, FirstPointerMember(PropertiesOf({ "ClassProperty" }), objectPropertyEnd, isClass));
+			Measure(FamilyPath("SoftClassProperty", "MetaClass"), family.softClassProperty.metaClass, FirstPointerMember(PropertiesOf({ "SoftClassProperty" }), objectPropertyEnd, isClass));
+			Measure(FamilyPath("InterfaceProperty", "InterfaceClass"), family.interfaceProperty.interfaceClass, FirstPointerMember(PropertiesOf({ "InterfaceProperty" }), propertyEnd, isClass));
+
+			const auto mapMembers = FindPointerMembers(PropertiesOf({ "MapProperty" }), propertyEnd, isProperty);
+
+			Measure(FamilyPath("MapProperty", "KeyProp"), family.mapProperty.keyProperty, mapMembers.size() >= 2 ? std::optional(mapMembers[0]) : std::nullopt);
+			Measure(FamilyPath("MapProperty", "ValueProp"), family.mapProperty.valueProperty, mapMembers.size() >= 2 ? std::optional(mapMembers[1]) : std::nullopt);
+
+			Measure(FamilyPath("SetProperty", "ElementProp"), family.setProperty.elementProperty, FirstPointerMember(PropertiesOf({ "SetProperty" }), propertyEnd, isProperty));
+			Measure(FamilyPath("DelegateProperty", "SignatureFunction"), family.delegateProperty.signatureFunction, FirstPointerMember(PropertiesOf({ "DelegateProperty" }), propertyEnd, isFunction));
+
+			const auto multicastProperties = PropertiesOf({ "MulticastDelegateProperty", "MulticastInlineDelegateProperty", "MulticastSparseDelegateProperty" });
+
+			Measure(FamilyPath("MulticastDelegateProperty", "SignatureFunction"), family.multicastDelegateProperty.signatureFunction, FirstPointerMember(multicastProperties, propertyEnd, isFunction));
+
+			if (fieldBased)
+			{
+				const auto isFieldClass = [this](const uint64_t address)
+				{ return IsFieldClass(address); };
+
+				Measure(FamilyPath("FieldPathProperty", "PropertyClass"), family.fieldPathProperty.propertyClass, FirstPointerMember(PropertiesOf({ "FieldPathProperty" }), propertyEnd, isFieldClass));
+			}
+
+			MeasureParmsSize(family);
+		}
+
+		[[nodiscard]] uint32_t ReadPropertySize(const uint64_t property, const int offset, const int width) const
+		{
+			return width == 2 ? process.Read<uint16_t>(property + offset) : ReadUInt32(property + offset);
+		}
+
+		void MeasureParmsSize(const PropertyFamilyOffsets& family)
+		{
+			struct FunctionShape
+			{
+				uint64_t address = 0;
+				uint32_t parametersEnd = 0;
+			};
+
+			const auto& property = family.property;
+			std::vector<FunctionShape> shapes;
+
+			for (const auto objectAddress : objects)
+			{
+				if (shapes.size() >= functionSampleCount)
+					break;
+
+				if (!PointerValidation::IsPlausiblePointer(objectAddress) || ClassNameOf(objectAddress) != "Function")
+					continue;
+
+				FunctionShape shape{ objectAddress };
+				uint64_t field = FirstChild(objectAddress);
+
+				for (int depth = 0; depth < maximumFieldChain && PointerValidation::IsPlausiblePointer(field); depth++)
+				{
+					const auto offset = ReadUInt32(field + property.offset);
+					const auto elementSize = ReadPropertySize(field, property.elementSize, property.sizeFieldBytes);
+					const auto arrayDim = ReadPropertySize(field, property.arrayDim, property.sizeFieldBytes);
+
+					shape.parametersEnd = std::max(shape.parametersEnd, offset + elementSize * arrayDim);
+
+					field = NextChild(field);
+				}
+
+				shapes.push_back(shape);
+			}
+
+			std::optional<int> parmsSizeOffset;
+			const int start = offsets.function.functionFlags + 4;
+
+			for (int candidate = start; shapes.size() >= 16 && candidate < start + 0x40; candidate += 2)
+			{
+				const auto matching = std::ranges::count_if(shapes, [&](const FunctionShape& shape)
+				                                            {
+					                                            const uint32_t parmsSize = process.Read<uint16_t>(shape.address + candidate);
+
+					                                            return parmsSize >= shape.parametersEnd && parmsSize <= ((shape.parametersEnd + 15) & ~15u); });
+
+				if (matching >= Required(shapes.size()))
+				{
+					parmsSizeOffset = candidate;
+					break;
+				}
+			}
+
+			Measure("UFunction.ParmsSize", offsets.function.parmsSize, parmsSizeOffset);
 		}
 
 		void MeasureBoolProperty(PropertyFamilyOffsets& family)
@@ -1235,6 +1475,8 @@ namespace
 		std::unordered_map<uint64_t, int32_t> objectIndices;
 		std::unordered_map<uint64_t, std::vector<uint64_t>> ownedObjects;
 		std::unordered_map<std::string, std::vector<uint64_t>> objectsByName;
+		std::unordered_map<std::string, std::vector<uint64_t>> propertiesByClass;
+		std::unordered_map<uint64_t, ObjectHeader> headers;
 	};
 
 	std::map<std::string, int> MemberValues(MemberOffsets offsets)
@@ -1246,6 +1488,29 @@ namespace
 
 		return values;
 	}
+
+	bool IsActiveMember(const std::string_view className, const std::string_view memberName, const bool fieldBased)
+	{
+		if (className.ends_with("Property") || className.ends_with("PropertyBase"))
+			return className.starts_with('F') == fieldBased;
+
+		if (className == "FField" || className == "FFieldClass" || (className == "UStruct" && memberName == "ChildProperties"))
+			return fieldBased;
+
+		return true;
+	}
+
+	void ForgetUnmeasured(MemberOffsets& offsets, const MemberDetection::Result& result, const std::set<std::string>& skipped, const bool fieldBased)
+	{
+		offsets.ForEach([&](const std::string_view className, const std::string_view memberName, int& offset)
+		                {
+			                const auto path = std::string(className) + "." + std::string(memberName);
+
+			                if (offset < 0 || skipped.contains(path) || result.measured.contains(path) || !IsActiveMember(className, memberName, fieldBased))
+				                return;
+
+			                offset = -1; });
+	}
 }
 
 MemberDetection::Result MemberDetection::Run(const Process& process, const std::vector<uint64_t>& objects, NamePool& names, const bool fieldBased, const std::set<std::string>& skipped, MemberOffsets& offsets)
@@ -1255,6 +1520,9 @@ MemberDetection::Result MemberDetection::Run(const Process& process, const std::
 	const auto tableValues = MemberValues(offsets);
 
 	Detector(process, objects, names, fieldBased, skipped, offsets, result).Run();
+
+	if (result.objectsRecognized)
+		ForgetUnmeasured(offsets, result, skipped, fieldBased);
 
 	for (const auto& [path, value] : MemberValues(offsets))
 	{

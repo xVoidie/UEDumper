@@ -21,12 +21,6 @@ public:
 
 	[[nodiscard]] std::string NameString() const;
 
-	[[nodiscard]] uint64_t Id() const;
-
-	[[nodiscard]] uint64_t CastFlags() const;
-
-	[[nodiscard]] FFieldClass SuperClass() const;
-
 private:
 	Engine* engine = nullptr;
 	uint64_t address = 0;

@@ -19,10 +19,6 @@ public:
 
 	[[nodiscard]] FField Next() const;
 
-	[[nodiscard]] uint64_t Owner() const;
-
-	[[nodiscard]] uint32_t Flags() const;
-
 	[[nodiscard]] FName Name() const;
 
 	[[nodiscard]] std::string NameString() const;

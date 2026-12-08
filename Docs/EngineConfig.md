@@ -3,9 +3,10 @@ Each game gets one `.toml` file describing its engine. Everything except `Offset
 
 ```toml
 [Engine]
-Version = "Auto"          # "Auto" detects it in the game and measures the member offsets; "4.0" to "5.9" uses that version's layout as is
+Version = "Auto"          # "Auto" detects it in the game and finds the member offsets; "4.0" to "5.9" uses that version's layout as is
 DetectedVersion = "5.3"   # written with Auto: the version found last, used when generating from a saved project
-BaseLayout = "4.24"       # written with Auto instead when the game has no version string: the layout for the offsets that aren't measured
+BaseLayout = "5.0"        # written with Auto instead when the game has no version string: the layout detection starts from
+DetectionDone = true      # written with Auto once the layouts and member offsets were found; dumping reuses them instead of searching again
 Abi = "msvc"              # or "itanium"
 CasePreservingName = false
 OutlineNumber = false
@@ -42,22 +43,23 @@ PointerXorKey = 0x0
 Script = "Decryption/Game.lua"  # relative to the Configs folder
 ```
 
-Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. With `Version = "Auto"`, the version is read from the engine's branch string in the game (`++UE4+Release-4.27`), and the member offsets are then measured on the live objects, so games that changed the engine's layout dump without hand-written offsets. The version itself isn't needed: when the game has no branch string, whether properties are UObjects or FFields is read from the objects, and the 4.24 or 4.27 layout only provides the offsets that aren't measured. `[MemberOffsets]` overrides single members and always wins; overridden members, and members the decryption script hooks, aren't measured.
+Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. With `Version = "Auto"`, the version is read from the engine's branch string in the game (`++UE4+Release-4.27`), and the member offsets are then found on the live objects, so games that changed the engine's layout dump without hand-written offsets. The version itself isn't needed and nothing falls back to it: whether properties are UObjects or FFields is read from the objects, the FName field order and flags from the names, and whether the game is Unreal Engine 4 or 5 from `FVector` (doubles mean 5). A member that can't be found is left unknown and reported, and a name pool or object array layout that can't be detected stops the setup with an error. `[MemberOffsets]` overrides single members and always wins; overridden members, and members the decryption script hooks, aren't searched for.
 
-The measurement follows known objects and their relations:
+The search follows known objects and their relations:
 
-| Members | Measured from |
+| Members | Found from |
 |---|---|
 | `UObject.ClassPrivate`, `InternalIndex`, `NamePrivate`, `OuterPrivate`, `ObjectFlags` | The class pointer chain ending in the `Class` class, the object's own array index, names that resolve to identifiers, pointers to other objects, and a small bit mask most objects share |
-| `UStruct.SuperStruct`, `Children`, `ChildProperties`, `PropertiesSize`, `MinAlignment`, `UField.Next` | `Class` → `Struct` → `Field` (or `Character` → `Pawn` → `Actor`), the first field a class owns, sibling functions linking to each other, `FColor`/`FGuid` sizes 4 and 0x10, `FTransform` and `APlayerController` alignment |
+| `UStruct.SuperStruct`, `Children`, `ChildProperties`, `PropertiesSize`, `MinAlignment`, `UField.Next` | `Class` → `Struct` → `Field` (or `Character` → `Pawn` → `Actor`), the first field a class owns, sibling functions linking to each other, `FColor`/`FGuid` sizes 4 and 0x10, an alignment that's a power of two dividing the size of most structs |
 | `FField.ClassPrivate`, `NamePrivate`, `Next`, `FFieldClass.Name` | The first fields of `FGuid` and `FVector` (`A` → `B`, `X` → `Y`) and their `*Property` field classes |
 | `UEnum.Names` | Enums whose name arrays start with a readable name |
-| `UClass.ClassCastFlags`, `ClassDefaultObject` | `AActor`'s `CASTCLASS_AActor` next to `UClass`'s own cast flags (`UScriptStruct` and `UEnum` before 4.12), and `AActor`/`UObject` pointing to `Default__Actor`/`Default__Object`; `ClassFlags` and `ClassWithin` move with the cast flags |
-| `UFunction.FunctionFlags`, `Func` | `WasInputKeyJustReleased`'s flags and an exec function's, and the code pointer every function carries |
+| `UClass.ClassCastFlags`, `ClassDefaultObject` | `AActor`'s `CASTCLASS_AActor` next to `UClass`'s own cast flags (`UScriptStruct` and `UEnum` before 4.12), and `AActor`/`UObject` pointing to `Default__Actor`/`Default__Object` |
+| `UFunction.FunctionFlags`, `Func`, `ParmsSize` | `WasInputKeyJustReleased`'s flags and an exec function's, the code pointer every function carries, and the end of each function's last parameter |
 | `Property.ElementSize`, `ArrayDim`, `Offset_Internal`, `PropertyFlags` | The `FGuid` and `FColor` members (size 4, one element, offsets 0, 1 and 8, their flags) |
 | `ObjectPropertyBase.PropertyClass`, `StructProperty.Struct`, `ByteProperty.Enum`, `EnumProperty`, `BoolProperty`, `ArrayProperty.Inner` | `AController::PlayerState`/`Pawn`, `FTwoVectors`, `FCollisionResponseContainer`, `CreationMethod`/`AutoPossessAI`, a native bool of `UEngine`, `UGameViewportClient::DebugProperties` |
+| `ClassProperty`/`SoftClassProperty.MetaClass`, `InterfaceProperty.InterfaceClass`, `MapProperty.KeyProp`/`ValueProp`, `SetProperty.ElementProp`, the delegate `SignatureFunction`s, `FieldPathProperty.PropertyClass` | The game's own properties of each class: the member is where most of them point to a class, a function, a property or a field class |
 
-Members that aren't measured themselves move with their neighbours: the other property classes with `PropertyClass`, the other `UFunction` members with `FunctionFlags`, `UEnum.CppForm` with `Names`. The values that differ from the version's layout go to `[MeasuredMemberOffsets]` in the saved project, so generating from it later uses them, and the detection summary lists them. In the engine config dialog, *Find offsets* measures them too and lists each one, highlighting the ones that differ from the layout along with the layout's value; *Save* stores those. Detection is skipped when the decryption script decrypts `UObject.ClassPrivate`, `NamePrivate` or `OuterPrivate`, since every measurement reads those.
+Only the members the dumper reads are listed and searched for. The values that differ from the version's layout go to `[MeasuredMemberOffsets]` in the saved project, so generating from it later uses them, and the detection summary lists them. In the engine config dialog, *Find offsets* finds them too and lists each one, highlighting the ones that differ from the layout along with the layout's value; *Save* stores those. Detection is skipped when the decryption script decrypts `UObject.ClassPrivate`, `NamePrivate` or `OuterPrivate`, since every search reads those.
 
 ## Finding GNames, GObjects, GWorld, ProcessEvent and DrawTransition
 GNames and GObjects that the config leaves empty are searched for before the engine is set up, and GWorld once the objects can be read. The search reads the main module's code and data once and validates every candidate with the same detection that reads the layouts:
@@ -70,7 +72,7 @@ GNames and GObjects that the config leaves empty are searched for before the eng
 
 These run with every engine setup that lacks them, and what's found is kept like GNames and GObjects. `Ignore = true` in an offset's table turns its search off, for globals the game encrypts or that are never found. `SDK/Offsets.h` gets `ProcessEvent`, `DrawTransition` and `DrawTransitionIndex`, and the Dumpspace offsets `OFFSET_PROCESSEVENT`, `OFFSET_DRAWTRANSITION` and `INDEX_DRAWTRANSITION`.
 
-Two members the engine doesn't reflect are measured on the live objects and added to the dumped classes, so the SDK, the MDK and Dumpspace have them: `ULevel::Actors` (the first array between the `FURL` and `OwningWorld` that starts with an actor) and `AActor::OwnedComponents`. For that one, every candidate container between `RootComponent` and the component arrays has to hold the actor's root component and only components whose outer is the actor; up to 400 actors (or actor default objects in a menu) vote, and the element stride tells a `TArray` (8 bytes) from a `TSet` (16).
+Two members the engine doesn't reflect are found on the live objects and added to the dumped classes, so the SDK, the MDK and Dumpspace have them: `ULevel::Actors` (the first array between the `FURL` and `OwningWorld` that starts with an actor) and `AActor::OwnedComponents`. For that one, every candidate container between `RootComponent` and the component arrays has to hold the actor's root component and only components whose outer is the actor; up to 400 actors (or actor default objects in a menu) vote, and the element stride tells a `TArray` (8 bytes) from a `TSet` (16).
 
 Encrypted globals aren't found this way; set them in the config or find them with `Find` hooks in the decryption script. A GWorld that the script decrypts is never searched for generically.
 

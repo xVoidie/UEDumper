@@ -585,15 +585,12 @@ download-config:
 		for (const auto& found : foundOffsets)
 			std::printf("Found %s at RVA 0x%llX (%s)\n", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str());
 
-		if (saveFoundOffsets && !foundOffsets.empty())
+		const auto& setUpConfig = (*engine)->Config();
+
+		if (saveFoundOffsets && setUpConfig.ToToml() != config.ToToml())
 		{
-			auto savedConfig = (*engine)->Config();
-
-			for (const auto& found : foundOffsets)
-				OffsetFinder::Apply(savedConfig, found);
-
-			if (savedConfig.Save(configPath))
-				std::printf("Saved the found offsets to %s\n", configPath.string().c_str());
+			if (setUpConfig.Save(configPath))
+				std::printf("Saved the detected layouts and offsets to %s\n", configPath.string().c_str());
 			else
 				std::fprintf(stderr, "Couldn't write %s\n", configPath.string().c_str());
 		}

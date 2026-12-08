@@ -49,7 +49,7 @@ namespace
 	}
 }
 
-std::string LayoutDetection::Run(const Process& process, const uint64_t gNames, const uint64_t gObjects, EngineConfig& config)
+std::expected<std::string, std::string> LayoutDetection::Run(const Process& process, const uint64_t gNames, const uint64_t gObjects, EngineConfig& config)
 {
 	if (!config.detectNamePool && !config.detectObjectArray)
 		return "Auto-detection is off for both layouts.";
@@ -77,7 +77,7 @@ std::string LayoutDetection::Run(const Process& process, const uint64_t gNames, 
 
 		if (!gNames)
 		{
-			failures += " name pool";
+			failures += failures.empty() ? " name pool" : " and name pool";
 		}
 		else if (NamePoolDetection::DetectNamePool(process, gNames, nameLayout, validatedStrides))
 		{
@@ -85,22 +85,20 @@ std::string LayoutDetection::Run(const Process& process, const uint64_t gNames, 
 		}
 		else if (!NamePoolDetection::DetectLegacyNames(process, gNames, nameLayout))
 		{
-			failures += " name pool";
+			failures += failures.empty() ? " name pool" : " and name pool";
 		}
 
 		config.namePool = nameLayout;
 
-		const bool outlineNumberPossible = !config.versionFound || config.version >= EngineVersion::UE5_01;
-
-		NameFlagsDetection::DetectNameFlags(process, objects, nameOffset, outlineNumberPossible, config.features);
+		NameFlagsDetection::DetectNameFlags(process, objects, nameOffset, config.features);
 	}
 
-	std::string summary = DescribeLayouts(config);
-
 	if (!failures.empty())
-		summary += " Not detected:" + failures + ", kept the previous values.";
+		return std::unexpected(std::format("Couldn't detect the{} layout. Set it in the engine config and turn its AutoDetect off.", failures));
 
-	Logger::Log(failures.empty() ? LogLevel::Info : LogLevel::Warning, "DETECTION", "%s", summary.c_str());
+	const auto summary = DescribeLayouts(config);
+
+	Logger::Log(LogLevel::Info, "DETECTION", "%s", summary.c_str());
 
 	return summary;
 }

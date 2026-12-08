@@ -33,7 +33,7 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | `Source/Core/ObjectArray` | `ObjectArrayLayout` and `ObjectArray`: reads GObjects, chunked or flat, packed items, chunk padding and an XOR key on the objects pointer |
 | `Source/Core/Objects` | Views over remote objects: `UObject`, `UField`, `UStruct`, `UClass`, `UScriptStruct`, `UFunction`, `UEnum` |
 | `Source/Core/Properties` | `FField`, `FFieldClass`, `Property` (UObject-based before 4.25, FField-based after) and one view per property type, such as `ArrayProperty` and `StructProperty` |
-| `Source/Core/Detection` | Auto-detection of the object array, name pool and FName flags, `MemberDetection`, which measures the member offsets on the live objects, and `OffsetFinder`, which searches the game for GNames, GObjects, GWorld, ProcessEvent and DrawTransition |
+| `Source/Core/Detection` | Auto-detection of the object array, name pool and FName flags, `MemberDetection`, which finds the member offsets on the live objects, and `OffsetFinder`, which searches the game for GNames, GObjects, GWorld, ProcessEvent and DrawTransition |
 | `Source/Core/Reflection` | The dumped model: `Package`, `Struct`, `Member`, `Enum`, `Function`, `FieldType`, and `Database`, which links types across packages, fills gaps with padding members and tracks user overrides |
 | `Source/Core/Dump` | `PackageGenerator` (walks GObjects into the database), `TypeResolver` (property to C++ type), predefined structs, the FName and struct definition dumps, and `DumpProgress` for progress and cancelling |
 | `Source/Core/Export` | SDK, MDK and Dumpspace generators with the package sorter and the shared `BasicType` definitions |

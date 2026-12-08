@@ -4,10 +4,35 @@
 
 #include <algorithm>
 #include <cstring>
+#include <functional>
 #include <string_view>
+#include <utility>
 
 namespace
 {
+	std::pair<size_t, size_t> LongestKnownRun(const BytePattern& pattern)
+	{
+		size_t bestStart = 0;
+		size_t bestLength = 0;
+		size_t runStart = 0;
+
+		for (size_t index = 0; index <= pattern.Size(); index++)
+		{
+			if (index < pattern.Size() && pattern.known[index])
+				continue;
+
+			if (index - runStart > bestLength)
+			{
+				bestStart = runStart;
+				bestLength = index - runStart;
+			}
+
+			runStart = index + 1;
+		}
+
+		return { bestStart, bestLength };
+	}
+
 	struct DosHeader
 	{
 		uint16_t magic;
@@ -203,6 +228,10 @@ std::vector<uint64_t> PatternScanner::FindAll(const BytePattern& pattern) const
 {
 	std::vector<uint64_t> matches;
 
+	const auto [runStart, runLength] = LongestKnownRun(pattern);
+	const auto runBegin = pattern.bytes.begin() + static_cast<std::ptrdiff_t>(runStart);
+	const std::boyer_moore_horspool_searcher runSearcher(runBegin, runBegin + static_cast<std::ptrdiff_t>(runLength));
+
 	for (const auto& region : codeRegions)
 	{
 		if (region.bytes.size() < pattern.Size())
@@ -210,10 +239,30 @@ std::vector<uint64_t> PatternScanner::FindAll(const BytePattern& pattern) const
 
 		const size_t lastStart = region.bytes.size() - pattern.Size();
 
-		for (size_t index = 0; index <= lastStart; index++)
+		if (runLength == 0)
 		{
+			for (size_t index = 0; index <= lastStart; index++)
+				matches.push_back(region.start + index);
+
+			continue;
+		}
+
+		const auto regionBegin = region.bytes.begin();
+		const auto searchEnd = regionBegin + static_cast<std::ptrdiff_t>(lastStart + runStart + runLength);
+		auto searchBegin = regionBegin + static_cast<std::ptrdiff_t>(runStart);
+
+		while (true)
+		{
+			const auto runFound = std::search(searchBegin, searchEnd, runSearcher);
+			if (runFound == searchEnd)
+				break;
+
+			const size_t index = static_cast<size_t>(runFound - regionBegin) - runStart;
+
 			if (pattern.Matches(region.bytes.data() + index))
 				matches.push_back(region.start + index);
+
+			searchBegin = runFound + 1;
 		}
 	}
 

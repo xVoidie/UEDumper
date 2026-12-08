@@ -51,13 +51,16 @@ public:
 
 	[[nodiscard]] int ProcessEventIndex() const { return processEventIndex; }
 
-	[[nodiscard]] bool UsesFieldProperties() const { return config.version >= EngineVersion::UE4_25; }
+	[[nodiscard]] bool UsesFieldProperties() const { return config.features.fieldProperties; }
 
 	[[nodiscard]] const Decryption* GetDecryption() const { return decryption.get(); }
 
 	template <typename T>
 	[[nodiscard]] T ReadMember(const uint64_t objectAddress, const int& offset) const
 	{
+		if (offset < 0)
+			return T{};
+
 		const uint64_t memberAddress = objectAddress + offset;
 		const auto value = process.Read<T>(memberAddress);
 

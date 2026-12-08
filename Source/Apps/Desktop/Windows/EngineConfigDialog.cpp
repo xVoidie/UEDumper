@@ -124,13 +124,13 @@ namespace
 			const auto game = gameValues.find(memberPath);
 
 			if (game != gameValues.end())
-				memberRows.push_back({ memberPath, std::format("0x{:X}", game->second) });
+				memberRows.push_back({ memberPath, game->second >= 0 ? std::format("0x{:X}", game->second) : std::string("unknown") });
 		}
 	}
 
 	std::string PresetCaption(const EngineVersion version)
 	{
-		return std::format("Not measured: the {} layout is used as set. Pick Auto as the engine version to measure them in the game.", EngineVersionName(version));
+		return std::format("Not searched for: the {} layout is used as set. Pick Auto as the engine version to find them in the game.", EngineVersionName(version));
 	}
 
 	Rml::String OffsetPlaceholder(const std::string& name)
@@ -460,7 +460,7 @@ void EngineConfigDialog::Open()
 	if (!config.autoVersion)
 		memberCaption = PresetCaption(config.version);
 	else
-		memberCaption = "Measured in the game when dumping; Find offsets measures them now.";
+		memberCaption = "Found in the game when dumping; Find offsets finds them now.";
 
 	decryptionScriptText = config.decryptionScript;
 	detectObjectArray = config.detectObjectArray;
@@ -540,11 +540,11 @@ void EngineConfigDialog::Update()
 		for (const auto& memberPath : search.notFoundMembers)
 			notFoundText += (notFoundText.empty() ? "" : ", ") + memberPath;
 
-		memberCaption = notFoundText.empty() ? std::format("{} measured in the game; Save keeps them.", search.memberOffsets.size()) : std::format("{} measured in the game; Save keeps them. Not found: {}.", search.memberOffsets.size(), notFoundText);
+		memberCaption = notFoundText.empty() ? std::format("{} found in the game; Save keeps them.", search.memberOffsets.size()) : std::format("{} found in the game; Save keeps them. Not found: {}.", search.memberOffsets.size(), notFoundText);
 	}
 	else
 	{
-		memberCaption = "Not measured; the log says why.";
+		memberCaption = "Not found; the log says why.";
 	}
 
 	finding = false;

@@ -1,7 +1,5 @@
 #include "Core/NamePool/NamePool.hpp"
 
-#include "Core/Base/Logger.hpp"
-
 #include <cstring>
 
 namespace
@@ -123,13 +121,7 @@ std::string NamePool::ReadPoolEntry(const uint32_t index) const
 	const int length = header >> layout.lengthShift;
 
 	if (length > maximumNameLength)
-	{
-		Logger::Log(
-		    LogLevel::Error, "NAMEPOOL",
-		    "Name %u claims to be %d characters long. The name pool layout is probably wrong.", index, length);
-
 		return {};
-	}
 
 	std::string bytes(static_cast<size_t>(length) * (isWide ? sizeof(char16_t) : sizeof(char)), '\0');
 	process.Read(entry + sizeof(header), bytes.data(), bytes.size());

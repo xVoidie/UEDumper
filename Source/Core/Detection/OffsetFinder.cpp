@@ -343,8 +343,6 @@ namespace
 			return {};
 		}
 
-		[[nodiscard]] std::vector<uint64_t> FindPattern(const BytePattern& pattern) const { return scanner.FindAll(pattern); }
-
 		[[nodiscard]] std::unordered_set<uint64_t> AnchorTargets(const std::span<const std::string_view> anchors) const
 		{
 			std::unordered_set<uint64_t> stringAddresses;
@@ -1155,16 +1153,35 @@ namespace
 			if (!pattern)
 				continue;
 
-			for (const auto match : image.FindPattern(*pattern))
-			{
-				const auto function = image.IsFunctionStart(match) ? match : image.FunctionContaining(match).start;
+			std::optional<std::pair<uint64_t, size_t>> firstMatch;
 
-				for (size_t entryIndex = 0; entryIndex < entries.size(); entryIndex++)
+			for (size_t entryIndex = 0; entryIndex < entries.size(); entryIndex++)
+			{
+				for (const auto target : { entries[entryIndex], ResolveThunk(image, entries[entryIndex]) })
 				{
-					if (entries[entryIndex] == function || ResolveThunk(image, entries[entryIndex]) == function)
-						return found(entryIndex, "a known prologue");
+					const auto range = image.FunctionContaining(target);
+					if (range.start != target || range.end <= target)
+						continue;
+
+					const auto code = image.CodeAt(target, range.end - target);
+
+					for (size_t offset = 0; offset + pattern->Size() <= code.size(); offset++)
+					{
+						const uint64_t match = target + offset;
+
+						if (!pattern->Matches(code.data() + offset))
+							continue;
+
+						const auto function = image.IsFunctionStart(match) ? match : image.FunctionContaining(match).start;
+
+						if (function == target && (!firstMatch || std::pair(match, entryIndex) < *firstMatch))
+							firstMatch = std::pair(match, entryIndex);
+					}
 				}
 			}
+
+			if (firstMatch)
+				return found(firstMatch->second, "a known prologue");
 		}
 
 		if (!helper)
@@ -1230,6 +1247,8 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 	std::erase_if(engineConfig.offsets, [](const OffsetLocation& offset)
 	              { return !offset.ignored && (offset.name == "GWorld" || offset.name == "ProcessEvent" || offset.name == "DrawTransition"); });
 
+	engineConfig.detectionDone = false;
+
 	if (!config.IsOffsetIgnored("ProcessEvent"))
 		engineConfig.processEventIndex = -1;
 
@@ -1262,7 +1281,7 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 	search.changedMemberOffsets = (*engine)->Config().measuredMemberOffsets;
 
 	for (const auto& [memberPath, value] : search.memberOffsets)
-		Logger::Log(LogLevel::Info, "FINDER", "Measured %s at 0x%X", memberPath.c_str(), value);
+		Logger::Log(LogLevel::Info, "FINDER", "Found %s at 0x%X", memberPath.c_str(), value);
 
 	return search;
 }

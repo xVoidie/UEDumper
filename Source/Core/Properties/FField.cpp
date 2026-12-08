@@ -16,22 +16,6 @@ FField FField::Next() const
 	return FField(engine, engine->ReadMember<uint64_t>(address, engine->Offsets().ffield.next));
 }
 
-uint64_t FField::Owner() const
-{
-	if (!*this)
-		return 0;
-
-	return engine->ReadMember<uint64_t>(address, engine->Offsets().ffield.owner);
-}
-
-uint32_t FField::Flags() const
-{
-	if (!*this)
-		return 0;
-
-	return engine->ReadMember<uint32_t>(address, engine->Offsets().ffield.flagsPrivate);
-}
-
 FName FField::Name() const
 {
 	if (!*this)

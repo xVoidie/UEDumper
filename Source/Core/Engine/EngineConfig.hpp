@@ -23,6 +23,7 @@ struct EngineFeatures
 	bool liveCoding = false;
 	bool stats = false;
 	bool shortPropertySizes = false;
+	bool fieldProperties = true;
 };
 
 enum class OffsetResolve
@@ -48,6 +49,7 @@ struct EngineConfig
 {
 	bool autoVersion = true;
 	bool versionFound = true;
+	bool detectionDone = false;
 	EngineVersion version = EngineVersion::UE4_27;
 	CompilerAbi abi = CompilerAbi::Msvc;
 	EngineFeatures features;

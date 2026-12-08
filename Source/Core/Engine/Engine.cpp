@@ -90,7 +90,9 @@ std::optional<uint64_t> Engine::ResolveGlobal(const Process& process, const Engi
 
 std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption)
 {
-	if (config.autoVersion)
+	const bool reuseDetection = config.autoVersion && config.detectionDone;
+
+	if (config.autoVersion && !reuseDetection)
 	{
 		const auto version = VersionDetection::Run(process);
 
@@ -103,6 +105,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		else if (*version != config.version)
 		{
 			config.version = *version;
+			config.features.fieldProperties = config.version >= EngineVersion::UE4_25;
 
 			if (config.detectNamePool)
 				config.namePool = NamePoolLayout::Default(config.version, config.features.casePreservingName);
@@ -158,9 +161,18 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 	    LogLevel::Info, "ENGINE", "GNames at 0x%llX, GObjects at 0x%llX", static_cast<unsigned long long>(*gNames),
 	    static_cast<unsigned long long>(*gObjects));
 
-	auto detectionSummary = LayoutDetection::Run(process, *gNames, *gObjects, config);
+	std::string detectionSummary = "Layouts and member offsets from the engine config.";
 
-	if (config.autoVersion)
+	if (!reuseDetection)
+	{
+		auto layoutSummary = LayoutDetection::Run(process, *gNames, *gObjects, config);
+		if (!layoutSummary)
+			return std::unexpected(layoutSummary.error());
+
+		detectionSummary = std::move(*layoutSummary);
+	}
+
+	if (config.autoVersion && !reuseDetection)
 		config.measuredMemberOffsets.clear();
 
 	auto offsets = MemberOffsets::Compute(config);
@@ -186,6 +198,19 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 	std::optional<NamePool> names;
 	names.emplace(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get());
 
+	if (reuseDetection)
+	{
+		const uint64_t firstNameAddress = objects->ObjectAddress(0) + offsets.object.namePrivate + offsets.name.comparisonIndex;
+
+		if (names->Resolve(process.Read<uint32_t>(firstNameAddress)) != "/Script/CoreUObject")
+		{
+			Logger::Log(LogLevel::Info, "DETECTION", "The engine config's layouts don't match the game anymore, detecting them again");
+
+			config.detectionDone = false;
+			return Create(process, std::move(config), std::move(decryption));
+		}
+	}
+
 	std::map<std::string, int> measuredMembers;
 	std::vector<std::string> notFoundMembers;
 	std::set<std::string> skippedMembers;
@@ -202,29 +227,34 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 	if (config.autoVersion && hasEncryptedHeader)
 	{
-		const std::string summary = "Member offsets: not measured, the decryption script decrypts the UObject header.";
+		const std::string summary = "Member offsets: not searched for, the decryption script decrypts the UObject header.";
 
 		Logger::Log(LogLevel::Info, "DETECTION", "%s", summary.c_str());
 		detectionSummary += " " + summary;
 	}
-	else if (config.autoVersion)
+	else if (config.autoVersion && !reuseDetection)
 	{
 		skippedMembers.merge(hookedMembers);
 
 		const auto objectAddresses = objects->ReadAllObjectAddresses();
 
-		auto detection = MemberDetection::Run(process, objectAddresses, *names, config.version >= EngineVersion::UE4_25, skippedMembers, offsets);
+		auto detection = MemberDetection::Run(process, objectAddresses, *names, config.features.fieldProperties, skippedMembers, offsets);
 
-		const bool familyDiffers = detection.usesFieldProperties != (config.version >= EngineVersion::UE4_25);
+		const auto detectedMajor = detection.doubleVectors ? std::optional(*detection.doubleVectors ? EngineVersion::UE5_00 : EngineVersion::UE4_27) : std::nullopt;
+		const bool majorDiffers = !config.versionFound && detectedMajor && (*detectedMajor >= EngineVersion::UE5_00) != (config.version >= EngineVersion::UE5_00);
+		const bool familyDiffers = detection.objectsRecognized && detection.usesFieldProperties != config.features.fieldProperties;
 
-		if (!config.versionFound && detection.objectsRecognized && familyDiffers)
+		if (majorDiffers || familyDiffers)
 		{
-			config.version = detection.usesFieldProperties ? EngineVersion::UE4_27 : EngineVersion::UE4_24;
+			if (majorDiffers)
+				config.version = *detectedMajor;
+
+			config.features.fieldProperties = detection.usesFieldProperties;
 
 			offsets = MemberOffsets::Compute(config);
 			offsets.ApplyOverrides(config.memberOffsetOverrides);
 
-			detection = MemberDetection::Run(process, objectAddresses, *names, config.version >= EngineVersion::UE4_25, skippedMembers, offsets);
+			detection = MemberDetection::Run(process, objectAddresses, *names, config.features.fieldProperties, skippedMembers, offsets);
 		}
 
 		const auto measuredName = detection.measured.find("UObject.NamePrivate");
@@ -233,10 +263,9 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		if (config.detectNamePool && nameMoved)
 		{
 			const auto previousFeatures = config.features;
-			const bool outlineNumberPossible = !config.versionFound || config.version >= EngineVersion::UE5_01;
 			const auto sampledObjects = ObjectArrayDetection::SampleObjects(process, *gObjects, config.objectArray);
 
-			NameFlagsDetection::DetectNameFlags(process, sampledObjects, measuredName->second, outlineNumberPossible, config.features);
+			NameFlagsDetection::DetectNameFlags(process, sampledObjects, measuredName->second, config.features);
 
 			const bool flagsChanged = config.features.casePreservingName != previousFeatures.casePreservingName || config.features.outlineNumber != previousFeatures.outlineNumber;
 
@@ -247,7 +276,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 				names.emplace(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get());
 
-				detection = MemberDetection::Run(process, objectAddresses, *names, config.version >= EngineVersion::UE4_25, skippedMembers, offsets);
+				detection = MemberDetection::Run(process, objectAddresses, *names, config.features.fieldProperties, skippedMembers, offsets);
 
 				const auto flagsSummary = std::format("FName rechecked at UObject +0x{:X}: case preserving {}, outline number {}.", measuredName->second,
 				                                      config.features.casePreservingName ? "on" : "off", config.features.outlineNumber ? "on" : "off");
@@ -257,9 +286,12 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 			}
 		}
 
-		if (!config.versionFound && detection.objectsRecognized)
+		if (detection.objectsRecognized)
 		{
-			const auto familySummary = std::format("Version unknown, properties are {}.", detection.usesFieldProperties ? "FFields" : "UObjects");
+			auto familySummary = std::format("Properties are {}.", detection.usesFieldProperties ? "FFields" : "UObjects");
+
+			if (!config.versionFound && detection.doubleVectors)
+				familySummary += *detection.doubleVectors ? " FVector uses doubles, so the game is Unreal Engine 5." : " FVector uses floats, so the game is Unreal Engine 4.";
 
 			Logger::Log(LogLevel::Info, "DETECTION", "%s", familySummary.c_str());
 			detectionSummary += " " + familySummary;
@@ -267,7 +299,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 		if (!detection.objectsRecognized)
 		{
-			const std::string summary = "Member offsets: not measured, the object array doesn't hold UObjects. Check GObjects.";
+			const std::string summary = "Member offsets: not found, the object array doesn't hold UObjects. Check GObjects.";
 
 			Logger::Log(LogLevel::Warning, "DETECTION", "%s", summary.c_str());
 			detectionSummary += " " + summary;
@@ -285,6 +317,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 			}
 
 			config.measuredMemberOffsets = detection.changed;
+			config.detectionDone = true;
 			measuredMembers = detection.measured;
 			notFoundMembers = detection.notFound;
 
@@ -293,7 +326,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 			for (const auto& memberPath : detection.notFound)
 				notFoundText += (notFoundText.empty() ? "" : ", ") + memberPath;
 
-			const auto summary = notFoundText.empty() ? std::format("Member offsets: {} measured.", detection.measured.size()) : std::format("Member offsets: {} measured, not found: {}.", detection.measured.size(), notFoundText);
+			const auto summary = notFoundText.empty() ? std::format("Member offsets: {} found.", detection.measured.size()) : std::format("Member offsets: {} found, missing: {}.", detection.measured.size(), notFoundText);
 
 			Logger::Log(notFoundText.empty() ? LogLevel::Info : LogLevel::Warning, "DETECTION", "%s", summary.c_str());
 
@@ -328,14 +361,14 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 	engine->notFoundMembers = std::move(notFoundMembers);
 	engine->processEventIndex = engine->config.processEventIndex;
 
-	if (engine->processEventIndex < 0)
+	if (engine->processEventIndex < 0 && !reuseDetection)
 		engine->processEventIndex = ProcessEventDetection::FindIndex(*engine).value_or(-1);
 
 	auto& engineConfig = engine->config;
 
 	OffsetFinder::GlobalsSearch engineSearch;
 
-	if (!IsOffsetSet(engineConfig, "ProcessEvent") && !engineConfig.IsOffsetIgnored("ProcessEvent"))
+	if (!reuseDetection && !IsOffsetSet(engineConfig, "ProcessEvent") && !engineConfig.IsOffsetIgnored("ProcessEvent"))
 	{
 		const auto function = ProcessEventDetection::FunctionAt(*engine, engine->processEventIndex);
 
@@ -345,8 +378,8 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 			engineSearch.failures.emplace_back("ProcessEvent: its UObject vtable index wasn't found");
 	}
 
-	const bool findGWorld = !IsOffsetSet(engineConfig, "GWorld") && !engineConfig.IsOffsetIgnored("GWorld");
-	const bool findDrawTransition = !engineConfig.IsOffsetIgnored("DrawTransition") && (!IsOffsetSet(engineConfig, "DrawTransition") || engineConfig.drawTransitionIndex < 0);
+	const bool findGWorld = !reuseDetection && !IsOffsetSet(engineConfig, "GWorld") && !engineConfig.IsOffsetIgnored("GWorld");
+	const bool findDrawTransition = !reuseDetection && !engineConfig.IsOffsetIgnored("DrawTransition") && (!IsOffsetSet(engineConfig, "DrawTransition") || engineConfig.drawTransitionIndex < 0);
 
 	auto offsetsSearch = OffsetFinder::FindEngineOffsets(*engine, findGWorld, findDrawTransition);
 

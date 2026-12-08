@@ -1,7 +1,12 @@
 #include "Core/Export/BasicType.hpp"
 
+#include "Core/Layout/MemberOffsets.hpp"
+
 #include <algorithm>
 #include <format>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace BasicType
 {
@@ -183,37 +188,32 @@ struct FString : public TArray<wchar_t>
 typedef uint32_t FNameEntryId;
 
 struct FName
-{
+{)";
+
+		const auto nameOffsets = MemberOffsets::Compute(config).name;
+
+		std::vector<std::pair<int, std::string_view>> nameFields{
+			{ nameOffsets.comparisonIndex, R"(
     /** Index into the Names array (used to find String portion of the string/number pair used for comparison) */
     FNameEntryId ComparisonIndex = 0;
-)";
-
-		if (config.version >= EngineVersion::UE5_01 && !config.features.outlineNumber)
-		{
-			definedStruct.definition +=
-			    R"(
-	/** Number portion of the string/number pair (stored internally as 1 more than actual, so zero'd memory will be the default, no-instance case) */
-    FNameEntryId Number = 0;
-)";
-		}
-
-		if (config.features.casePreservingName)
-		{
-			definedStruct.definition +=
-			    R"(
-	/** Index into the Names array (used to find String portion of the string/number pair used for display) */
-    FNameEntryId DisplayIndex = 0;
-)";
-		}
-
-		if (config.version < EngineVersion::UE5_01)
-		{
-			definedStruct.definition +=
-			    R"(
+)" },
+			{ nameOffsets.number, R"(
     /** Number portion of the string/number pair (stored internally as 1 more than actual, so zero'd memory will be the default, no-instance case) */
-	int32_t Number = 0;
-)";
-		}
+    uint32_t Number = 0;
+)" },
+			{ nameOffsets.displayIndex, R"(
+    /** Index into the Names array (used to find String portion of the string/number pair used for display) */
+    FNameEntryId DisplayIndex = 0;
+)" },
+		};
+
+		std::erase_if(nameFields, [](const auto& nameField)
+		              { return nameField.first < 0; });
+
+		std::ranges::sort(nameFields);
+
+		for (const auto& [offset, field] : nameFields)
+			definedStruct.definition += field;
 
 		if (withRuntime)
 		{

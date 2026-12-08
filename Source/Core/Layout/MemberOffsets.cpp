@@ -150,14 +150,7 @@ namespace
 		visit(property, "ArrayDim", family.property.arrayDim);
 		visit(property, "ElementSize", family.property.elementSize);
 		visit(property, "PropertyFlags", family.property.propertyFlags);
-		visit(property, "RepIndex", family.property.repIndex);
-		visit(property, "BlueprintReplicationCondition", family.property.blueprintReplicationCondition);
 		visit(property, "Offset_Internal", family.property.offset);
-		visit(property, "RepNotifyFunc", family.property.repNotifyFunc);
-		visit(property, "PropertyLinkNext", family.property.propertyLinkNext);
-		visit(property, "NextRef", family.property.nextRef);
-		visit(property, "DestructorLinkNext", family.property.destructorLinkNext);
-		visit(property, "PostConstructLinkNext", family.property.postConstructLinkNext);
 
 		visit(className("ByteProperty"), "Enum", family.byteProperty.enumObject);
 
@@ -175,7 +168,6 @@ namespace
 
 		const auto arrayProperty = className("ArrayProperty");
 		visit(arrayProperty, "Inner", family.arrayProperty.inner);
-		visit(arrayProperty, "ArrayFlags", family.arrayProperty.arrayFlags);
 
 		const auto mapProperty = className("MapProperty");
 		visit(mapProperty, "KeyProp", family.mapProperty.keyProperty);
@@ -288,7 +280,7 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 	const auto& features = config.features;
 
 	const bool hasStructBaseChain = version >= EngineVersion::UE4_22 && features.fastIsChildOf;
-	const bool hasFieldProperties = version >= EngineVersion::UE4_25;
+	const bool hasFieldProperties = features.fieldProperties;
 
 	RecordBuilder name(abi);
 	offsets.name.comparisonIndex = name.Add(4, 4);
@@ -512,50 +504,26 @@ void MemberOffsets::ForEach(const std::function<void(std::string_view, std::stri
 
 	visit("UField", "Next", field.next);
 
-	visit("UEnum", "CppType", enumeration.cppType);
 	visit("UEnum", "Names", enumeration.names);
-	visit("UEnum", "CppForm", enumeration.cppForm);
 
 	visit("UStruct", "SuperStruct", structure.superStruct);
 	visit("UStruct", "Children", structure.children);
 	visit("UStruct", "ChildProperties", structure.childProperties);
 	visit("UStruct", "PropertiesSize", structure.propertiesSize);
 	visit("UStruct", "MinAlignment", structure.minAlignment);
-	visit("UStruct", "Script", structure.script);
-	visit("UStruct", "PropertyLink", structure.propertyLink);
-	visit("UStruct", "RefLink", structure.refLink);
-	visit("UStruct", "DestructorLink", structure.destructorLink);
-	visit("UStruct", "PostConstructLink", structure.postConstructLink);
 
 	visit("UFunction", "FunctionFlags", function.functionFlags);
-	visit("UFunction", "RepOffset", function.repOffset);
-	visit("UFunction", "NumParms", function.numParms);
 	visit("UFunction", "ParmsSize", function.parmsSize);
-	visit("UFunction", "ReturnValueOffset", function.returnValueOffset);
-	visit("UFunction", "RPCId", function.rpcId);
-	visit("UFunction", "RPCResponseId", function.rpcResponseId);
-	visit("UFunction", "FirstPropertyToInit", function.firstPropertyToInit);
-	visit("UFunction", "EventGraphFunction", function.eventGraphFunction);
-	visit("UFunction", "EventGraphCallOffset", function.eventGraphCallOffset);
 	visit("UFunction", "Func", function.func);
 
-	visit("UClass", "ClassFlags", classOffsets.classFlags);
 	visit("UClass", "ClassCastFlags", classOffsets.classCastFlags);
-	visit("UClass", "ClassWithin", classOffsets.classWithin);
 	visit("UClass", "ClassDefaultObject", classOffsets.classDefaultObject);
 
 	visit("FFieldClass", "Name", fieldClass.name);
-	visit("FFieldClass", "Id", fieldClass.id);
-	visit("FFieldClass", "CastFlags", fieldClass.castFlags);
-	visit("FFieldClass", "ClassFlags", fieldClass.classFlags);
-	visit("FFieldClass", "SuperClass", fieldClass.superClass);
-	visit("FFieldClass", "DefaultObject", fieldClass.defaultObject);
 
 	visit("FField", "ClassPrivate", ffield.classPrivate);
-	visit("FField", "Owner", ffield.owner);
 	visit("FField", "Next", ffield.next);
 	visit("FField", "NamePrivate", ffield.namePrivate);
-	visit("FField", "FlagsPrivate", ffield.flagsPrivate);
 
 	VisitPropertyFamily("U", uProperties, visit);
 	VisitPropertyFamily("F", fProperties, visit);

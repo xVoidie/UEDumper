@@ -283,15 +283,12 @@ bool Session::CreateEngine(DumpProgress& jobProgress, std::string& error)
 
 	engine = std::move(*created);
 
-	if (!engine->FoundOffsets().empty())
-	{
-		for (const auto& found : engine->FoundOffsets())
-			OffsetFinder::Apply(config, found);
-
-		SaveConfig();
-	}
+	const bool configChanged = engine->Config().ToToml() != config.ToToml();
 
 	config = engine->Config();
+
+	if (configChanged)
+		SaveConfig();
 
 	jobProgress.Finish();
 	return true;

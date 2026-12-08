@@ -21,6 +21,7 @@ namespace MemberDetection
 		bool objectsRecognized = true;
 		bool usesFieldProperties = false;
 		std::optional<bool> shortPropertySizes;
+		std::optional<bool> doubleVectors;
 	};
 
 	[[nodiscard]] Result Run(const Process& process, const std::vector<uint64_t>& objects, NamePool& names, bool fieldBased, const std::set<std::string>& skipped, MemberOffsets& offsets);
