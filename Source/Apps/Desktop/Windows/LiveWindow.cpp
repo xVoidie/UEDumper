@@ -1654,37 +1654,60 @@ namespace
 			return true;
 		};
 
+		struct RankedMember
+		{
+			const Reflection::Member* member = nullptr;
+			bool isArray = false;
+			int closeness = -1;
+		};
+
+		const auto targetChain = SuperChain(pathSearch.target);
+		std::vector<RankedMember> members;
+
 		for (auto* owner : SuperChain(node.structure))
 		{
 			for (const auto& member : owner->definedMembers)
 			{
-				if (member.missed || !IsPointerHop(member) || !EdgeTarget(member))
+				auto* declaredClass = member.missed || !IsPointerHop(member) ? nullptr : EdgeTarget(member);
+				if (!declaredClass)
 					continue;
 
-				uint64_t pointer = 0;
+				const auto inChain = std::ranges::find(targetChain, declaredClass);
+				const int closeness = inChain == targetChain.end() ? -1 : static_cast<int>(inChain - targetChain.begin());
 
-				if (!readBlock(member.offset, pointer))
-					continue;
-
-				if (member.type.kind != PropertyKind::ArrayProperty)
-				{
-					QueueSearchChild(node, member, pointer, -1);
-					continue;
-				}
-
-				int32_t count = 0;
-
-				if (!pointer || !readBlock(member.offset + 8, count) || count <= 0)
-					continue;
-
-				std::vector<uint64_t> elements(static_cast<size_t>(std::min(count, maximumSearchElements)));
-
-				if (!process.Read(pointer, elements.data(), elements.size() * sizeof(uint64_t)))
-					continue;
-
-				for (size_t index = 0; index < elements.size(); index++)
-					QueueSearchChild(node, member, elements[index], static_cast<int>(index));
+				members.push_back({ &member, member.type.kind == PropertyKind::ArrayProperty, closeness });
 			}
+		}
+
+		std::ranges::stable_sort(members, [](const RankedMember& left, const RankedMember& right)
+		                         { return left.isArray != right.isArray ? !left.isArray : left.closeness > right.closeness; });
+
+		for (const auto& ranked : members)
+		{
+			const auto& member = *ranked.member;
+			uint64_t pointer = 0;
+
+			if (!readBlock(member.offset, pointer))
+				continue;
+
+			if (member.type.kind != PropertyKind::ArrayProperty)
+			{
+				QueueSearchChild(node, member, pointer, -1);
+				continue;
+			}
+
+			int32_t count = 0;
+
+			if (!pointer || !readBlock(member.offset + 8, count) || count <= 0)
+				continue;
+
+			std::vector<uint64_t> elements(static_cast<size_t>(std::min(count, maximumSearchElements)));
+
+			if (!process.Read(pointer, elements.data(), elements.size() * sizeof(uint64_t)))
+				continue;
+
+			for (size_t index = 0; index < elements.size(); index++)
+				QueueSearchChild(node, member, elements[index], static_cast<int>(index));
 		}
 	}
 
