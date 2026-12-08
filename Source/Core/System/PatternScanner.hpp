@@ -40,6 +40,8 @@ private:
 
 	void ReadElfCodeRegions(uint64_t imageBase);
 
+	[[nodiscard]] std::vector<FunctionRange> ReadElfFunctionRanges(uint64_t imageBase) const;
+
 	const Process& process;
 	std::vector<CodeRegion> codeRegions;
 };

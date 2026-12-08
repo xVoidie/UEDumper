@@ -65,6 +65,7 @@ namespace
 	constexpr uint64_t maximumFunctionSize = 0x10000;
 	constexpr int maximumUnwindChain = 8;
 	constexpr uint8_t unwindChainFlag = 0x4;
+	constexpr uint64_t absoluteAddressLimit = uint64_t{ 1 } << 32;
 
 	constexpr auto immediateSizes = []
 	{
@@ -99,7 +100,7 @@ namespace
 	}
 
 	template <typename Visit>
-	void ForEachRipReference(const PatternScanner::CodeRegion& region, const size_t begin, const size_t end, Visit&& visit)
+	void ForEachAddressReference(const PatternScanner::CodeRegion& region, const size_t begin, const size_t end, const bool absoluteAddresses, Visit&& visit)
 	{
 		const auto& code = region.bytes;
 		const size_t limit = std::min(end, code.size());
@@ -107,14 +108,40 @@ namespace
 		for (size_t offset = begin; offset + 6 <= limit; offset++)
 		{
 			size_t opcodeOffset = offset;
+			bool wideOperand = false;
 
 			if (IsRexPrefix(code[offset]))
+			{
+				wideOperand = code[offset] & 0x08;
 				opcodeOffset++;
+			}
 			else if (offset > 0 && IsRexPrefix(code[offset - 1]))
+			{
 				continue;
+			}
 
 			if (opcodeOffset + 6 > code.size())
 				continue;
+
+			if (absoluteAddresses && (code[opcodeOffset] & 0xF8) == 0xB8)
+			{
+				if (!wideOperand)
+				{
+					uint32_t immediate = 0;
+					std::memcpy(&immediate, code.data() + opcodeOffset + 1, sizeof(immediate));
+
+					visit(region.start + offset, immediate);
+				}
+				else if (opcodeOffset + 9 <= code.size())
+				{
+					uint64_t immediate = 0;
+					std::memcpy(&immediate, code.data() + opcodeOffset + 1, sizeof(immediate));
+
+					visit(region.start + offset, immediate);
+				}
+
+				continue;
+			}
 
 			size_t modrmOffset = opcodeOffset + 1;
 			int immediateSize = immediateSizes[code[opcodeOffset]];
@@ -128,17 +155,32 @@ namespace
 				immediateSize = 0;
 			}
 
-			if (immediateSize < 0 || (code[modrmOffset] & 0xC7) != 0x05)
+			if (immediateSize < 0)
 				continue;
 
-			const size_t instructionEnd = modrmOffset + 5 + static_cast<size_t>(immediateSize);
-			if (instructionEnd > code.size())
-				continue;
-
+			const uint8_t modrm = code[modrmOffset];
 			int32_t displacement = 0;
-			std::memcpy(&displacement, code.data() + modrmOffset + 1, sizeof(displacement));
 
-			visit(region.start + offset, region.start + instructionEnd + static_cast<int64_t>(displacement));
+			if ((modrm & 0xC7) == 0x05)
+			{
+				const size_t instructionEnd = modrmOffset + 5 + static_cast<size_t>(immediateSize);
+				if (instructionEnd > code.size())
+					continue;
+
+				std::memcpy(&displacement, code.data() + modrmOffset + 1, sizeof(displacement));
+
+				visit(region.start + offset, region.start + instructionEnd + static_cast<int64_t>(displacement));
+				continue;
+			}
+
+			const bool isAbsoluteOperand = absoluteAddresses && (modrm & 0xC7) == 0x04 && code[modrmOffset + 1] == 0x25;
+
+			if (!isAbsoluteOperand || modrmOffset + 6 + static_cast<size_t>(immediateSize) > code.size())
+				continue;
+
+			std::memcpy(&displacement, code.data() + modrmOffset + 2, sizeof(displacement));
+
+			visit(region.start + offset, static_cast<uint64_t>(static_cast<int64_t>(displacement)));
 		}
 	}
 
@@ -154,7 +196,7 @@ namespace
 	class ModuleImage
 	{
 	public:
-		explicit ModuleImage(const Process& process) : process(process), scanner(process), base(process.MainModule().baseAddress), end(base + process.MainModule().size)
+		explicit ModuleImage(const Process& process) : process(process), scanner(process), base(process.MainModule().baseAddress), end(base + process.MainModule().size), absoluteAddresses(end <= absoluteAddressLimit)
 		{
 			for (const auto& region : process.Regions())
 			{
@@ -216,8 +258,8 @@ namespace
 
 			for (const auto& region : scanner.CodeRegions())
 			{
-				ForEachRipReference(region, 0, region.bytes.size(), [&](uint64_t, const uint64_t target)
-				                    {
+				ForEachAddressReference(region, 0, region.bytes.size(), absoluteAddresses, [&](uint64_t, const uint64_t target)
+				                        {
 					                    if ((target & 7) == 0 && IsData(target))
 						                    references[target]++; });
 			}
@@ -263,8 +305,8 @@ namespace
 
 			for (const auto& region : scanner.CodeRegions())
 			{
-				ForEachRipReference(region, 0, region.bytes.size(), [&](const uint64_t instruction, const uint64_t target)
-				                    {
+				ForEachAddressReference(region, 0, region.bytes.size(), absoluteAddresses, [&](const uint64_t instruction, const uint64_t target)
+				                        {
 					                    if (targets.contains(target))
 						                    references.emplace_back(instruction, target); });
 			}
@@ -366,8 +408,8 @@ namespace
 					const size_t beginOffset = function.start > region.start ? function.start - region.start : 0;
 					const size_t endOffset = std::min(function.end, regionEnd) - region.start;
 
-					ForEachRipReference(region, beginOffset, endOffset, [&](uint64_t, const uint64_t target)
-					                    { targets.insert(target); });
+					ForEachAddressReference(region, beginOffset, endOffset, absoluteAddresses, [&](uint64_t, const uint64_t target)
+					                        { targets.insert(target); });
 				}
 			}
 
@@ -417,6 +459,7 @@ namespace
 		PatternScanner scanner;
 		uint64_t base = 0;
 		uint64_t end = 0;
+		bool absoluteAddresses = false;
 		std::vector<ImageRegion> dataRegions;
 		std::vector<PatternScanner::FunctionRange> functions;
 		std::vector<uint64_t> callTargets;

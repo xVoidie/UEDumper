@@ -95,17 +95,41 @@ namespace
 		uint64_t alignment;
 	};
 
+	struct ElfUnwindHeader
+	{
+		uint8_t version;
+		uint8_t framePointerEncoding;
+		uint8_t functionCountEncoding;
+		uint8_t tableEncoding;
+		int32_t framePointer;
+		uint32_t functionCount;
+	};
+
+	struct ElfUnwindEntry
+	{
+		int32_t functionStart;
+		int32_t frameEntry;
+	};
+
 	static_assert(sizeof(DosHeader) == 64);
 	static_assert(sizeof(PeFileHeader) == 20);
 	static_assert(sizeof(PeSectionHeader) == 40);
 	static_assert(sizeof(ElfHeader) == 64);
 	static_assert(sizeof(ElfProgramHeader) == 56);
+	static_assert(sizeof(ElfUnwindHeader) == 12);
+	static_assert(sizeof(ElfUnwindEntry) == 8);
 
 	constexpr uint16_t dosSignature = 0x5A4D;
 	constexpr uint32_t ntSignature = 0x00004550;
 	constexpr uint32_t elfSignature = 0x464C457F;
 	constexpr uint32_t elfLoadableSegment = 1;
 	constexpr uint32_t elfExecutableFlag = 1;
+	constexpr uint32_t elfUnwindSegment = 0x6474E550;
+
+	constexpr uint8_t unwindHeaderVersion = 1;
+	constexpr uint8_t relativeSigned4Encoding = 0x1B;
+	constexpr uint8_t unsigned4Encoding = 0x03;
+	constexpr uint8_t headerRelativeSigned4Encoding = 0x3B;
 
 	struct PeRuntimeFunction
 	{
@@ -136,6 +160,28 @@ namespace
 	std::string_view SectionName(const PeSectionHeader& section)
 	{
 		return std::string_view(section.name, strnlen(section.name, sizeof(section.name)));
+	}
+
+	struct ElfLayout
+	{
+		std::vector<ElfProgramHeader> programHeaders;
+		uint64_t firstLoadAddress = UINT64_MAX;
+	};
+
+	ElfLayout ReadElfLayout(const Process& process, const uint64_t imageBase)
+	{
+		const auto header = process.Read<ElfHeader>(imageBase);
+
+		ElfLayout layout{ std::vector<ElfProgramHeader>(header.programHeaderCount) };
+		process.Read(imageBase + header.programHeaderOffset, layout.programHeaders.data(), layout.programHeaders.size() * sizeof(ElfProgramHeader));
+
+		for (const auto& programHeader : layout.programHeaders)
+		{
+			if (programHeader.type == elfLoadableSegment)
+				layout.firstLoadAddress = std::min(layout.firstLoadAddress, programHeader.virtualAddress & ~uint64_t{ 0xFFF });
+		}
+
+		return layout;
 	}
 }
 
@@ -176,26 +222,15 @@ void PatternScanner::ReadPeCodeRegions(const uint64_t imageBase)
 
 void PatternScanner::ReadElfCodeRegions(const uint64_t imageBase)
 {
-	const auto header = process.Read<ElfHeader>(imageBase);
+	const auto layout = ReadElfLayout(process, imageBase);
 
-	std::vector<ElfProgramHeader> programHeaders(header.programHeaderCount);
-	process.Read(imageBase + header.programHeaderOffset, programHeaders.data(), programHeaders.size() * sizeof(ElfProgramHeader));
-
-	uint64_t firstLoadAddress = UINT64_MAX;
-
-	for (const auto& programHeader : programHeaders)
-	{
-		if (programHeader.type == elfLoadableSegment)
-			firstLoadAddress = std::min(firstLoadAddress, programHeader.virtualAddress & ~uint64_t{ 0xFFF });
-	}
-
-	for (const auto& programHeader : programHeaders)
+	for (const auto& programHeader : layout.programHeaders)
 	{
 		if (programHeader.type != elfLoadableSegment || !(programHeader.flags & elfExecutableFlag))
 			continue;
 
 		CodeRegion region{
-			imageBase + programHeader.virtualAddress - firstLoadAddress,
+			imageBase + programHeader.virtualAddress - layout.firstLoadAddress,
 			std::vector<uint8_t>(programHeader.memorySize),
 		};
 
@@ -274,6 +309,9 @@ std::vector<PatternScanner::FunctionRange> PatternScanner::ReadFunctionRanges() 
 	const uint64_t imageBase = process.MainModule().baseAddress;
 	const uint64_t imageSize = process.MainModule().size;
 
+	if (process.Read<uint32_t>(imageBase) == elfSignature)
+		return ReadElfFunctionRanges(imageBase);
+
 	std::vector<FunctionRange> ranges;
 
 	for (const auto& section : ReadPeSections(process, imageBase))
@@ -292,6 +330,63 @@ std::vector<PatternScanner::FunctionRange> PatternScanner::ReadFunctionRanges() 
 	}
 
 	std::ranges::sort(ranges, {}, &FunctionRange::start);
+
+	return ranges;
+}
+
+std::vector<PatternScanner::FunctionRange> PatternScanner::ReadElfFunctionRanges(const uint64_t imageBase) const
+{
+	const auto layout = ReadElfLayout(process, imageBase);
+
+	const auto unwindSegment = std::ranges::find(layout.programHeaders, elfUnwindSegment, &ElfProgramHeader::type);
+	if (unwindSegment == layout.programHeaders.end())
+		return {};
+
+	const uint64_t headerAddress = imageBase + unwindSegment->virtualAddress - layout.firstLoadAddress;
+	const auto header = process.Read<ElfUnwindHeader>(headerAddress);
+
+	const bool knownEncoding = header.version == unwindHeaderVersion && header.framePointerEncoding == relativeSigned4Encoding &&
+	                           header.functionCountEncoding == unsigned4Encoding && header.tableEncoding == headerRelativeSigned4Encoding;
+
+	if (!knownEncoding)
+	{
+		Logger::Log(LogLevel::Warning, "SCANNER", "The ELF unwind table has an unknown layout; function bounds fall back to call targets");
+		return {};
+	}
+
+	std::vector<ElfUnwindEntry> entries(header.functionCount);
+
+	if (!process.Read(headerAddress + sizeof(ElfUnwindHeader), entries.data(), entries.size() * sizeof(ElfUnwindEntry)))
+		return {};
+
+	std::vector<uint64_t> starts;
+	starts.reserve(entries.size());
+
+	for (const auto& entry : entries)
+		starts.push_back(headerAddress + static_cast<int64_t>(entry.functionStart));
+
+	std::ranges::sort(starts);
+
+	const auto duplicates = std::ranges::unique(starts);
+	starts.erase(duplicates.begin(), duplicates.end());
+
+	std::vector<FunctionRange> ranges;
+	ranges.reserve(starts.size());
+
+	for (const auto& region : codeRegions)
+	{
+		const uint64_t regionEnd = region.start + region.bytes.size();
+
+		auto start = std::ranges::lower_bound(starts, region.start);
+
+		for (; start != starts.end() && *start < regionEnd; ++start)
+		{
+			const auto next = std::next(start);
+			const uint64_t functionEnd = next != starts.end() && *next < regionEnd ? *next : regionEnd;
+
+			ranges.push_back({ *start, functionEnd });
+		}
+	}
 
 	return ranges;
 }
