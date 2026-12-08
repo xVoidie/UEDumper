@@ -20,7 +20,31 @@
 	max-height: 680dp;
 }
 
+.dialog-config {
+	height: 90%;
+	max-height: 720dp;
+}
+
+.dialog-tall,
+.dialog-config {
+	box-shadow: var(--shadow) 0 8dp 24dp 0;
+}
+
+.dialog-config .dialog-body scrollbarvertical {
+	width: 6dp;
+}
+
+.dialog-config .dialog-body scrollbarvertical sliderbar {
+	margin: 1dp;
+	background-color: transparent;
+}
+
+.dialog-config .dialog-body:hover scrollbarvertical sliderbar {
+	background-color: var(--scrollbar);
+}
+
 .dialog-body {
+	flex: 1 1 auto;
 	min-height: 0;
 	overflow: auto;
 }

@@ -381,6 +381,7 @@
 }
 
 .dialog-head {
+	flex-shrink: 0;
 	padding: 14dp 16dp 12dp 18dp;
 	display: flex;
 	align-items: center;
@@ -401,6 +402,7 @@
 }
 
 .dialog-foot {
+	flex-shrink: 0;
 	padding: 12dp 16dp;
 	display: flex;
 	align-items: center;

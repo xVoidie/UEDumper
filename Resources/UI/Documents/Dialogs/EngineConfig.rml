@@ -1,6 +1,6 @@
 	<div class="layer" data-if="dialog == 'engine-config'">
 		<div class="shade" data-event-click="close_dialog"></div>
-		<div class="dialog dialog-medium">
+		<div class="dialog dialog-medium dialog-config">
 			<div class="dialog-head">
 				<h2>Engine config</h2>
 				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
