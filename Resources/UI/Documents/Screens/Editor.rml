@@ -51,12 +51,13 @@
 					</div>
 				</div>
 
-				<div class="viewer" data-if="has_tab">
+				<div id="entry-viewer" class="viewer" data-if="has_tab">
 					<div class="empty-state" data-if="entries.size == 0">
 						<h2>{{viewer_empty_title}}</h2>
 						<p>{{viewer_empty_text}}</p>
 					</div>
 
+					<div class="virtual-spacer" data-style-height="entries_top"></div>
 					<div class="entry" data-for="entry : entries">
 						<div class="entry-head">
 							<div class="entry-kind">
@@ -152,6 +153,7 @@
 									</div>
 								</div>
 							</div>
+							<button class="table-more" data-if="entry.more_text != ''" data-event-click="editor('open_object', entry.open_name)"><span>{{entry.more_text}}</span></button>
 						</div>
 
 						<div class="empty-inline" data-if="(entry.kind == 'class' || entry.kind == 'struct') &amp;&amp; entry.members.size == 0">{{entry.empty_text}}</div>
@@ -174,6 +176,7 @@
 									</div>
 								</div>
 							</div>
+							<button class="table-more" data-if="entry.more_text != ''" data-event-click="editor('open_object', entry.open_name)"><span>{{entry.more_text}}</span></button>
 						</div>
 
 						<div data-if="entry.kind == 'function'">
@@ -208,6 +211,7 @@
 							</div>
 						</div>
 					</div>
+					<div class="virtual-spacer" data-style-height="entries_bottom"></div>
 				</div>
 			</div>
 

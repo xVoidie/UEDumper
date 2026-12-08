@@ -6,13 +6,18 @@
 #include "Core/Export/SdkGenerator.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/VirtualList.hpp"
+#include "Apps/Desktop/Interface.hpp"
 
+#include <RmlUi/Core/ComputedValues.h>
+#include <RmlUi/Core/Context.h>
+#include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/StringUtilities.h>
 
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cmath>
 #include <format>
 #include <unordered_map>
 
@@ -121,6 +126,7 @@ namespace
 		std::vector<SegmentView> segments;
 		std::vector<MemberView> members;
 		Rml::String emptyText;
+		Rml::String moreText;
 		std::vector<EnumItemView> items;
 		std::vector<PrototypeLine> prototype;
 		std::vector<ParamView> params;
@@ -186,7 +192,19 @@ namespace
 	bool findEnabled = false;
 	Rml::String findCount;
 
+	constexpr size_t initialEntryCount = 12;
+	constexpr float minimumOverscan = 400.0f;
+
+	std::vector<EntryView> allEntries;
 	std::vector<EntryView> entries;
+	std::vector<float> entryHeights;
+	std::string entriesKey;
+	size_t firstEntry = 0;
+	size_t lastEntry = 0;
+	bool entriesChanged = false;
+	bool entriesScrollReset = false;
+	Rml::String entriesTop = "0px";
+	Rml::String entriesBottom = "0px";
 	Rml::String viewerEmptyTitle;
 	Rml::String viewerEmptyText;
 
@@ -307,6 +325,8 @@ namespace
 		return { .label = label, .value = value, .note = {}, .copyValue = copyValue, .copyToast = copyToast };
 	}
 
+	constexpr size_t listRowLimit = 50;
+
 	EntryView StructEntryView(const Workspace::Struct& structEntry, const Tab& tab, const bool standalone)
 	{
 		const auto chain = Workspace::SuperChain(structEntry);
@@ -352,6 +372,8 @@ namespace
 			}
 		}
 
+		const size_t shownMembers = standalone || !tab.find.empty() ? structEntry.members.size() : std::min(structEntry.members.size(), listRowLimit);
+
 		for (size_t index = 0; index < structEntry.members.size(); index++)
 		{
 			const auto& member = structEntry.members[index];
@@ -359,6 +381,9 @@ namespace
 
 			view.editedCount += member.edited ? 1 : 0;
 			view.missedCount += member.missed ? 1 : 0;
+
+			if (index >= shownMembers)
+				continue;
 
 			view.members.push_back({
 			    .index = static_cast<int>(index),
@@ -373,6 +398,9 @@ namespace
 			    .match = MemberMatches(member, tab.find),
 			});
 		}
+
+		if (shownMembers < structEntry.members.size())
+			view.moreText = std::format("Show all {} members", structEntry.members.size());
 
 		if (structEntry.members.empty())
 		{
@@ -403,13 +431,18 @@ namespace
 		view.details.push_back(Detail("Address", Workspace::ShortHex(enumEntry.address), Workspace::ShortHex(enumEntry.address), "Copied address"));
 		view.details.push_back(Detail("Enum index", "#" + std::to_string(enumEntry.index)));
 
-		for (size_t index = 0; index < enumEntry.items.size(); index++)
+		const size_t shownItems = standalone ? enumEntry.items.size() : std::min(enumEntry.items.size(), listRowLimit);
+
+		for (size_t index = 0; index < shownItems; index++)
 		{
 			const auto& item = enumEntry.items[index];
 			const bool isLast = index + 1 == enumEntry.items.size();
 
 			view.items.push_back({ item.name, std::to_string(item.value), isLast && item.name.ends_with("_MAX") });
 		}
+
+		if (shownItems < enumEntry.items.size())
+			view.moreText = std::format("Show all {} items", enumEntry.items.size());
 
 		return view;
 	}
@@ -525,9 +558,137 @@ namespace
 			tabViews.push_back({ tabs[index].packageName, static_cast<int>(index) == activeTabIndex });
 	}
 
+	float EstimateEntryHeight(const EntryView& entry)
+	{
+		constexpr float headerHeight = 220.0f;
+		constexpr float rowHeight = 28.0f;
+
+		const size_t rowCount = entry.members.size() + entry.items.size() + entry.params.size() + entry.prototype.size() + (entry.moreText.empty() ? 0 : 1);
+
+		return (headerHeight + rowHeight * static_cast<float>(rowCount)) * Interface::GetContext()->GetDensityIndependentPixelRatio();
+	}
+
+	void ShowEntries(const size_t first, const size_t last)
+	{
+		firstEntry = first;
+		lastEntry = last;
+
+		entries.assign(allEntries.begin() + static_cast<std::ptrdiff_t>(first), allEntries.begin() + static_cast<std::ptrdiff_t>(last));
+
+		float heightAbove = 0.0f;
+		float heightBelow = 0.0f;
+
+		for (size_t index = 0; index < entryHeights.size(); index++)
+		{
+			if (index < first)
+				heightAbove += entryHeights[index];
+			else if (index >= last)
+				heightBelow += entryHeights[index];
+		}
+
+		entriesTop = std::format("{}px", heightAbove);
+		entriesBottom = std::format("{}px", heightBelow);
+		entriesChanged = true;
+
+		State::Dirty("entries");
+		State::Dirty("entries_top");
+		State::Dirty("entries_bottom");
+	}
+
+	void UpdateEntryWindow()
+	{
+		auto* document = Interface::GetDocument();
+		auto* viewer = document ? document->GetElementById("entry-viewer") : nullptr;
+
+		if (!viewer || allEntries.empty())
+			return;
+
+		if (entriesScrollReset)
+		{
+			viewer->SetScrollTop(0.0f);
+			entriesScrollReset = false;
+		}
+
+		const float scrollTop = viewer->GetScrollTop();
+		float scrollAdjust = 0.0f;
+
+		if (!entriesChanged)
+		{
+			float position = 0.0f;
+
+			for (size_t index = 0; index < firstEntry; index++)
+				position += entryHeights[index];
+
+			size_t index = firstEntry;
+
+			for (int childIndex = 0; childIndex < viewer->GetNumChildren() && index < lastEntry; childIndex++)
+			{
+				auto* child = viewer->GetChild(childIndex);
+
+				if (!child->IsClassSet("entry") || child->GetComputedValues().display() == Rml::Style::Display::None)
+					continue;
+
+				const float height = child->GetBox().GetSize(Rml::BoxArea::Border).y;
+
+				if (height > 0.0f && std::abs(height - entryHeights[index]) > 0.5f)
+				{
+					if (position + entryHeights[index] <= scrollTop)
+						scrollAdjust += height - entryHeights[index];
+
+					entryHeights[index] = height;
+				}
+
+				position += entryHeights[index];
+				index++;
+			}
+		}
+
+		entriesChanged = false;
+
+		if (scrollAdjust != 0.0f)
+			viewer->SetScrollTop(scrollTop + scrollAdjust);
+
+		const float viewTop = scrollTop + scrollAdjust;
+		const float viewHeight = viewer->GetClientHeight();
+		const float overscan = std::max(viewHeight, minimumOverscan * Interface::GetContext()->GetDensityIndependentPixelRatio());
+
+		size_t first = allEntries.size() - 1;
+		size_t last = allEntries.size();
+		float position = 0.0f;
+
+		for (size_t index = 0; index < allEntries.size(); index++)
+		{
+			if (position + entryHeights[index] > viewTop - overscan)
+			{
+				first = index;
+				break;
+			}
+
+			position += entryHeights[index];
+		}
+
+		for (size_t index = first; index < allEntries.size(); index++)
+		{
+			if (position >= viewTop + viewHeight + overscan)
+			{
+				last = index;
+				break;
+			}
+
+			position += entryHeights[index];
+		}
+
+		last = std::max(last, first + 1);
+
+		if (first != firstEntry || last != lastEntry)
+			ShowEntries(first, last);
+	}
+
 	void RefreshViewer()
 	{
+		allEntries.clear();
 		entries.clear();
+		entriesChanged = true;
 		viewerEmptyTitle.clear();
 		viewerEmptyText.clear();
 
@@ -557,7 +718,7 @@ namespace
 			for (const auto& structEntry : structs)
 			{
 				if (!standalone || structEntry.name == tab->item)
-					entries.push_back(StructEntryView(structEntry, *tab, standalone));
+					allEntries.push_back(StructEntryView(structEntry, *tab, standalone));
 			}
 		}
 		else if (tab->kind == "enums")
@@ -565,7 +726,7 @@ namespace
 			for (const auto& enumEntry : packageEntry->enums)
 			{
 				if (!standalone || enumEntry.name == tab->item)
-					entries.push_back(EnumEntryView(enumEntry, standalone));
+					allEntries.push_back(EnumEntryView(enumEntry, standalone));
 			}
 		}
 		else
@@ -573,24 +734,44 @@ namespace
 			for (const auto& functionEntry : packageEntry->functions)
 			{
 				if (!standalone || functionEntry.key == tab->item)
-					entries.push_back(FunctionEntryView(functionEntry, standalone));
+					allEntries.push_back(FunctionEntryView(functionEntry, standalone));
 			}
 		}
 
 		int matchCount = 0;
 
-		for (const auto& entry : entries)
+		for (const auto& entry : allEntries)
 			matchCount += static_cast<int>(std::ranges::count_if(entry.members, [](const MemberView& member)
 			                                                     { return member.match; }));
 
 		findCount = tab->find.empty() ? "" : matchCount ? std::to_string(matchCount) + " found"
 		                                                : "None";
 
-		if (entries.empty())
+		if (allEntries.empty())
 		{
 			viewerEmptyTitle = "No " + Lowercase(KindLabel(tab->kind));
 			viewerEmptyText = tab->packageName + " has no " + Lowercase(KindLabel(tab->kind)) + ".";
 		}
+
+		const std::string key = tab->packageName + '\n' + tab->kind + '\n' + tab->item;
+
+		if (key != entriesKey || entryHeights.size() != allEntries.size())
+		{
+			entriesKey = key;
+			entryHeights.clear();
+
+			for (const auto& entry : allEntries)
+				entryHeights.push_back(EstimateEntryHeight(entry));
+
+			firstEntry = 0;
+			lastEntry = 0;
+			entriesScrollReset = true;
+		}
+
+		const size_t first = std::min(firstEntry, allEntries.size());
+		const size_t last = lastEntry > first ? std::min(lastEntry, allEntries.size()) : std::min(allEntries.size(), first + initialEntryCount);
+
+		ShowEntries(first, last);
 	}
 
 	void RefreshContents()
@@ -1226,6 +1407,7 @@ namespace
 			handle.RegisterMember("segments", &EntryView::segments);
 			handle.RegisterMember("members", &EntryView::members);
 			handle.RegisterMember("empty_text", &EntryView::emptyText);
+			handle.RegisterMember("more_text", &EntryView::moreText);
 			handle.RegisterMember("items", &EntryView::items);
 			handle.RegisterMember("prototype", &EntryView::prototype);
 			handle.RegisterMember("params", &EntryView::params);
@@ -1303,6 +1485,8 @@ void EditorWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("find_count", &findCount);
 
 	constructor.Bind("entries", &entries);
+	constructor.Bind("entries_top", &entriesTop);
+	constructor.Bind("entries_bottom", &entriesBottom);
 	constructor.Bind("viewer_empty_title", &viewerEmptyTitle);
 	constructor.Bind("viewer_empty_text", &viewerEmptyText);
 
@@ -1369,6 +1553,8 @@ void EditorWindow::Update(Rml::DataModelHandle model)
 
 		model.DirtyVariable("contents_rows");
 	}
+
+	UpdateEntryWindow();
 
 	if (model.IsVariableDirty("find_text"))
 	{

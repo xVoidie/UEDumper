@@ -427,6 +427,19 @@
 	padding-left: 12dp;
 }
 
+.table-more {
+	height: 28dp;
+	padding-left: 12dp;
+	display: flex;
+	align-items: center;
+	color: var(--fg-2);
+}
+
+.table-more:hover {
+	color: var(--fg);
+	text-decoration: underline;
+}
+
 .table-head {
 	height: 30dp;
 	line-height: 30dp;
