@@ -186,7 +186,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		for (const auto& name : unknownOverrides)
 			names += (names.empty() ? "" : ", ") + name;
 
-		return std::unexpected(std::format("Unknown member offsets in the engine config: {}", names));
+		Logger::Log(LogLevel::Warning, "ENGINE", "Ignored member offsets the dumper doesn't use or know: %s", names.c_str());
 	}
 
 	const int layoutNameOffset = offsets.object.namePrivate;
