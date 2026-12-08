@@ -1,6 +1,7 @@
 #pragma once
 
 #include <RmlUi/Core/DataModelHandle.h>
+#include <RmlUi/Core/Types.h>
 
 namespace LiveWindow
 {
@@ -15,4 +16,6 @@ namespace LiveWindow
 	void ToggleGuessClass();
 
 	void ClearClassCache();
+
+	void ResizeColumn(Rml::DataModelHandle model, const Rml::String& handleId, float mouseX);
 }

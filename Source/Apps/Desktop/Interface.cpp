@@ -64,6 +64,8 @@ namespace
 			case Rml::EventId::Drag:
 				if (event.GetTargetElement()->GetId() == "dock-resize")
 					LogWindow::ResizeDock(model, event.GetParameter<float>("mouse_y", 0.0f));
+				else if (event.GetTargetElement()->IsClassSet("column-resize"))
+					LiveWindow::ResizeColumn(model, event.GetTargetElement()->GetId(), event.GetParameter<float>("mouse_x", 0.0f));
 
 				break;
 

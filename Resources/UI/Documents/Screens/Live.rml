@@ -60,8 +60,10 @@
 
 				<div class="table-head live-head" data-if="has_inspector">
 					<span class="cell col-offset">Offset</span>
-					<span class="cell col-type">Type</span>
-					<span class="cell col-name">Name</span>
+					<span id="live-head-type" class="cell col-type" data-style-flex="type_column_flex">Type</span>
+					<div id="live-resize-type" class="column-resize"></div>
+					<span id="live-head-name" class="cell col-name" data-style-flex="name_column_flex">Name</span>
+					<div id="live-resize-name" class="column-resize"></div>
 					<span class="cell col-value">Value</span>
 				</div>
 
@@ -99,7 +101,7 @@
 
 						<div class="live-row" data-if="row.type == 'member'">
 							<span class="cell col-offset mono faint">{{row.offset}}</span>
-							<div class="cell col-type tree-cell mono">
+							<div class="cell col-type tree-cell mono" data-style-flex="type_column_flex">
 								<div class="indent" data-style-width="row.indent"></div>
 								<button class="twisty" data-if="row.has_twisty" data-class-expanded="row.expanded" data-event-click="live('toggle', row.key)">
 									<span class="icon icon-12">&#xf054;</span>
@@ -108,7 +110,7 @@
 								<span data-for="token : row.tokens" data-attr-class="'token-' + token.style">{{token.text}}</span>
 								<span class="faint" data-if="row.bit_suffix != ''">{{row.bit_suffix}}</span>
 							</div>
-							<span class="cell col-name" data-class-faint="row.name_faint">{{row.name}}</span>
+							<span class="cell col-name" data-class-faint="row.name_faint" data-style-flex="name_column_flex">{{row.name}}</span>
 							<div class="cell col-value value-cell">
 								<span class="pointer-value" data-if="row.value_kind == 'address' || row.value_kind == 'pointer'">{{row.value}}</span>
 								<input type="text" class="value-input container-filter" data-if="row.filterable" placeholder="Filter elements" data-attr-value="row.filter" data-event-change="live('filter_container', row.key, ev.value)"/>

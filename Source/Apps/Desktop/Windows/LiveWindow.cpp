@@ -222,6 +222,12 @@ namespace
 	constexpr float liveOverscanRows = 12.0f;
 	constexpr float fallbackViewerHeight = 1200.0f;
 
+	constexpr float minimumColumnWidth = 80.0f;
+	constexpr float maximumColumnWidth = 1600.0f;
+
+	Rml::String typeColumnFlex = "30 1 0dp";
+	Rml::String nameColumnFlex = "26 1 0dp";
+
 	std::vector<LiveRow> liveRows;
 	std::vector<LiveRow> visibleLiveRows;
 	size_t firstLiveRow = 0;
@@ -2369,6 +2375,8 @@ void LiveWindow::Bind(Rml::DataModelConstructor& constructor)
 
 	constructor.Bind("inspectors", &inspectorViews);
 	constructor.Bind("live_rows", &visibleLiveRows);
+	constructor.Bind("type_column_flex", &typeColumnFlex);
+	constructor.Bind("name_column_flex", &nameColumnFlex);
 	constructor.Bind("live_top", &liveTop);
 	constructor.Bind("live_bottom", &liveBottom);
 	constructor.Bind("guess_super_class", &guessSuperClass);
@@ -2514,6 +2522,31 @@ void LiveWindow::Update(Rml::DataModelHandle model)
 		RefreshInspectors();
 		State::Dirty("inspectors");
 	}
+}
+
+void LiveWindow::ResizeColumn(Rml::DataModelHandle model, const Rml::String& handleId, const float mouseX)
+{
+	const bool resizesType = handleId == "live-resize-type";
+
+	auto* document = Interface::GetDocument();
+	auto* headerCell = document ? document->GetElementById(resizesType ? "live-head-type" : "live-head-name") : nullptr;
+
+	if (!headerCell)
+		return;
+
+	const float pixelRatio = Interface::GetContext()->GetDensityIndependentPixelRatio();
+	const float horizontalPadding = headerCell->GetBox().GetEdge(Rml::BoxArea::Padding, Rml::BoxEdge::Left) + headerCell->GetBox().GetEdge(Rml::BoxArea::Padding, Rml::BoxEdge::Right);
+
+	const float requestedWidth = (mouseX - headerCell->GetAbsoluteLeft() - horizontalPadding) / pixelRatio;
+	const auto flex = std::format("0 0 {}dp", static_cast<int>(std::clamp(requestedWidth, minimumColumnWidth, maximumColumnWidth)));
+
+	auto& columnFlex = resizesType ? typeColumnFlex : nameColumnFlex;
+
+	if (columnFlex == flex)
+		return;
+
+	columnFlex = flex;
+	model.DirtyVariable(resizesType ? "type_column_flex" : "name_column_flex");
 }
 
 bool LiveWindow::Start()

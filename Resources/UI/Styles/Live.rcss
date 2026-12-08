@@ -32,6 +32,20 @@
 	padding-left: 4dp;
 }
 
+.column-resize {
+	width: 7dp;
+	margin: 0 -3dp;
+	align-self: stretch;
+	flex-shrink: 0;
+	cursor: resize;
+	drag: drag;
+}
+
+.column-resize:hover,
+.column-resize:active {
+	background-color: var(--accent-soft);
+}
+
 .live-head .col-value {
 	text-align: left;
 }
@@ -63,19 +77,20 @@
 }
 
 .live-row .col-type,
-.live-head .col-type {
-	flex: 30;
-}
-
+.live-head .col-type,
 .live-row .col-name,
 .live-head .col-name {
-	flex: 26;
+	min-width: 0;
+	overflow: hidden;
+	clip: always;
+	white-space: nowrap;
 }
 
 .live-row .col-value,
 .live-head .col-value {
 	width: auto;
 	flex: 44;
+	min-width: 0;
 	justify-content: flex-start;
 }
 
@@ -91,6 +106,7 @@
 	align-items: center;
 	gap: 6dp;
 	overflow: hidden;
+	clip: always;
 }
 
 .tree-cell span {
