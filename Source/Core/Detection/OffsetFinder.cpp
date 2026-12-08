@@ -725,7 +725,7 @@ namespace
 		return std::move(*objects);
 	}
 
-	std::optional<int> ScoreObjectArray(const Process& process, const uint64_t address, NamePool* names)
+	std::optional<std::pair<int, int32_t>> ScoreObjectArray(const Process& process, const uint64_t address, NamePool* names)
 	{
 		const auto objects = ReadObjectArray(process, address);
 		if (!objects)
@@ -756,12 +756,12 @@ namespace
 				resolvedNames.insert(std::move(name));
 		}
 
-		return (startsWithCoreUObject ? 100000 : 0) + vtableHits * 100 + static_cast<int>(resolvedNames.size());
+		return std::pair((startsWithCoreUObject ? 100000 : 0) + vtableHits * 100 + static_cast<int>(resolvedNames.size()), objects->Count());
 	}
 
 	std::optional<uint64_t> SearchObjectArray(const ModuleImage& image, const std::unordered_map<uint64_t, int>& references, NamePool* names)
 	{
-		std::optional<std::pair<int, uint64_t>> best;
+		std::optional<std::pair<std::pair<int, int32_t>, uint64_t>> best;
 
 		const auto consider = [&](const uint64_t address)
 		{

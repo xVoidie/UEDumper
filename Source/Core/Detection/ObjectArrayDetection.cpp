@@ -214,7 +214,7 @@ bool ObjectArrayDetection::DetectItemLayout(const Process& process, const uint64
 
 	std::optional<Candidate> best;
 
-	for (const int stride : { 8, 16, 24, 32 })
+	for (const int stride : { 8, 16, 20, 24, 32 })
 	{
 		for (const int objectOffset : { 0, 8, 16 })
 		{
