@@ -216,7 +216,7 @@
 			</div>
 
 			<div class="contents">
-				<div class="pane-head" data-if="!has_tab">
+				<div class="pane-head pane-head-bar" data-if="!has_tab">
 					<div class="pane-title"><span>Package contents</span></div>
 				</div>
 				<div class="list-empty" data-if="!has_tab">Open a package to see its classes, structs, functions and enums.</div>

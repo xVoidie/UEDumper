@@ -32,6 +32,13 @@
 	border-bottom: 1dp var(--line);
 }
 
+.pane-head-bar {
+	height: 36dp;
+	padding-top: 0;
+	padding-bottom: 0;
+	justify-content: center;
+}
+
 .pane-title {
 	height: 22dp;
 	padding: 0 2dp;
