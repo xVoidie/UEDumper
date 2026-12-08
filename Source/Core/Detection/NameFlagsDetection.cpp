@@ -20,7 +20,7 @@ void NameFlagsDetection::DetectNameFlags(const Process& process, const std::vect
 	int outerAfterEightBytes = 0;
 	int outerAfterSixteenBytes = 0;
 	int matchingSecondIndex = 0;
-	int smallSecondValue = 0;
+	int nonzeroSecondValue = 0;
 
 	for (const auto objectAddress : objects)
 	{
@@ -46,8 +46,8 @@ void NameFlagsDetection::DetectNameFlags(const Process& process, const std::vect
 		if (firstIndex == secondValue)
 			matchingSecondIndex++;
 
-		if (secondValue >= 1 && secondValue <= 4)
-			smallSecondValue++;
+		if (secondValue != 0)
+			nonzeroSecondValue++;
 	}
 
 	const bool secondIsDisplayIndex = matchingSecondIndex * 2 > sampleCount;
@@ -73,7 +73,7 @@ void NameFlagsDetection::DetectNameFlags(const Process& process, const std::vect
 	}
 	else
 	{
-		outlineNumber = smallSecondValue < std::max(1, sampleCount * 3 / 100);
+		outlineNumber = nonzeroSecondValue < std::max(1, sampleCount / 100);
 	}
 
 	if (casePreserving != features.casePreservingName || outlineNumber != features.outlineNumber)
