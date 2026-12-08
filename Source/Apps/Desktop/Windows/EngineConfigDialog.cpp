@@ -479,6 +479,11 @@ void EngineConfigDialog::Open()
 	State::OpenDialog("engine-config");
 }
 
+bool EngineConfigDialog::IsFinding()
+{
+	return findJob.valid();
+}
+
 void EngineConfigDialog::Update()
 {
 	if (!findJob.valid() || findJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)

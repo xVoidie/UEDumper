@@ -377,6 +377,20 @@ void Session::PublishDump()
 	});
 }
 
+void Session::CloseProject()
+{
+	engine.reset();
+	database.Clear();
+	loadedNames.clear();
+	hasDump = false;
+	dumpGeneration++;
+
+	config = EngineConfig();
+	configPath.clear();
+	configSource = ConfigSource::None;
+	projectDirectory.clear();
+}
+
 void Session::Shutdown()
 {
 	CancelJob();

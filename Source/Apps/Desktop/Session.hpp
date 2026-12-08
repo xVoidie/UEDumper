@@ -75,5 +75,7 @@ namespace Session
 
 	void PublishDump();
 
+	void CloseProject();
+
 	void Shutdown();
 }

@@ -24,6 +24,12 @@
 					<button class="menu-item" data-attrif-disabled="!has_engine" data-event-click="menu_action('generate_gobjects')"><span>Generate GObjects dump</span></button>
 					<button class="menu-item" data-attrif-disabled="!has_engine" data-event-click="menu_action('generate_vtables')"><span>Generate vtable dump</span></button>
 				</div>
+				<div data-if="screen != 'start' || process_found || project_created" class="menu-group">
+					<div class="menu-separator"></div>
+					<button class="menu-item" data-attrif-disabled="screen == 'live' || screen == 'dumping'" data-event-click="menu_action('close_project')">
+						<span>Close project</span><span class="hint">Detach</span>
+					</button>
+				</div>
 			</div>
 		</div>
 

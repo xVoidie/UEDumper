@@ -19,6 +19,7 @@
 #include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
+#include "Apps/Desktop/Windows/HelloWindow.hpp"
 #include "Apps/Desktop/Windows/LiveWindow.hpp"
 #include "Apps/Desktop/Windows/LogWindow.hpp"
 #include "Apps/Desktop/Windows/Palette.hpp"
@@ -279,12 +280,38 @@ namespace
 		State::SetScreen("editor");
 	}
 
+	void CloseProject()
+	{
+		if (Session::IsBusy() || EngineConfigDialog::IsFinding())
+		{
+			State::ShowToast("Wait for the running task to finish");
+			return;
+		}
+
+		Session::CloseProject();
+		Workspace::Clear();
+		EditorWindow::Reset();
+		HelloWindow::Reset();
+
+		State::process.reset();
+		State::projectName.clear();
+		State::projectCreated = false;
+		State::offline = false;
+
+		Logger::Log(LogLevel::Info, "PROJECT", "Closed the project and detached from the game");
+
+		State::SetScreen("start");
+		State::Model().DirtyAllVariables();
+	}
+
 	void RunMenuAction(const Rml::String& action)
 	{
 		if (action == "load_project")
 			ProjectPicker::Open();
 		else if (action == "save_project")
 			SaveProject();
+		else if (action == "close_project")
+			CloseProject();
 		else if (action == "generate_sdk")
 			GenerateSdk(FeatureFlags::Sdk::Stable, "Generating SDK");
 		else if (action == "generate_internal_sdk")

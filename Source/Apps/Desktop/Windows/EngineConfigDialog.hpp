@@ -9,4 +9,6 @@ namespace EngineConfigDialog
 	void Open();
 
 	void Update();
+
+	[[nodiscard]] bool IsFinding();
 }

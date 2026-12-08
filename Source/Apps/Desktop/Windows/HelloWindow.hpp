@@ -11,4 +11,6 @@ namespace HelloWindow
 	void Update(Rml::DataModelHandle model);
 
 	void AttachProcess(uint32_t processId);
+
+	void Reset();
 }

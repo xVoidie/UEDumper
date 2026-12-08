@@ -168,6 +168,14 @@ void HelloWindow::Update(Rml::DataModelHandle model)
 		model.DirtyVariable("process_placeholder");
 }
 
+void HelloWindow::Reset()
+{
+	projectInput.clear();
+	projectError.clear();
+	processValue.clear();
+	processError.clear();
+}
+
 void HelloWindow::AttachProcess(const uint32_t processId)
 {
 	auto attached = Process::Attach(processId);
