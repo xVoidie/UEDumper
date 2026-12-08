@@ -37,7 +37,7 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | `Source/Core/Reflection` | The dumped model: `Package`, `Struct`, `Member`, `Enum`, `Function`, `FieldType`, and `Database`, which links types across packages, fills gaps with padding members and tracks user overrides |
 | `Source/Core/Dump` | `PackageGenerator` (walks GObjects into the database), `TypeResolver` (property to C++ type), predefined structs, the FName and struct definition dumps, and `DumpProgress` for progress and cancelling |
 | `Source/Core/Export` | SDK, MDK and Dumpspace generators with the package sorter and the shared `BasicType` definitions |
-| `Source/Core/Live` | Live editor backend: `LiveMemory` (refreshed memory blocks), `ValueReader` and value views, container readers, layouts and the `StructGraph` path finder |
+| `Source/Core/Live` | Live editor backend: `LiveMemory` (refreshed memory blocks), `ValueReader` and value views, container readers and layouts |
 | `Source/Core/Project` | `ProjectFile`: saves and loads `.uedproj` projects with the engine config, names and packages |
 | `Source/Script` | `ScriptEngine`: Lua state and the time limit. `ProcessBindings` (the `Process` table), `DecryptionScript` (loads the `[Decryption]` hooks), `GameBindings` (game objects typed by the dump) and `GameTypes` (member lookup shared with the exporter) |
 | `Source/Script/Export` | `LuaSyntax` (parser for the exportable subset) and `CppExporter` (type checks a script against the dump and writes MDK or internal SDK C++) |

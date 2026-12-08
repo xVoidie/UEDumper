@@ -33,7 +33,8 @@
 
 					<div class="search-paths">
 						<div class="empty-inline" data-if="!search_has_paths">Pick a class or member to see how to reach it from <span class="mono">{{inspector_name}}</span>.</div>
-						<div class="empty-inline" data-if="search_has_paths &amp;&amp; path_views.size == 0">No path from {{inspector_class}} to {{search_target}}.</div>
+						<div class="empty-inline" data-if="search_has_paths &amp;&amp; !path_search_running &amp;&amp; path_views.size == 0">No live path from {{inspector_class}} to {{search_target}} within 5 levels.</div>
+						<div class="empty-inline faint" data-if="search_has_paths &amp;&amp; search_status != ''">{{search_status}}</div>
 
 						<div class="paths" data-if="search_has_paths">
 							<div class="path" data-for="path, pathIndex : path_views">

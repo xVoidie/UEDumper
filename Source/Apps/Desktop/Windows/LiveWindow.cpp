@@ -8,7 +8,6 @@
 #include "Apps/Desktop/Workspace.hpp"
 #include "Core/Base/Logger.hpp"
 #include "Core/Live/LiveMemory.hpp"
-#include "Core/Live/StructGraph.hpp"
 #include "Core/Live/Values.hpp"
 #include "Core/Objects/UClass.hpp"
 
@@ -116,6 +115,27 @@ namespace
 	{
 		const Reflection::Member* member = nullptr;
 		Reflection::Struct* target = nullptr;
+		int index = -1;
+	};
+
+	struct SearchNode
+	{
+		uint64_t address = 0;
+		Reflection::Struct* structure = nullptr;
+		std::vector<Hop> hops;
+	};
+
+	struct PathSearch
+	{
+		bool running = false;
+		Reflection::Struct* target = nullptr;
+		const Reflection::Member* targetMember = nullptr;
+		uint64_t rootAddress = 0;
+		std::deque<SearchNode> queue;
+		std::unordered_map<const Reflection::Member*, std::unordered_set<uint64_t>> visitedByRoute;
+		std::unordered_map<const Reflection::Member*, size_t> pathsByRoute;
+		std::set<std::pair<const Reflection::Member*, uint64_t>> foundTargets;
+		size_t checkedObjects = 0;
 	};
 
 	struct HopView
@@ -271,14 +291,25 @@ namespace
 	Rml::String pickedObjectClass = "—";
 	uint64_t pickedObject = 0;
 
-	Live::StructGraph structGraph;
 	Rml::String searchQuery;
 	std::vector<ResultGroup> resultGroups;
 	Rml::String searchTargetStruct;
 	Rml::String searchTargetMember;
 	bool searchHasPaths = false;
 	int expandedPath = 0;
+	constexpr size_t maximumFoundPaths = 12;
+	constexpr size_t maximumPathsPerRoute = 2;
+	constexpr size_t maximumPathHops = 5;
+	constexpr size_t maximumSearchObjects = 200000;
+	constexpr int32_t maximumSearchElements = 8192;
+	constexpr int maximumSearchBlock = 0x10000;
+	constexpr uint64_t minimumUserAddress = 0x10000;
+	constexpr uint64_t maximumUserAddress = 0x7FFFFFFFFFFF;
+	constexpr auto searchSliceTime = std::chrono::milliseconds(8);
+
 	std::vector<std::vector<Hop>> foundPaths;
+	PathSearch pathSearch;
+	Rml::String searchStatus;
 	std::vector<PathView> pathViews;
 
 	Inspector* ActiveInspector()
@@ -1372,8 +1403,8 @@ namespace
 		liveEngine = nullptr;
 		structsByPath.clear();
 		runtimeClassCache.clear();
-		structGraph.Clear();
 		foundPaths.clear();
+		pathSearch = {};
 		objectAddresses.clear();
 		objectsRead = 0;
 		objectEntries.clear();
@@ -1400,113 +1431,11 @@ namespace
 		return target;
 	}
 
-	void BuildGraph(Reflection::Struct* root)
-	{
-		structGraph.Clear();
-		structGraph.AddNode(root);
-
-		std::deque<Reflection::Struct*> queue{ root };
-		std::unordered_set<const Reflection::Struct*> visited{ root };
-
-		while (!queue.empty())
-		{
-			auto* node = queue.front();
-			queue.pop_front();
-
-			for (auto* owner : SuperChain(node))
-			{
-				for (const auto& member : owner->definedMembers)
-				{
-					if (member.missed)
-						continue;
-
-					auto* target = EdgeTarget(member);
-					if (!target)
-						continue;
-
-					structGraph.AddEdge({ owner, member.name }, target);
-
-					if (visited.insert(target).second)
-						queue.push_back(target);
-				}
-			}
-		}
-	}
-
 	bool ReachesTarget(Reflection::Struct* structure, const Reflection::Struct* target)
 	{
 		const auto chain = SuperChain(structure);
 
 		return std::ranges::find(chain, target) != chain.end();
-	}
-
-	std::vector<std::vector<Hop>> FindPaths(Reflection::Struct* root, const Reflection::Struct* target)
-	{
-		constexpr size_t maximumPaths = 8;
-		constexpr size_t maximumHops = 6;
-		constexpr int maximumVisits = 3;
-
-		struct QueueEntry
-		{
-			Reflection::Struct* node = nullptr;
-			std::vector<Hop> hops;
-		};
-
-		std::vector<std::vector<Hop>> paths;
-
-		if (ReachesTarget(root, target))
-			paths.emplace_back();
-
-		const auto& edges = structGraph.Edges();
-		std::deque<QueueEntry> queue{ { root, {} } };
-		std::unordered_map<const Reflection::Struct*, int> visits;
-
-		while (!queue.empty() && paths.size() < maximumPaths)
-		{
-			auto current = std::move(queue.front());
-			queue.pop_front();
-
-			if (!current.hops.empty() && ReachesTarget(current.node, target))
-			{
-				paths.push_back(std::move(current.hops));
-				continue;
-			}
-
-			if (current.hops.size() >= maximumHops)
-				continue;
-
-			for (auto* owner : SuperChain(current.node))
-			{
-				for (const auto& member : owner->definedMembers)
-				{
-					const auto destinations = edges.find({ owner, member.name });
-					if (destinations == edges.end())
-						continue;
-
-					for (auto* next : destinations->second)
-					{
-						const bool alreadyVisited = next == root || std::ranges::any_of(current.hops, [next](const Hop& hop)
-						                                                                { return hop.target == next; });
-
-						if (alreadyVisited)
-							continue;
-
-						auto& visitCount = visits[next];
-						if (visitCount >= maximumVisits)
-							continue;
-
-						visitCount++;
-
-						auto hops = current.hops;
-						hops.push_back({ &member, next });
-
-						queue.push_back({ next, std::move(hops) });
-					}
-				}
-			}
-		}
-
-		return paths;
 	}
 
 	Workspace::Member ViewMember(const Reflection::Member& member)
@@ -1532,37 +1461,50 @@ namespace
 		if (!ActiveInspector() || query.empty())
 			return;
 
-		for (const auto* structure : structGraph.Nodes())
+		std::vector<ResultGroup> memberMatches;
+
+		for (const auto& package : Session::Database().Packages())
 		{
-			ResultGroup group{
-				.structName = structure->cppName,
-				.kind = structure->isClass ? "class" : "struct",
-				.selected = searchTargetStruct == structure->cppName && searchTargetMember.empty(),
-			};
-
-			for (const auto& member : structure->definedMembers)
+			for (const auto& structure : package.classes)
 			{
-				if (member.missed || Rml::StringUtilities::ToLower(member.name).find(query) == std::string::npos)
-					continue;
+				ResultGroup group{
+					.structName = structure.cppName,
+					.kind = "class",
+					.selected = searchTargetStruct == structure.cppName && searchTargetMember.empty(),
+				};
 
-				const auto view = ViewMember(member);
+				for (const auto& member : structure.definedMembers)
+				{
+					if (member.missed || Rml::StringUtilities::ToLower(member.name).find(query) == std::string::npos)
+						continue;
 
-				group.members.push_back({
-				    .name = member.name,
-				    .offset = "+" + Workspace::Hex(view.offset),
-				    .kind = Workspace::MemberKind(view),
-				    .type = view.type,
-				    .selected = searchTargetStruct == structure->cppName && searchTargetMember == member.name,
-				});
+					const auto view = ViewMember(member);
+
+					group.members.push_back({
+					    .name = member.name,
+					    .offset = "+" + Workspace::Hex(view.offset),
+					    .kind = Workspace::MemberKind(view),
+					    .type = view.type,
+					    .selected = searchTargetStruct == structure.cppName && searchTargetMember == member.name,
+					});
+				}
+
+				if (Rml::StringUtilities::ToLower(structure.cppName).find(query) != std::string::npos)
+					resultGroups.push_back(std::move(group));
+				else if (!group.members.empty())
+					memberMatches.push_back(std::move(group));
+
+				if (resultGroups.size() >= maximumGroups)
+					return;
 			}
+		}
 
-			const bool nameMatches = Rml::StringUtilities::ToLower(structure->cppName).find(query) != std::string::npos;
-
-			if (nameMatches || !group.members.empty())
-				resultGroups.push_back(std::move(group));
-
+		for (auto& group : memberMatches)
+		{
 			if (resultGroups.size() >= maximumGroups)
-				break;
+				return;
+
+			resultGroups.push_back(std::move(group));
 		}
 	}
 
@@ -1573,6 +1515,18 @@ namespace
 		return type.kind == PropertyKind::ObjectProperty;
 	}
 
+	const Reflection::Member* SearchTargetMember()
+	{
+		const auto* targetStruct = FindStruct(searchTargetStruct);
+
+		if (!targetStruct || searchTargetMember.empty())
+			return nullptr;
+
+		const auto found = std::ranges::find(targetStruct->definedMembers, searchTargetMember, &Reflection::Member::name);
+
+		return found == targetStruct->definedMembers.end() ? nullptr : &*found;
+	}
+
 	void RefreshPaths()
 	{
 		pathViews.clear();
@@ -1581,15 +1535,7 @@ namespace
 		if (!inspector || !searchHasPaths)
 			return;
 
-		const Reflection::Member* targetMember = nullptr;
-
-		if (const auto* targetStruct = FindStruct(searchTargetStruct); targetStruct && !searchTargetMember.empty())
-		{
-			const auto found = std::ranges::find(targetStruct->definedMembers, searchTargetMember, &Reflection::Member::name);
-
-			if (found != targetStruct->definedMembers.end())
-				targetMember = &*found;
-		}
+		const auto* targetMember = SearchTargetMember();
 
 		for (size_t pathIndex = 0; pathIndex < foundPaths.size(); pathIndex++)
 		{
@@ -1598,12 +1544,12 @@ namespace
 			PathView view{
 				.title = std::format("Path {}", pathIndex + 1),
 				.via = inspector->name,
-				.levels = std::format("{} {}", hops.size(), hops.size() == 1 ? "level" : "levels"),
+				.levels = std::format("{}{} {}", hops.empty() ? "" : hops.back().target->cppName + " · ", hops.size(), hops.size() == 1 ? "level" : "levels"),
 				.expanded = expandedPath == static_cast<int>(pathIndex),
 			};
 
 			for (const auto& hop : hops)
-				view.via += " → " + hop.member->name + (hop.member->type.kind == PropertyKind::ArrayProperty ? "[i]" : "");
+				view.via += " → " + hop.member->name + (hop.index >= 0 ? std::format("[{}]", hop.index) : "");
 
 			if (targetMember)
 				view.via += " → " + targetMember->name;
@@ -1615,7 +1561,7 @@ namespace
 				view.hops.push_back({
 				    .depth = static_cast<int>(hopIndex) + 1,
 				    .tokens = Workspace::TypeTokens(hop.member->type.ToCpp(false)),
-				    .member = hop.member->name,
+				    .member = hop.member->name + (hop.index >= 0 ? std::format("[{}]", hop.index) : ""),
 				    .offset = "+" + Workspace::Hex(static_cast<uint64_t>(hop.member->offset)),
 				    .className = hop.target->cppName,
 				    .inspectable = IsPointerHop(*hop.member),
@@ -1630,12 +1576,191 @@ namespace
 				    .tokens = Workspace::TypeTokens(targetMember->type.ToCpp(false)),
 				    .member = targetMember->name,
 				    .offset = "+" + Workspace::Hex(static_cast<uint64_t>(targetMember->offset)),
+				    .inspectable = targetMember->type.kind == PropertyKind::ObjectProperty,
 				    .last = true,
 				});
 			}
 
 			pathViews.push_back(std::move(view));
 		}
+	}
+
+	Reflection::Struct* RuntimeStruct(const uint64_t objectAddress)
+	{
+		const auto className = RuntimeClassName(objectAddress);
+
+		return className.empty() ? nullptr : FindStruct(className);
+	}
+
+	bool TargetMemberIsSet(const uint64_t objectAddress)
+	{
+		const auto* member = pathSearch.targetMember;
+
+		if (!member || member->type.kind != PropertyKind::ObjectProperty)
+			return true;
+
+		return liveEngine->GetProcess().Read<uint64_t>(objectAddress + static_cast<uint64_t>(member->offset)) != 0;
+	}
+
+	void QueueSearchChild(const SearchNode& parent, const Reflection::Member& member, const uint64_t childAddress, const int index)
+	{
+		if (childAddress < minimumUserAddress || childAddress > maximumUserAddress || childAddress == pathSearch.rootAddress)
+			return;
+
+		const auto* route = parent.hops.empty() ? &member : parent.hops.front().member;
+
+		if (pathSearch.pathsByRoute[route] >= maximumPathsPerRoute)
+			return;
+
+		auto& visited = pathSearch.visitedByRoute[route];
+
+		if (visited.contains(childAddress))
+			return;
+
+		auto* childStructure = RuntimeStruct(childAddress);
+		if (!childStructure)
+			return;
+
+		pathSearch.checkedObjects++;
+
+		if (!ReachesTarget(childStructure, pathSearch.target))
+			visited.insert(childAddress);
+
+		auto hops = parent.hops;
+		hops.push_back({ &member, childStructure, index });
+
+		pathSearch.queue.push_back({ childAddress, childStructure, std::move(hops) });
+	}
+
+	void ExpandSearchNode(const SearchNode& node)
+	{
+		const auto& process = liveEngine->GetProcess();
+		const int blockSize = std::min(StructSize(*node.structure), maximumSearchBlock);
+
+		if (blockSize <= 0)
+			return;
+
+		std::vector<std::byte> block(static_cast<size_t>(blockSize));
+
+		if (!process.Read(node.address, block.data(), block.size()))
+			return;
+
+		const auto readBlock = [&block]<typename T>(const int offset, T& value)
+		{
+			if (offset < 0 || static_cast<size_t>(offset) + sizeof(T) > block.size())
+				return false;
+
+			std::memcpy(&value, block.data() + offset, sizeof(T));
+			return true;
+		};
+
+		for (auto* owner : SuperChain(node.structure))
+		{
+			for (const auto& member : owner->definedMembers)
+			{
+				if (member.missed || !IsPointerHop(member) || !EdgeTarget(member))
+					continue;
+
+				uint64_t pointer = 0;
+
+				if (!readBlock(member.offset, pointer))
+					continue;
+
+				if (member.type.kind != PropertyKind::ArrayProperty)
+				{
+					QueueSearchChild(node, member, pointer, -1);
+					continue;
+				}
+
+				int32_t count = 0;
+
+				if (!pointer || !readBlock(member.offset + 8, count) || count <= 0)
+					continue;
+
+				std::vector<uint64_t> elements(static_cast<size_t>(std::min(count, maximumSearchElements)));
+
+				if (!process.Read(pointer, elements.data(), elements.size() * sizeof(uint64_t)))
+					continue;
+
+				for (size_t index = 0; index < elements.size(); index++)
+					QueueSearchChild(node, member, elements[index], static_cast<int>(index));
+			}
+		}
+	}
+
+	void FinishPathSearch()
+	{
+		searchStatus = std::format("Checked {} live objects", Workspace::FormatCount(static_cast<int64_t>(pathSearch.checkedObjects)));
+
+		pathSearch.running = false;
+		pathSearch.queue.clear();
+		pathSearch.visitedByRoute.clear();
+		pathSearch.pathsByRoute.clear();
+		pathSearch.foundTargets.clear();
+	}
+
+	void StepPathSearch()
+	{
+		const auto deadline = Clock::now() + searchSliceTime;
+		const size_t previousPathCount = foundPaths.size();
+
+		while (!pathSearch.queue.empty() && foundPaths.size() < maximumFoundPaths && Clock::now() < deadline)
+		{
+			auto node = std::move(pathSearch.queue.front());
+			pathSearch.queue.pop_front();
+
+			if (!node.hops.empty() && ReachesTarget(node.structure, pathSearch.target))
+			{
+				const auto* route = node.hops.front().member;
+				auto& routePaths = pathSearch.pathsByRoute[route];
+
+				if (routePaths < maximumPathsPerRoute && TargetMemberIsSet(node.address) && pathSearch.foundTargets.emplace(route, node.address).second)
+				{
+					foundPaths.push_back(std::move(node.hops));
+					routePaths++;
+				}
+
+				continue;
+			}
+
+			const bool routeFull = !node.hops.empty() && pathSearch.pathsByRoute[node.hops.front().member] >= maximumPathsPerRoute;
+
+			if (node.hops.size() < maximumPathHops && !routeFull)
+				ExpandSearchNode(node);
+		}
+
+		const bool finished = pathSearch.queue.empty() || foundPaths.size() >= maximumFoundPaths || pathSearch.checkedObjects >= maximumSearchObjects;
+
+		if (finished)
+			FinishPathSearch();
+		else
+			searchStatus = std::format("Searching live objects, {} checked", Workspace::FormatCount(static_cast<int64_t>(pathSearch.checkedObjects)));
+
+		if (foundPaths.size() != previousPathCount)
+		{
+			RefreshPaths();
+			State::Dirty("path_views");
+		}
+
+		State::Dirty("search_status");
+		State::Dirty("path_search_running");
+	}
+
+	void StartPathSearch(const uint64_t rootAddress, Reflection::Struct* root, Reflection::Struct* target, const Reflection::Member* targetMember)
+	{
+		pathSearch = {};
+		pathSearch.target = target;
+		pathSearch.targetMember = targetMember;
+		foundPaths.clear();
+
+		if (ReachesTarget(root, target) && TargetMemberIsSet(rootAddress))
+			foundPaths.emplace_back();
+
+		pathSearch.rootAddress = rootAddress;
+		pathSearch.queue.push_back({ rootAddress, root, {} });
+		pathSearch.running = true;
+
+		searchStatus = "Searching live objects";
 	}
 
 	uint64_t ResolveHopAddress(const std::vector<Hop>& hops, const size_t hopIndex)
@@ -1649,17 +1774,20 @@ namespace
 
 		for (size_t index = 0; index <= hopIndex && index < hops.size() && address; index++)
 		{
-			const auto& member = *hops[index].member;
+			const auto& hop = hops[index];
+			const auto& member = *hop.member;
 			auto fieldAddress = address + static_cast<uint64_t>(member.offset);
 			const auto* type = &member.type;
 
 			if (type->kind == PropertyKind::ArrayProperty && type->subTypes.size() == 1)
 			{
 				const auto header = Live::ReadArrayHeader(process, fieldAddress);
-				if (!header || header->count <= 0)
+				const int elementIndex = std::max(hop.index, 0);
+
+				if (!header || header->count <= elementIndex)
 					return 0;
 
-				fieldAddress = header->data;
+				fieldAddress = header->data + static_cast<uint64_t>(elementIndex) * sizeof(uint64_t);
 				type = &type->subTypes[0];
 			}
 
@@ -2039,14 +2167,14 @@ namespace
 		if (!root)
 			return;
 
-		BuildGraph(root);
-
 		searchQuery.clear();
 		searchTargetStruct.clear();
 		searchTargetMember.clear();
 		searchHasPaths = false;
 		expandedPath = 0;
 		foundPaths.clear();
+		pathSearch = {};
+		searchStatus.clear();
 
 		RefreshSearchResults();
 		RefreshPaths();
@@ -2058,17 +2186,34 @@ namespace
 	void PickTarget(const Rml::String& structName, const Rml::String& memberName)
 	{
 		const auto* inspector = ActiveInspector();
-		auto* root = inspector ? FindStruct(inspector->className) : nullptr;
-		const auto* target = FindStruct(structName);
+		if (!inspector || !inspector->address || !liveEngine)
+			return;
+
+		auto* root = RuntimeStruct(inspector->address);
+		auto* target = FindStruct(structName);
+
+		if (!root)
+			root = FindStruct(inspector->className);
 
 		if (!root || !target)
 			return;
 
+		const Reflection::Member* targetMember = nullptr;
+
+		if (!memberName.empty())
+		{
+			const auto found = std::ranges::find(target->definedMembers, memberName, &Reflection::Member::name);
+
+			if (found != target->definedMembers.end())
+				targetMember = &*found;
+		}
+
 		searchTargetStruct = structName;
 		searchTargetMember = memberName;
 		expandedPath = 0;
-		foundPaths = FindPaths(root, target);
 		searchHasPaths = true;
+
+		StartPathSearch(inspector->address, root, target, targetMember);
 
 		RefreshSearchResults();
 		RefreshPaths();
@@ -2081,11 +2226,28 @@ namespace
 			return;
 
 		const auto& hops = foundPaths[static_cast<size_t>(pathIndex)];
-		if (hopIndex < 0 || hopIndex >= static_cast<int>(hops.size()))
+		const auto* targetMember = SearchTargetMember();
+		const bool inspectsTarget = targetMember && hopIndex == static_cast<int>(hops.size());
+
+		if (hopIndex < 0 || (hopIndex >= static_cast<int>(hops.size()) && !inspectsTarget))
 			return;
 
-		const auto address = ResolveHopAddress(hops, static_cast<size_t>(hopIndex));
-		const auto& memberName = hops[static_cast<size_t>(hopIndex)].member->name;
+		uint64_t address = 0;
+		std::string memberName;
+
+		if (inspectsTarget)
+		{
+			const auto* inspector = ActiveInspector();
+			const auto ownerAddress = hops.empty() ? (inspector ? inspector->address : 0) : ResolveHopAddress(hops, hops.size() - 1);
+
+			address = ownerAddress && liveEngine ? liveEngine->GetProcess().Read<uint64_t>(ownerAddress + static_cast<uint64_t>(targetMember->offset)) : 0;
+			memberName = targetMember->name;
+		}
+		else
+		{
+			address = ResolveHopAddress(hops, static_cast<size_t>(hopIndex));
+			memberName = hops[static_cast<size_t>(hopIndex)].member->name;
+		}
 
 		if (!address)
 		{
@@ -2420,6 +2582,9 @@ void LiveWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("search_query", &searchQuery);
 	constructor.Bind("result_groups", &resultGroups);
 	constructor.Bind("search_has_paths", &searchHasPaths);
+	constructor.Bind("search_status", &searchStatus);
+	constructor.BindFunc("path_search_running", [](Rml::Variant& value)
+	                     { value = pathSearch.running; });
 	constructor.Bind("search_target", &searchTargetStruct);
 	constructor.Bind("path_views", &pathViews);
 
@@ -2490,6 +2655,14 @@ void LiveWindow::Update(Rml::DataModelHandle model)
 		StopLive();
 		RefreshAll();
 		return;
+	}
+
+	if (pathSearch.running)
+	{
+		if (State::dialog == "live-search")
+			StepPathSearch();
+		else
+			FinishPathSearch();
 	}
 
 	if (State::screen != "live" || !ActiveInspector())
