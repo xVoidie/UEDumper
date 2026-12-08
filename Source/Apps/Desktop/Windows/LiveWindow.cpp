@@ -1,5 +1,6 @@
 #include "Apps/Desktop/Windows/LiveWindow.hpp"
 
+#include "Apps/Desktop/Interface.hpp"
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/VirtualList.hpp"
@@ -11,6 +12,8 @@
 #include "Core/Live/Values.hpp"
 #include "Core/Objects/UClass.hpp"
 
+#include <RmlUi/Core/Context.h>
+#include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/StringUtilities.h>
 
@@ -69,7 +72,7 @@ namespace
 	{
 		Rml::String type;
 		Rml::String key;
-		Rml::String indent;
+		Rml::String indent = "0dp";
 		Rml::String offset;
 		bool hasTwisty = false;
 		bool expanded = false;
@@ -85,7 +88,7 @@ namespace
 		Rml::String detail;
 		Rml::String numberType;
 		std::vector<OptionView> options;
-		Rml::String selectWidth;
+		Rml::String selectWidth = "auto";
 		std::vector<VectorField> fields;
 		Rml::String color = "transparent";
 		bool filterable = false;
@@ -176,7 +179,9 @@ namespace
 	};
 
 	constexpr int indentStep = 18;
-	constexpr int maximumDepth = 12;
+	constexpr int deepIndentStep = 6;
+	constexpr int fullIndentDepth = 16;
+	constexpr int maximumDepth = 48;
 	constexpr int maximumSuperDepth = 64;
 	constexpr int maximumBlockSize = 0x100000;
 	constexpr int shownContainerElements = 20;
@@ -212,7 +217,18 @@ namespace
 	Clock::time_point nextTickTime;
 
 	std::vector<InspectorView> inspectorViews;
+	constexpr float liveRowHeight = 28.0f;
+	constexpr float superRowHeight = 30.0f;
+	constexpr float liveOverscanRows = 12.0f;
+	constexpr float fallbackViewerHeight = 1200.0f;
+
 	std::vector<LiveRow> liveRows;
+	std::vector<LiveRow> visibleLiveRows;
+	size_t firstLiveRow = 0;
+	size_t lastLiveRow = 0;
+	bool liveRowsChanged = false;
+	Rml::String liveTop = "0dp";
+	Rml::String liveBottom = "0dp";
 	Rml::String inspectorName;
 	Rml::String inspectorClass;
 	Rml::String inspectorKind;
@@ -269,7 +285,10 @@ namespace
 
 	Rml::String IndentStyle(const int depth)
 	{
-		return std::format("{}dp", depth * indentStep);
+		const int fullDepth = std::min(depth, fullIndentDepth);
+		const int deepDepth = std::max(depth - fullIndentDepth, 0);
+
+		return std::format("{}dp", fullDepth * indentStep + deepDepth * deepIndentStep);
 	}
 
 	std::string Lowercase(std::string text)
@@ -1245,7 +1264,9 @@ namespace
 
 	void DirtyRows()
 	{
-		for (const auto* name : { "live_rows", "inspector_name", "inspector_class", "inspector_kind", "inspector_origin", "inspector_address" })
+		liveRowsChanged = true;
+
+		for (const auto* name : { "inspector_name", "inspector_class", "inspector_kind", "inspector_origin", "inspector_address" })
 			State::Dirty(name);
 	}
 
@@ -1265,10 +1286,66 @@ namespace
 		return std::ranges::equal(first, second, sameRow);
 	}
 
+	void ShowVisibleLiveRows()
+	{
+		auto* document = Interface::GetDocument();
+		auto* viewer = document ? document->GetElementById("live-viewer") : nullptr;
+
+		const float pixelRatio = Interface::GetContext()->GetDensityIndependentPixelRatio();
+		const bool hasViewport = viewer && viewer->GetClientHeight() > 0.0f;
+
+		const float scrollTop = hasViewport ? viewer->GetScrollTop() / pixelRatio : 0.0f;
+		const float viewHeight = hasViewport ? viewer->GetClientHeight() / pixelRatio : fallbackViewerHeight;
+		const float overscan = liveOverscanRows * liveRowHeight;
+
+		size_t first = liveRows.size();
+		size_t last = liveRows.size();
+		float heightAbove = 0.0f;
+		float heightBelow = 0.0f;
+		float position = 0.0f;
+
+		for (size_t index = 0; index < liveRows.size(); index++)
+		{
+			const float height = liveRows[index].type == "super" ? superRowHeight : liveRowHeight;
+
+			if (position + height <= scrollTop - overscan)
+				heightAbove += height;
+			else if (position >= scrollTop + viewHeight + overscan)
+				heightBelow += height;
+			else
+			{
+				first = std::min(first, index);
+				last = index + 1;
+			}
+
+			position += height;
+		}
+
+		if (first > last)
+			first = last;
+
+		if (!liveRowsChanged && first == firstLiveRow && last == lastLiveRow)
+			return;
+
+		liveRowsChanged = false;
+		firstLiveRow = first;
+		lastLiveRow = last;
+
+		visibleLiveRows.assign(liveRows.begin() + static_cast<std::ptrdiff_t>(first), liveRows.begin() + static_cast<std::ptrdiff_t>(last));
+		liveTop = std::format("{}dp", heightAbove);
+		liveBottom = std::format("{}dp", heightBelow);
+
+		State::Dirty("live_rows");
+		State::Dirty("live_top");
+		State::Dirty("live_bottom");
+	}
+
 	void RefreshAll()
 	{
 		RefreshRows();
 		RefreshInspectors();
+
+		liveRowsChanged = true;
 
 		State::Model().DirtyAllVariables();
 	}
@@ -2024,7 +2101,7 @@ namespace
 			expanded.insert(key);
 
 		RefreshRows();
-		State::Dirty("live_rows");
+		liveRowsChanged = true;
 	}
 
 	Rml::String ArgumentString(const Rml::VariantList& arguments, const size_t index)
@@ -2059,7 +2136,7 @@ namespace
 			return;
 
 		RefreshRows();
-		State::Dirty("live_rows");
+		liveRowsChanged = true;
 	}
 
 	void LiveAction(Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& arguments)
@@ -2081,7 +2158,7 @@ namespace
 			containerLimits.erase(key);
 
 			RefreshRows();
-			State::Dirty("live_rows");
+			liveRowsChanged = true;
 		}
 		else if (action == "select_inspector")
 		{
@@ -2291,7 +2368,9 @@ void LiveWindow::Bind(Rml::DataModelConstructor& constructor)
 	RegisterTypes(constructor);
 
 	constructor.Bind("inspectors", &inspectorViews);
-	constructor.Bind("live_rows", &liveRows);
+	constructor.Bind("live_rows", &visibleLiveRows);
+	constructor.Bind("live_top", &liveTop);
+	constructor.Bind("live_bottom", &liveBottom);
 	constructor.Bind("guess_super_class", &guessSuperClass);
 	constructor.BindFunc("has_inspector", [](Rml::Variant& value)
 	                     { value = ActiveInspector() != nullptr; });
@@ -2390,6 +2469,9 @@ void LiveWindow::Update(Rml::DataModelHandle model)
 		objectRowsChanged = false;
 		model.DirtyVariable("object_rows");
 	}
+
+	if (!editingValue)
+		ShowVisibleLiveRows();
 
 	if (!liveMemory)
 		return;

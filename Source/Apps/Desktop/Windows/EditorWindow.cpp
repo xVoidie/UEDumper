@@ -120,7 +120,7 @@ namespace
 		std::vector<Rml::String> flags;
 		std::vector<DetailView> details;
 		bool hasLayout = false;
-		Rml::String inheritedWidth;
+		Rml::String inheritedWidth = "0%";
 		Rml::String inheritedLabel;
 		Rml::String sizeLabel;
 		std::vector<SegmentView> segments;

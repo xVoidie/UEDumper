@@ -65,7 +65,8 @@
 					<span class="cell col-value">Value</span>
 				</div>
 
-				<div class="viewer" data-if="has_inspector">
+				<div id="live-viewer" class="viewer" data-if="has_inspector">
+					<div class="virtual-spacer" data-style-height="live_top"></div>
 					<div data-for="row : live_rows">
 						<div class="live-row super-row" data-if="row.type == 'super'">
 							<span class="cell col-offset"></span>
@@ -141,6 +142,7 @@
 							</div>
 						</div>
 					</div>
+					<div class="virtual-spacer" data-style-height="live_bottom"></div>
 				</div>
 			</div>
 		</div>
