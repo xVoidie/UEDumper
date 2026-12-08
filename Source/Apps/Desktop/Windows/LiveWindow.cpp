@@ -220,6 +220,7 @@ namespace
 	Engine* liveEngine = nullptr;
 	std::unordered_map<std::string, const Reflection::Struct*> structsByPath;
 	std::unordered_map<uint64_t, std::string> runtimeClassCache;
+	std::unordered_map<const Reflection::Struct*, bool> structEdgeCache;
 	std::set<uint64_t> heldBlocks;
 	std::set<uint64_t> usedBlocks;
 	bool blocksPending = false;
@@ -1403,6 +1404,7 @@ namespace
 		liveEngine = nullptr;
 		structsByPath.clear();
 		runtimeClassCache.clear();
+		structEdgeCache.clear();
 		foundPaths.clear();
 		pathSearch = {};
 		objectAddresses.clear();
@@ -1513,6 +1515,41 @@ namespace
 		const auto& type = member.type.kind == PropertyKind::ArrayProperty && member.type.subTypes.size() == 1 ? member.type.subTypes[0] : member.type;
 
 		return type.kind == PropertyKind::ObjectProperty;
+	}
+
+	int SearchElementStride(const Reflection::FieldType& elementType)
+	{
+		if (elementType.kind != PropertyKind::StructProperty)
+			return static_cast<int>(sizeof(uint64_t));
+
+		return reader->GetLayout().TypeSize(elementType);
+	}
+
+	bool HasObjectEdges(Reflection::Struct* structure)
+	{
+		const auto [cached, inserted] = structEdgeCache.try_emplace(structure, false);
+		if (!inserted)
+			return cached->second;
+
+		auto& hasEdges = cached->second;
+
+		for (auto* owner : SuperChain(structure))
+		{
+			for (const auto& member : owner->definedMembers)
+			{
+				auto* edgeTarget = member.missed ? nullptr : EdgeTarget(member);
+				if (!edgeTarget)
+					continue;
+
+				if (IsPointerHop(member) || HasObjectEdges(edgeTarget))
+				{
+					hasEdges = true;
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	const Reflection::Member* SearchTargetMember()
@@ -1632,6 +1669,19 @@ namespace
 		pathSearch.queue.push_back({ childAddress, childStructure, std::move(hops) });
 	}
 
+	void QueueSearchStruct(const SearchNode& parent, const Reflection::Member& member, Reflection::Struct* structure, const uint64_t structAddress, const int index)
+	{
+		const auto* route = parent.hops.empty() ? &member : parent.hops.front().member;
+
+		if (pathSearch.pathsByRoute[route] >= maximumPathsPerRoute)
+			return;
+
+		auto hops = parent.hops;
+		hops.push_back({ &member, structure, index });
+
+		pathSearch.queue.push_back({ structAddress, structure, std::move(hops) });
+	}
+
 	void ExpandSearchNode(const SearchNode& node)
 	{
 		const auto& process = liveEngine->GetProcess();
@@ -1657,6 +1707,8 @@ namespace
 		struct RankedMember
 		{
 			const Reflection::Member* member = nullptr;
+			Reflection::Struct* edgeTarget = nullptr;
+			bool isPointer = false;
 			bool isArray = false;
 			int closeness = -1;
 		};
@@ -1668,14 +1720,18 @@ namespace
 		{
 			for (const auto& member : owner->definedMembers)
 			{
-				auto* declaredClass = member.missed || !IsPointerHop(member) ? nullptr : EdgeTarget(member);
-				if (!declaredClass)
+				auto* edgeTarget = member.missed ? nullptr : EdgeTarget(member);
+				if (!edgeTarget)
 					continue;
 
-				const auto inChain = std::ranges::find(targetChain, declaredClass);
-				const int closeness = inChain == targetChain.end() ? -1 : static_cast<int>(inChain - targetChain.begin());
+				const bool isPointer = IsPointerHop(member);
+				if (!isPointer && !HasObjectEdges(edgeTarget))
+					continue;
 
-				members.push_back({ &member, member.type.kind == PropertyKind::ArrayProperty, closeness });
+				const auto inChain = std::ranges::find(targetChain, edgeTarget);
+				const int closeness = !isPointer || inChain == targetChain.end() ? -1 : static_cast<int>(inChain - targetChain.begin());
+
+				members.push_back({ &member, edgeTarget, isPointer, member.type.kind == PropertyKind::ArrayProperty, closeness });
 			}
 		}
 
@@ -1685,12 +1741,19 @@ namespace
 		for (const auto& ranked : members)
 		{
 			const auto& member = *ranked.member;
+
+			if (!ranked.isArray && !ranked.isPointer)
+			{
+				QueueSearchStruct(node, member, ranked.edgeTarget, node.address + static_cast<uint64_t>(member.offset), -1);
+				continue;
+			}
+
 			uint64_t pointer = 0;
 
 			if (!readBlock(member.offset, pointer))
 				continue;
 
-			if (member.type.kind != PropertyKind::ArrayProperty)
+			if (!ranked.isArray)
 			{
 				QueueSearchChild(node, member, pointer, -1);
 				continue;
@@ -1701,7 +1764,22 @@ namespace
 			if (!pointer || !readBlock(member.offset + 8, count) || count <= 0)
 				continue;
 
-			std::vector<uint64_t> elements(static_cast<size_t>(std::min(count, maximumSearchElements)));
+			const auto elementCount = std::min(count, maximumSearchElements);
+
+			if (!ranked.isPointer)
+			{
+				const auto stride = SearchElementStride(member.type.subTypes[0]);
+
+				if (stride <= 0 || stride > Live::maxContainerElementSize || pointer < minimumUserAddress || pointer > maximumUserAddress)
+					continue;
+
+				for (int32_t index = 0; index < elementCount; index++)
+					QueueSearchStruct(node, member, ranked.edgeTarget, pointer + static_cast<uint64_t>(index) * static_cast<uint64_t>(stride), index);
+
+				continue;
+			}
+
+			std::vector<uint64_t> elements(static_cast<size_t>(elementCount));
 
 			if (!process.Read(pointer, elements.data(), elements.size() * sizeof(uint64_t)))
 				continue;
@@ -1810,7 +1888,7 @@ namespace
 				if (!header || header->count <= elementIndex)
 					return 0;
 
-				fieldAddress = header->data + static_cast<uint64_t>(elementIndex) * sizeof(uint64_t);
+				fieldAddress = header->data + static_cast<uint64_t>(elementIndex) * static_cast<uint64_t>(SearchElementStride(type->subTypes[0]));
 				type = &type->subTypes[0];
 			}
 
