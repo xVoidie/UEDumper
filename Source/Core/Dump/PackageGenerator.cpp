@@ -184,7 +184,8 @@ namespace
 			function.flags = nativeFunction.FunctionFlags();
 			function.functionFlags = TypeResolver::FunctionFlagsString(function.flags);
 			function.parmsSize = nativeFunction.ParmsSize();
-			function.binaryOffset = nativeFunction.NativeFunction() - moduleBase;
+			const auto nativeCode = nativeFunction.NativeFunction();
+			function.binaryOffset = engine.GetProcess().IsInsideMainModule(nativeCode) ? nativeCode - moduleBase : 0;
 
 			for (const auto& property : nativeFunction.Properties())
 			{
