@@ -2006,7 +2006,7 @@ namespace CppExporter
 
 		constexpr const char* SdkGetWorld = R"(	inline UWorld* GetWorld()
 	{
-		const auto worldPointerAddress = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + Offsets::GWorld;
+		const auto worldPointerAddress = static_cast<uintptr_t>(SDKDecryption::Memory::BaseAddress()) + Offsets::GWorld;
 
 		SDKDecryption::Initialize();
 
@@ -2066,8 +2066,7 @@ namespace CppExporter
 		}
 		else
 		{
-			runtime += "#include \"../SDK.h\"\n#include \"../SDK/Decryption.h\"\n#include \"../SDK/Offsets.h\"\n\n";
-			runtime += "#ifndef WIN32_LEAN_AND_MEAN\n#define WIN32_LEAN_AND_MEAN\n#endif\n\n#ifndef NOMINMAX\n#define NOMINMAX\n#endif\n\n#include <windows.h>\n";
+			runtime += "#include \"../SDK.h\"\n#include \"../SDK/Decryption.h\"\n#include \"../SDK/Offsets.h\"\n";
 			runtime += runtimeIncludes;
 			runtime += "\nnamespace ScriptRuntime\n{\n";
 			runtime += SdkGetWorld;

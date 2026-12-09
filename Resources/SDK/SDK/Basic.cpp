@@ -2,11 +2,16 @@
 #include "Decryption.h"
 #include "Offsets.h"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <string>
 
+#ifdef _WIN32
 extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleW(const wchar_t* moduleName);
+#else
+#include <link.h>
+#endif
 
 namespace
 {
@@ -16,9 +21,40 @@ namespace
 	constexpr int legacyElementsPerChunk = 0x4000;
 	constexpr int legacyNameLength = 1024;
 
+#ifdef _WIN32
+	uintptr_t FindImageBase()
+	{
+		return reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+	}
+#else
+	uintptr_t FindImageBase()
+	{
+		uintptr_t imageBase = 0;
+
+		dl_iterate_phdr(
+		    [](dl_phdr_info* module, size_t, void* result)
+		    {
+			    uintptr_t lowestSegment = UINTPTR_MAX;
+
+			    for (int index = 0; index < module->dlpi_phnum; index++)
+			    {
+				    if (module->dlpi_phdr[index].p_type == PT_LOAD)
+					    lowestSegment = std::min<uintptr_t>(lowestSegment, module->dlpi_phdr[index].p_vaddr & ~uintptr_t{ 0xFFF });
+			    }
+
+			    *static_cast<uintptr_t*>(result) = module->dlpi_addr + lowestSegment;
+
+			    return 1;
+		    },
+		    &imageBase);
+
+		return imageBase;
+	}
+#endif
+
 	uintptr_t ImageBase()
 	{
-		static const auto imageBase = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+		static const auto imageBase = FindImageBase();
 
 		return imageBase;
 	}

@@ -99,7 +99,7 @@
 <li>Generated files
 <ul>
 <li><strong>SDK</strong>: headers with every type and the functions as commented signatures.</li>
-<li><strong>Internal SDK</strong>: a CMake project for a DLL inside the game (Windows only; <code>build.sh</code> cross-compiles with MinGW-w64, <code>build.bat</code> uses MSVC). Every function is callable and goes through ProcessEvent, with its parameter struct checked by <code>static_assert</code>. <code>SDK/Basic.cpp</code> adds <code>FindObject</code>, <code>GetName</code>, <code>IsA</code> and <code>FName::ToString</code>.</li>
+<li><strong>Internal SDK</strong>: a CMake project for a library loaded inside the game: a DLL for Windows games (<code>build.sh</code> cross-compiles with MinGW-w64, <code>build.bat</code> uses MSVC) or a shared object for native Linux games (<code>build.sh --linux</code>). Every function is callable and goes through ProcessEvent, with its parameter struct checked by <code>static_assert</code>. <code>SDK/Basic.cpp</code> adds <code>FindObject</code>, <code>GetName</code>, <code>IsA</code> and <code>FName::ToString</code>.</li>
 <li><strong>MDK</strong>: a CMake project with the MDK library, the generated packages and an <code>MDKTest</code> program that attaches to the game and prints the world, the actors, the player and its location.</li>
 <li><strong>Dumpspace</strong>: the JSON files for <a href="https://dumpspace.spuckwaffel.com">Dumpspace</a>, with the engine config and decryption script for an optional config upload.</li>
 <li><strong>IDA mappings</strong>: <code>IDAMappings/mappings.idmap</code> with every type, the globals, the vtables and the native function of every UFunction, for the IDA exec-functions importer plugin.</li>

@@ -144,17 +144,28 @@ public:
 		definedStruct.name = "FString";
 		definedStruct.definition =
 		    R"(
-struct FString : public TArray<wchar_t>
+#ifdef _WIN32
+using FStringChar = wchar_t;
+#else
+using FStringChar = char16_t;
+#endif
+
+struct FString : public TArray<FStringChar>
 {
     inline FString() {};
 
-    FString(const wchar_t* other)
+    FString(const FStringChar* other)
     {
-        Max = Count = *other ? static_cast<int32_t>(std::wcslen(other)) + 1 : 0;
+        int32_t length = 0;
+
+        while (other[length])
+            length++;
+
+        Max = Count = length ? length + 1 : 0;
 
         if (Count)
         {
-            Data = const_cast<wchar_t*>(other);
+            Data = const_cast<FStringChar*>(other);
         }
     };
 
@@ -163,20 +174,50 @@ struct FString : public TArray<wchar_t>
         return Data != nullptr;
     }
 
-    inline const wchar_t* c_str() const
+    inline const FStringChar* c_str() const
     {
         return Data;
     }
 
     std::string ToString() const
     {
-        const auto length = std::wcslen(Data);
+        std::string text;
 
-        std::string str(length, '\0');
+        for (int32_t index = 0; Data && index < Count && Data[index]; index++)
+        {
+            uint32_t codePoint = static_cast<uint16_t>(Data[index]);
 
-        std::use_facet<std::ctype<wchar_t>>(std::locale()).narrow(Data, Data + length, '?', &str[0]);
+            const bool isSurrogatePair = codePoint >= 0xD800 && codePoint < 0xDC00 && index + 1 < Count && static_cast<uint16_t>(Data[index + 1]) >= 0xDC00 &&
+                                         static_cast<uint16_t>(Data[index + 1]) < 0xE000;
 
-        return str;
+            if (isSurrogatePair)
+                codePoint = 0x10000 + ((codePoint - 0xD800) << 10) + (static_cast<uint16_t>(Data[++index]) - 0xDC00);
+
+            if (codePoint < 0x80)
+            {
+                text += static_cast<char>(codePoint);
+            }
+            else if (codePoint < 0x800)
+            {
+                text += static_cast<char>(0xC0 | (codePoint >> 6));
+                text += static_cast<char>(0x80 | (codePoint & 0x3F));
+            }
+            else if (codePoint < 0x10000)
+            {
+                text += static_cast<char>(0xE0 | (codePoint >> 12));
+                text += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F));
+                text += static_cast<char>(0x80 | (codePoint & 0x3F));
+            }
+            else
+            {
+                text += static_cast<char>(0xF0 | (codePoint >> 18));
+                text += static_cast<char>(0x80 | ((codePoint >> 12) & 0x3F));
+                text += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F));
+                text += static_cast<char>(0x80 | (codePoint & 0x3F));
+            }
+        }
+
+        return text;
     }
 };
 )";
@@ -505,7 +546,7 @@ struct FScriptMulticastDelegate
 class FTextData {
 public:
     char pad_0x0000[0x28];  //0x0000
-    wchar_t* Name;          //0x0028
+    char16_t* Name;         //0x0028
     int32_t Length;         //0x0030
 
 };

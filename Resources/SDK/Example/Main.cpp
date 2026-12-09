@@ -1,10 +1,14 @@
 #include "SDK.h"
 
+#include <fstream>
+
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-
-#include <fstream>
+#else
+#include <thread>
+#endif
 
 namespace
 {
@@ -20,7 +24,7 @@ namespace
 		}
 	}
 
-	DWORD WINAPI Run(LPVOID module)
+	void WriteLog()
 	{
 		std::ofstream log("SDKExample.log");
 
@@ -33,8 +37,15 @@ namespace
 		}
 
 		LogEngineVersion<UKismetSystemLibrary>(log);
+	}
+}
 
-		log.close();
+#ifdef _WIN32
+namespace
+{
+	DWORD WINAPI Run(LPVOID module)
+	{
+		WriteLog();
 
 		FreeLibraryAndExitThread(static_cast<HMODULE>(module), 0);
 	}
@@ -52,3 +63,9 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID)
 
 	return TRUE;
 }
+#else
+__attribute__((constructor)) static void Start()
+{
+	std::thread(WriteLog).detach();
+}
+#endif

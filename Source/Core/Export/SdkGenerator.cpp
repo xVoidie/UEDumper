@@ -114,6 +114,35 @@ namespace SdkGenerator
 			return escaped;
 		}
 
+		bool IsIdentifierCharacter(const char character)
+		{
+			return std::isalnum(static_cast<unsigned char>(character)) || character == '_';
+		}
+
+		std::string QualifyTypeNamedLike(const std::string& type, const std::string& memberName)
+		{
+			std::string qualified;
+			size_t position = 0;
+
+			for (auto found = type.find(memberName); found != std::string::npos; found = type.find(memberName, position))
+			{
+				const size_t end = found + memberName.size();
+
+				const bool startsName = found == 0 || (!IsIdentifierCharacter(type[found - 1]) && type[found - 1] != ':');
+				const bool endsName = end == type.size() || !IsIdentifierCharacter(type[end]);
+
+				qualified += type.substr(position, found - position);
+
+				if (startsName && endsName)
+					qualified += "::";
+
+				qualified += memberName;
+				position = end;
+			}
+
+			return qualified + type.substr(position);
+		}
+
 		std::string DefaultObjectPath(const std::string& classPath)
 		{
 			const auto nameStart = classPath.find_last_of('.');
@@ -744,7 +773,7 @@ namespace SdkGenerator
 					}
 
 					const std::string name = field.arrayDim > 1 ? std::format("{}[{}]", field.name, field.arrayDim) : field.name;
-					const std::string declaration = std::format("{:<50} {};", field.type, name);
+					const std::string declaration = std::format("{:<50} {};", QualifyTypeNamedLike(field.type, field.name), name);
 
 					stream << std::format("\t\t{:<110} // 0x{:04X}   (0x{:04X})", declaration, field.offset, field.size) << std::endl;
 
@@ -893,7 +922,7 @@ namespace SdkGenerator
 
 						usedNames.push_back(name);
 
-						std::string memberType = member.type.ToCpp();
+						std::string memberType = QualifyTypeNamedLike(member.type.ToCpp(), name);
 
 						if (member.type.clickable && IsMemberUndefined(member))
 						{
