@@ -40,6 +40,10 @@ else ()
     target_compile_options(sdk PRIVATE -w)
 endif ()
 
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(sdk PRIVATE -fno-reorder-blocks-and-partition)
+endif ()
+
 add_library(SDKExample SHARED Example/Main.cpp)
 
 target_link_libraries(SDKExample PRIVATE sdk)

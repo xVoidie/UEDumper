@@ -26,6 +26,16 @@ namespace Reflection
 			return std::string(BasicTypes::UInt8);
 		}
 
+		int MembersEnd(const Struct& structure)
+		{
+			int end = 0;
+
+			for (const auto& member : structure.definedMembers)
+				end = std::max(end, member.offset + (member.isBit ? 1 : member.size));
+
+			return end;
+		}
+
 		Package* OwningPackage(const TypeInfo& info)
 		{
 			switch (info.kind)
@@ -266,7 +276,23 @@ namespace Reflection
 
 		auto& members = structure.definedMembers;
 
-		if (members.empty())
+		size_t firstOwned = 0;
+
+		if (structure.inherited && !structure.supers.empty())
+		{
+			const int superSize = structure.supers.front()->maxSize;
+
+			while (firstOwned < members.size() && members[firstOwned].offset < superSize)
+				firstOwned++;
+
+			if (firstOwned > 0)
+			{
+				Logger::Log(LogLevel::Warning, "CORE", "%s: %zu members overlap the members of %s and are left out of the layout", structure.cppName.c_str(), firstOwned,
+				            structure.supers.front()->cppName.c_str());
+			}
+		}
+
+		if (members.size() == firstOwned)
 		{
 			if (structure.inherited && !structure.supers.empty())
 			{
@@ -287,12 +313,12 @@ namespace Reflection
 		{
 			const auto* superStruct = structure.supers.front();
 
-			if (superStruct->maxSize < members.front().offset)
+			if (superStruct->maxSize < members[firstOwned].offset)
 			{
 				if (superStruct->maxSize == 0 && superStruct->fullName == objectStructFullName)
 					Logger::Log(LogLevel::Error, "ENGINECORE", "%s maxSize is zero! SDK for %s may not work correctly!", superStruct->fullName.c_str(), structure.fullName.c_str());
 
-				addUnknownMember(superStruct->maxSize, members.front().offset, 8);
+				addUnknownMember(superStruct->maxSize, members[firstOwned].offset, 8);
 			}
 		}
 		else if (members.front().offset != 0)
@@ -300,7 +326,7 @@ namespace Reflection
 			addUnknownMember(0, members.front().offset, 7);
 		}
 
-		for (size_t index = 0; index + 1 < members.size(); index++)
+		for (size_t index = firstOwned; index + 1 < members.size(); index++)
 		{
 			auto& currentMember = members[index];
 			const auto& nextMember = members[index + 1];
@@ -360,6 +386,15 @@ namespace Reflection
 	void Database::Finish()
 	{
 		typeInfos.clear();
+
+		for (auto& package : packages)
+		{
+			for (auto& structure : package.structs)
+				structure.maxSize = structure.size;
+
+			for (auto& structure : package.classes)
+				structure.maxSize = structure.size;
+		}
 
 		std::unordered_map<std::string, Enum*> enumLookup;
 		std::unordered_map<std::string, int> enumSizes;
@@ -497,8 +532,13 @@ namespace Reflection
 
 					superStruct->superOfOthers.push_back(structure);
 
-					if (!structure->definedMembers.empty() && structure->definedMembers.front().offset < superStruct->maxSize)
-						superStruct->maxSize = structure->definedMembers.front().offset;
+					if (!structure->definedMembers.empty())
+					{
+						const int firstOffset = structure->definedMembers.front().offset;
+
+						if (firstOffset < superStruct->maxSize && firstOffset >= MembersEnd(*superStruct))
+							superStruct->maxSize = firstOffset;
+					}
 				}
 
 				if (!structure->supers.empty())

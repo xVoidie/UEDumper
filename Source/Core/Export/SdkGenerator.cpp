@@ -119,28 +119,40 @@ namespace SdkGenerator
 			return std::isalnum(static_cast<unsigned char>(character)) || character == '_';
 		}
 
-		std::string QualifyTypeNamedLike(const std::string& type, const std::string& memberName)
+		std::string QualifyTypeNames(const std::string& type, const std::unordered_set<std::string>& memberNames)
 		{
+			if (memberNames.empty())
+				return type;
+
 			std::string qualified;
-			size_t position = 0;
+			size_t index = 0;
 
-			for (auto found = type.find(memberName); found != std::string::npos; found = type.find(memberName, position))
+			while (index < type.size())
 			{
-				const size_t end = found + memberName.size();
+				if (!IsIdentifierCharacter(type[index]))
+				{
+					qualified += type[index++];
+					continue;
+				}
 
-				const bool startsName = found == 0 || (!IsIdentifierCharacter(type[found - 1]) && type[found - 1] != ':');
-				const bool endsName = end == type.size() || !IsIdentifierCharacter(type[end]);
+				size_t end = index;
 
-				qualified += type.substr(position, found - position);
+				while (end < type.size() && IsIdentifierCharacter(type[end]))
+					end++;
 
-				if (startsName && endsName)
+				const auto word = type.substr(index, end - index);
+
+				const bool isName = !std::isdigit(static_cast<unsigned char>(word.front()));
+				const bool isQualified = index > 0 && type[index - 1] == ':';
+
+				if (isName && !isQualified && memberNames.contains(word))
 					qualified += "::";
 
-				qualified += memberName;
-				position = end;
+				qualified += word;
+				index = end;
 			}
 
-			return qualified + type.substr(position);
+			return qualified;
 		}
 
 		std::string DefaultObjectPath(const std::string& classPath)
@@ -416,6 +428,18 @@ namespace SdkGenerator
 				return usedNames;
 			}
 
+			static std::unordered_set<std::string> MemberNamesInScope(const Reflection::Struct& structure)
+			{
+				std::unordered_set<std::string> names;
+
+				for (const auto* super : structure.supers)
+					names.insert_range(EmittedMemberNames(*super));
+
+				names.insert_range(EmittedMemberNames(structure));
+
+				return names;
+			}
+
 			static std::string UniqueName(const std::string& baseName, std::unordered_set<std::string>& usedNames)
 			{
 				std::string name = baseName.empty() ? "Parameter" : baseName;
@@ -457,14 +481,14 @@ namespace SdkGenerator
 				return cursor <= function.parmsSize;
 			}
 
-			FunctionPlan PlanFunction(const Reflection::Struct& structure, const Reflection::Function& function, std::unordered_set<std::string>& usedFunctionNames) const
+			FunctionPlan PlanFunction(const Reflection::Struct& structure, const Reflection::Function& function, const std::unordered_set<std::string>& memberNames, std::unordered_set<std::string>& usedFunctionNames) const
 			{
 				FunctionPlan plan;
 				plan.function = &function;
 				plan.name = UniqueName(Identifier::Sanitize(function.cppName), usedFunctionNames);
 				plan.parametersStruct = Identifier::Sanitize(structure.cppName) + "_" + plan.name;
 				plan.isStatic = (function.flags & StaticFunctionFlag) != 0;
-				plan.returnType = function.returnType.ToCpp();
+				plan.returnType = QualifyTypeNames(function.returnType.ToCpp(), memberNames);
 
 				std::unordered_set<std::string> usedParameterNames{ "functionObject", "functionParameters", "defaultObject" };
 
@@ -472,7 +496,7 @@ namespace SdkGenerator
 				{
 					ParameterPlan parameterPlan;
 					parameterPlan.name = UniqueName(Identifier::Sanitize(parameter.name), usedParameterNames);
-					parameterPlan.storageType = parameter.type.ToCpp();
+					parameterPlan.storageType = QualifyTypeNames(parameter.type.ToCpp(), memberNames);
 					parameterPlan.offset = parameter.offset;
 					parameterPlan.size = parameter.size;
 					parameterPlan.arrayDim = std::max(parameter.arrayDim, 1);
@@ -524,6 +548,7 @@ namespace SdkGenerator
 				usedFunctionNames.insert("StaticClass");
 
 				std::unordered_set<std::string> generatedFunctions;
+				const auto memberNamesInScope = MemberNamesInScope(structure);
 
 				for (const auto& function : structure.functions)
 				{
@@ -533,7 +558,7 @@ namespace SdkGenerator
 						continue;
 					}
 
-					classPlan.functions.push_back(PlanFunction(structure, function, usedFunctionNames));
+					classPlan.functions.push_back(PlanFunction(structure, function, memberNamesInScope, usedFunctionNames));
 				}
 
 				return classPlan;
@@ -773,7 +798,7 @@ namespace SdkGenerator
 					}
 
 					const std::string name = field.arrayDim > 1 ? std::format("{}[{}]", field.name, field.arrayDim) : field.name;
-					const std::string declaration = std::format("{:<50} {};", QualifyTypeNamedLike(field.type, field.name), name);
+					const std::string declaration = std::format("{:<50} {};", field.type, name);
 
 					stream << std::format("\t\t{:<110} // 0x{:04X}   (0x{:04X})", declaration, field.offset, field.size) << std::endl;
 
@@ -905,6 +930,8 @@ namespace SdkGenerator
 					if (structure->isClass)
 						stream << "public:" << std::endl;
 
+					const auto memberNames = MemberNamesInScope(*structure);
+
 					std::vector<std::string> usedNames;
 					int duplicateCounter = 0;
 
@@ -922,7 +949,7 @@ namespace SdkGenerator
 
 						usedNames.push_back(name);
 
-						std::string memberType = QualifyTypeNamedLike(member.type.ToCpp(), name);
+						std::string memberType = QualifyTypeNames(member.type.ToCpp(), memberNames);
 
 						if (member.type.clickable && IsMemberUndefined(member))
 						{

@@ -101,7 +101,12 @@ namespace PackageSorter
 			}
 
 			if (merged.package.packageName.size() > maximumPackageNameLength)
-				merged.package.packageName = std::format("merged_{}", index);
+			{
+				const auto* largestPackage = *std::ranges::max_element(merged.mergedPackages, {}, [](const Reflection::Package* package)
+				                                                       { return package->structs.size() + package->classes.size(); });
+
+				merged.package.packageName = std::format("merged_{}_and_{}_more", largestPackage->packageName, merged.mergedPackages.size() - 1);
+			}
 
 			for (const size_t packageIndex : component)
 			{
