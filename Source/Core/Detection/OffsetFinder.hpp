@@ -38,7 +38,7 @@ namespace OffsetFinder
 
 	[[nodiscard]] GlobalsSearch FindEngineOffsets(Engine& engine, bool findGWorld, bool findDrawTransition, bool findWorldSignificanceManagers);
 
-	[[nodiscard]] std::vector<std::pair<uint64_t, uint64_t>> SignificanceMapWorlds(const Process& process, uint64_t mapAddress);
+	[[nodiscard]] std::vector<std::pair<uint64_t, uint64_t>> SignificanceMapWorlds(Engine& engine, uint64_t mapAddress);
 
 	void Apply(EngineConfig& config, const FoundOffset& found);
 

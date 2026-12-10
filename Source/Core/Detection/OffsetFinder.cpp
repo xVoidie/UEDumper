@@ -1141,7 +1141,7 @@ namespace
 
 	std::expected<OffsetFinder::FoundOffset, std::string> SearchWorldSignificanceManagers(Engine& engine, const ModuleImage& image)
 	{
-		constexpr std::string_view anchor = "SignificanceManager";
+		constexpr std::array<std::string_view, 2> anchors{ "SignificanceManager", "/Script/SignificanceManager" };
 		constexpr int64_t scanWindow = 0x400;
 		constexpr size_t instructionSize = 7;
 
@@ -1173,63 +1173,68 @@ namespace
 		if (worlds.empty())
 			return std::unexpected("no World is loaded yet");
 
-		const auto literals = image.StringAddresses(anchor);
-		if (literals.empty())
-			return std::unexpected("the \"SignificanceManager\" string isn't in the module");
-
 		std::unordered_set<uint64_t> inspected;
 		uint64_t bestCandidate = 0;
 		size_t bestWorldCount = 0;
+		std::string_view foundAnchor;
 
-		for (const auto& [reference, literal] : image.ReferencesTo(literals))
+		for (const auto anchor : anchors)
 		{
-			const uint64_t windowStart = reference - std::min<uint64_t>(reference - image.Base(), scanWindow);
-			const auto window = image.CodeAt(windowStart, static_cast<size_t>(reference - windowStart + scanWindow));
+			if (bestCandidate != 0)
+				break;
 
-			for (size_t position = 0; position + instructionSize <= window.size(); position++)
+			for (const auto& [reference, literal] : image.ReferencesTo(image.StringAddresses(anchor)))
 			{
-				const bool ripOperand = std::ranges::any_of(ripOperands, [&](const auto& operand)
-				                                            { return std::equal(operand.begin(), operand.end(), window.begin() + position); });
+				const uint64_t windowStart = reference - std::min<uint64_t>(reference - image.Base(), scanWindow);
+				const auto window = image.CodeAt(windowStart, static_cast<size_t>(reference - windowStart + scanWindow));
 
-				if (!ripOperand)
-					continue;
-
-				int32_t displacement = 0;
-				std::memcpy(&displacement, window.data() + position + 3, sizeof(displacement));
-
-				const uint64_t candidate = windowStart + position + instructionSize + static_cast<int64_t>(displacement);
-
-				if (!image.IsData(candidate) || !inspected.insert(candidate).second)
-					continue;
-
-				const auto entries = OffsetFinder::SignificanceMapWorlds(process, candidate);
-				size_t worldCount = 0;
-				bool valid = !entries.empty();
-
-				for (const auto& [world, manager] : entries)
+				for (size_t position = 0; position + instructionSize <= window.size(); position++)
 				{
-					if (!worlds.contains(world) || !objects.contains(manager))
+					const bool ripOperand = std::ranges::any_of(ripOperands, [&](const auto& operand)
+					                                            { return std::equal(operand.begin(), operand.end(), window.begin() + position); });
+
+					if (!ripOperand)
+						continue;
+
+					int32_t displacement = 0;
+					std::memcpy(&displacement, window.data() + position + 3, sizeof(displacement));
+
+					const uint64_t candidate = windowStart + position + instructionSize + static_cast<int64_t>(displacement);
+
+					if (!image.IsData(candidate) || !inspected.insert(candidate).second)
+						continue;
+
+					const auto entries = OffsetFinder::SignificanceMapWorlds(engine, candidate);
+					size_t worldCount = 0;
+					bool valid = !entries.empty();
+
+					for (const auto& [world, manager] : entries)
 					{
-						valid = false;
-						break;
+						if (!worlds.contains(world) || !objects.contains(manager))
+						{
+							valid = false;
+							break;
+						}
+
+						worldCount++;
 					}
 
-					worldCount++;
-				}
-
-				if (valid && worldCount > bestWorldCount)
-				{
-					bestCandidate = candidate;
-					bestWorldCount = worldCount;
+					if (valid && worldCount > bestWorldCount)
+					{
+						bestCandidate = candidate;
+						bestWorldCount = worldCount;
+						foundAnchor = anchor;
+					}
 				}
 			}
 		}
 
 		if (bestCandidate == 0)
-			return std::unexpected("no global near the \"SignificanceManager\" references holds a map of Worlds to significance managers");
+			return std::unexpected("no global near the \"SignificanceManager\" or \"/Script/SignificanceManager\" references holds a map of Worlds to significance managers");
 
 		return OffsetFinder::FoundOffset{
-			"WorldSignificanceManagers", bestCandidate - image.Base(), std::format("the map of Worlds to significance managers, {} World{}", bestWorldCount, bestWorldCount == 1 ? "" : "s")
+			"WorldSignificanceManagers", bestCandidate - image.Base(),
+			std::format("the map of Worlds to significance managers next to \"{}\", {} World{}", foundAnchor, bestWorldCount, bestWorldCount == 1 ? "" : "s")
 		};
 	}
 
@@ -1339,42 +1344,80 @@ void OffsetFinder::Apply(EngineConfig& config, const FoundOffset& found)
 		config.drawTransitionIndex = found.vtableIndex;
 }
 
-std::vector<std::pair<uint64_t, uint64_t>> OffsetFinder::SignificanceMapWorlds(const Process& process, const uint64_t mapAddress)
+std::vector<std::pair<uint64_t, uint64_t>> OffsetFinder::SignificanceMapWorlds(Engine& engine, const uint64_t mapAddress)
 {
 	constexpr uint64_t objectPointerMask = 0x0000FFFFFFFFFFFF;
-	constexpr uint64_t elementStride = 0x18;
 	constexpr int32_t maximumElements = 4096;
+	constexpr uint64_t inlineFlagsOffset = 0x10;
+	constexpr uint64_t secondaryFlagsOffset = 0x20;
+	constexpr std::array valueOffsets{ uint64_t{ 0x8 }, uint64_t{ 0x10 } };
+	constexpr uint64_t hashFieldsSize = 0x8;
 
-	std::vector<std::pair<uint64_t, uint64_t>> entries;
+	const auto& process = engine.GetProcess();
 
 	const auto data = process.Read<uint64_t>(mapAddress);
 	const auto count = process.Read<int32_t>(mapAddress + 8);
 	const auto capacity = process.Read<int32_t>(mapAddress + 12);
 
 	if (count <= 0 || count > capacity || capacity > maximumElements || !PointerValidation::IsPlausiblePointer(data))
-		return entries;
+		return {};
 
-	std::vector<uint8_t> elements(static_cast<size_t>(count) * elementStride);
+	const auto secondaryFlags = process.Read<uint64_t>(mapAddress + secondaryFlagsOffset);
+	const uint64_t flagsAddress = secondaryFlags != 0 ? secondaryFlags : mapAddress + inlineFlagsOffset;
 
-	if (!process.Read(data, elements.data(), elements.size()))
-		return entries;
+	std::vector<uint32_t> allocationFlags((static_cast<size_t>(count) + 31) / 32);
 
-	for (int32_t index = 0; index < count; index++)
+	if (!process.Read(flagsAddress, allocationFlags.data(), allocationFlags.size() * sizeof(uint32_t)))
+		return {};
+
+	for (const uint64_t valueOffset : valueOffsets)
 	{
-		uint64_t key = 0;
-		uint64_t value = 0;
+		const uint64_t stride = valueOffset + sizeof(uint64_t) + hashFieldsSize;
 
-		std::memcpy(&key, elements.data() + index * elementStride, sizeof(key));
-		std::memcpy(&value, elements.data() + index * elementStride + 8, sizeof(value));
+		std::vector<uint8_t> elements(static_cast<size_t>(count) * stride);
 
-		key &= objectPointerMask;
-		value &= objectPointerMask;
+		if (!process.Read(data, elements.data(), elements.size()))
+			continue;
 
-		if (PointerValidation::IsPlausiblePointer(key))
-			entries.emplace_back(key, value);
+		std::vector<std::pair<uint64_t, uint64_t>> entries;
+		bool valid = true;
+
+		for (int32_t index = 0; index < count && valid; index++)
+		{
+			if (((allocationFlags[index / 32] >> (index % 32)) & 1) == 0)
+				continue;
+
+			uint64_t manager = 0;
+			std::memcpy(&manager, elements.data() + index * stride + valueOffset, sizeof(manager));
+
+			manager &= objectPointerMask;
+
+			if (manager == 0)
+				continue;
+
+			if (!PointerValidation::IsPlausiblePointer(manager))
+			{
+				valid = false;
+				continue;
+			}
+
+			const UObject managerObject(&engine, manager);
+			const UObject world = managerObject.Outer();
+
+			if (world.Address() == 0 || !world.IsA("World"))
+			{
+				valid = false;
+				continue;
+			}
+
+			entries.emplace_back(world.Address(), manager);
+		}
+
+		if (valid && !entries.empty())
+			return entries;
 	}
 
-	return entries;
+	return {};
 }
 
 OffsetFinder::GlobalsSearch OffsetFinder::FindEngineOffsets(Engine& engine, const bool findGWorld, const bool findDrawTransition, const bool findWorldSignificanceManagers)

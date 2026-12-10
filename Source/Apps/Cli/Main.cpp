@@ -802,7 +802,7 @@ download-config:
 			const std::string comparison = configuredRva == found.rva ? "matches the config" : configuredRva ? std::format("the config has 0x{:X}", configuredRva)
 			                                                                                                 : "not in the config";
 
-			std::printf("%-15s 0x%-10llX %s; %s\n", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str(), comparison.c_str());
+			std::printf("%-25s 0x%-10llX %s; %s\n", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str(), comparison.c_str());
 		}
 
 		for (const auto& failure : search.failures)

@@ -577,19 +577,38 @@ namespace MDKRuntime
 		if constexpr (MDKLayout::worldSignificanceManagersRva != 0)
 		{
 			constexpr uint64_t objectPointerMask = 0x0000FFFFFFFFFFFF;
-			constexpr uint64_t elementStride = 0x18;
 			constexpr int32_t maximumElements = 4096;
+			constexpr uint64_t inlineFlagsOffset = 0x10;
+			constexpr uint64_t secondaryFlagsOffset = 0x20;
+			constexpr uint64_t hashFieldsSize = 0x8;
 
 			const uint64_t mapAddress = Memory::BaseAddress() + MDKLayout::worldSignificanceManagersRva;
 			const uint64_t elements = Detail::ReadPointer(mapAddress);
-			const int32_t elementCount = Memory::Read<int32_t>(mapAddress + 8);
+			const int32_t elementCount = std::min(Memory::Read<int32_t>(mapAddress + 8), maximumElements);
+			const uint64_t secondaryFlags = Detail::ReadPointer(mapAddress + secondaryFlagsOffset);
+			const uint64_t flagsAddress = secondaryFlags ? secondaryFlags : mapAddress + inlineFlagsOffset;
 
-			for (int32_t index = 0; elements && index < elementCount && index < maximumElements; index++)
+			for (const uint64_t valueOffset : { uint64_t{ 0x8 }, uint64_t{ 0x10 } })
 			{
-				const uint64_t world = Memory::Read<uint64_t>(elements + static_cast<uint64_t>(index) * elementStride) & objectPointerMask;
+				const uint64_t stride = valueOffset + sizeof(uint64_t) + hashFieldsSize;
 
-				if (world && !NameOf(world).starts_with("Default__"))
-					return world;
+				for (int32_t index = 0; elements && index < elementCount; index++)
+				{
+					const uint32_t allocationFlags = Memory::Read<uint32_t>(flagsAddress + static_cast<uint64_t>(index / 32) * sizeof(uint32_t));
+
+					if (((allocationFlags >> (index % 32)) & 1) == 0)
+						continue;
+
+					const uint64_t manager = Memory::Read<uint64_t>(elements + static_cast<uint64_t>(index) * stride + valueOffset) & objectPointerMask;
+
+					if (!manager)
+						continue;
+
+					const uint64_t world = OuterOf(manager);
+
+					if (world && IsA(world, "World"))
+						return world;
+				}
 			}
 		}
 
