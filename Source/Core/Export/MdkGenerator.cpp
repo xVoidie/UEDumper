@@ -408,7 +408,8 @@ namespace MdkGenerator
 
 			stream << std::format("\tconstexpr uint64_t gObjectsRva = 0x{:X};\n", testTarget.gObjectsRva);
 			stream << std::format("\tconstexpr uint64_t gNamesRva = 0x{:X};\n", testTarget.gNamesRva);
-			stream << std::format("\tconstexpr uint64_t gWorldRva = 0x{:X};\n\n", testTarget.gWorldRva);
+			stream << std::format("\tconstexpr uint64_t gWorldRva = 0x{:X};\n", testTarget.gWorldRva);
+			stream << std::format("\tconstexpr uint64_t worldSignificanceManagersRva = 0x{:X};\n\n", testTarget.worldSignificanceManagersRva);
 
 			stream << std::format("\tconstexpr bool objectsChunked = {};\n", objectArray.chunked);
 			stream << std::format("\tconstexpr bool objectsInlineChunks = {};\n", objectArray.inlineChunks);

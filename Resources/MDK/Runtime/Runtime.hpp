@@ -574,6 +574,25 @@ namespace MDKRuntime
 				return world;
 		}
 
+		if constexpr (MDKLayout::worldSignificanceManagersRva != 0)
+		{
+			constexpr uint64_t objectPointerMask = 0x0000FFFFFFFFFFFF;
+			constexpr uint64_t elementStride = 0x18;
+			constexpr int32_t maximumElements = 4096;
+
+			const uint64_t mapAddress = Memory::BaseAddress() + MDKLayout::worldSignificanceManagersRva;
+			const uint64_t elements = Detail::ReadPointer(mapAddress);
+			const int32_t elementCount = Memory::Read<int32_t>(mapAddress + 8);
+
+			for (int32_t index = 0; elements && index < elementCount && index < maximumElements; index++)
+			{
+				const uint64_t world = Memory::Read<uint64_t>(elements + static_cast<uint64_t>(index) * elementStride) & objectPointerMask;
+
+				if (world && !NameOf(world).starts_with("Default__"))
+					return world;
+			}
+		}
+
 		uint64_t fallbackWorld = 0;
 
 		for (const uint64_t world : FindObjectsOfClass("World"))

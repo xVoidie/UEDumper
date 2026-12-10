@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class Engine;
@@ -35,7 +36,9 @@ namespace OffsetFinder
 
 	[[nodiscard]] GlobalsSearch FindGlobals(const Process& process, const Decryption* decryption, bool findGNames, bool findGObjects, uint64_t knownGNames, uint64_t knownGObjects);
 
-	[[nodiscard]] GlobalsSearch FindEngineOffsets(Engine& engine, bool findGWorld, bool findDrawTransition);
+	[[nodiscard]] GlobalsSearch FindEngineOffsets(Engine& engine, bool findGWorld, bool findDrawTransition, bool findWorldSignificanceManagers);
+
+	[[nodiscard]] std::vector<std::pair<uint64_t, uint64_t>> SignificanceMapWorlds(const Process& process, uint64_t mapAddress);
 
 	void Apply(EngineConfig& config, const FoundOffset& found);
 

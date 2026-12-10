@@ -18,6 +18,7 @@ namespace SdkGenerator
 		uint64_t gObjectsRva = 0;
 		uint64_t gNamesRva = 0;
 		uint64_t gWorldRva = 0;
+		uint64_t worldSignificanceManagersRva = 0;
 		int processEventIndex = -1;
 		uint64_t processEventRva = 0;
 		uint64_t drawTransitionRva = 0;

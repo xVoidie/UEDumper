@@ -17,6 +17,7 @@ namespace MdkGenerator
 		uint64_t gWorldRva = 0;
 		uint64_t gObjectsRva = 0;
 		uint64_t gNamesRva = 0;
+		uint64_t worldSignificanceManagersRva = 0;
 		DecryptionWriter::DecryptionCode decryption;
 	};
 

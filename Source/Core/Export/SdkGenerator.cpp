@@ -1147,6 +1147,7 @@ namespace SdkGenerator
 			stream << std::format("\tinline constexpr uintptr_t GObjects = 0x{:X};\n", runtimeTarget.gObjectsRva);
 			stream << std::format("\tinline constexpr uintptr_t GNames = 0x{:X};\n", runtimeTarget.gNamesRva);
 			stream << std::format("\tinline constexpr uintptr_t GWorld = 0x{:X};\n", runtimeTarget.gWorldRva);
+			stream << std::format("\tinline constexpr uintptr_t WorldSignificanceManagers = 0x{:X};\n", runtimeTarget.worldSignificanceManagersRva);
 			stream << std::format("\tinline constexpr int ProcessEventIndex = {};\n", hex(runtimeTarget.processEventIndex));
 			stream << std::format("\tinline constexpr uintptr_t ProcessEvent = 0x{:X};\n", runtimeTarget.processEventRva);
 			stream << std::format("\tinline constexpr uintptr_t DrawTransition = 0x{:X};\n", runtimeTarget.drawTransitionRva);
@@ -1212,6 +1213,7 @@ namespace SdkGenerator
 		runtimeTarget.gObjectsRva = Engine::ResolveRva(config, process, "GObjects");
 		runtimeTarget.gNamesRva = Engine::ResolveRva(config, process, "GNames");
 		runtimeTarget.gWorldRva = Engine::ResolveRva(config, process, "GWorld");
+		runtimeTarget.worldSignificanceManagersRva = Engine::ResolveRva(config, process, "WorldSignificanceManagers");
 		runtimeTarget.processEventIndex = engine ? engine->ProcessEventIndex() : config.processEventIndex;
 		runtimeTarget.processEventRva = Engine::ResolveRva(config, process, "ProcessEvent");
 		runtimeTarget.drawTransitionRva = Engine::ResolveRva(config, process, "DrawTransition");

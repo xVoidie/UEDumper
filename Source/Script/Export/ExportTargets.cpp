@@ -15,6 +15,7 @@ namespace ExportTargets
 		testTarget.gWorldRva = Engine::ResolveRva(config, process, "GWorld");
 		testTarget.gObjectsRva = Engine::ResolveRva(config, process, "GObjects");
 		testTarget.gNamesRva = Engine::ResolveRva(config, process, "GNames");
+		testTarget.worldSignificanceManagersRva = Engine::ResolveRva(config, process, "WorldSignificanceManagers");
 
 		auto decryption = DecryptionExporter::TranslateForConfig(config, configDirectory);
 

@@ -1139,6 +1139,100 @@ namespace
 		return std::unexpected(std::format("{} globals hold the World object and string references didn't single one out", holders.size()));
 	}
 
+	std::expected<OffsetFinder::FoundOffset, std::string> SearchWorldSignificanceManagers(Engine& engine, const ModuleImage& image)
+	{
+		constexpr std::string_view anchor = "SignificanceManager";
+		constexpr int64_t scanWindow = 0x400;
+		constexpr size_t instructionSize = 7;
+
+		constexpr std::array<std::array<uint8_t, 3>, 6> ripOperands{ {
+			{ 0x48, 0x8B, 0x05 },
+			{ 0x48, 0x8B, 0x0D },
+			{ 0x48, 0x8B, 0x15 },
+			{ 0x48, 0x8D, 0x05 },
+			{ 0x48, 0x8D, 0x0D },
+			{ 0x48, 0x8D, 0x15 },
+		} };
+
+		const auto& process = engine.GetProcess();
+
+		const auto worldClass = engine.FindClass("World");
+		if (!worldClass)
+			return std::unexpected("there's no World class among the objects");
+
+		std::unordered_set<uint64_t> objects;
+		std::unordered_set<uint64_t> worlds;
+
+		engine.ForEachObject([&](const UObject& object)
+		                     {
+			                     objects.insert(object.Address());
+
+			                     if (object.IsA(*worldClass) && !object.NameString().starts_with("Default__"))
+				                     worlds.insert(object.Address()); });
+
+		if (worlds.empty())
+			return std::unexpected("no World is loaded yet");
+
+		const auto literals = image.StringAddresses(anchor);
+		if (literals.empty())
+			return std::unexpected("the \"SignificanceManager\" string isn't in the module");
+
+		std::unordered_set<uint64_t> inspected;
+		uint64_t bestCandidate = 0;
+		size_t bestWorldCount = 0;
+
+		for (const auto& [reference, literal] : image.ReferencesTo(literals))
+		{
+			const uint64_t windowStart = reference - std::min<uint64_t>(reference - image.Base(), scanWindow);
+			const auto window = image.CodeAt(windowStart, static_cast<size_t>(reference - windowStart + scanWindow));
+
+			for (size_t position = 0; position + instructionSize <= window.size(); position++)
+			{
+				const bool ripOperand = std::ranges::any_of(ripOperands, [&](const auto& operand)
+				                                            { return std::equal(operand.begin(), operand.end(), window.begin() + position); });
+
+				if (!ripOperand)
+					continue;
+
+				int32_t displacement = 0;
+				std::memcpy(&displacement, window.data() + position + 3, sizeof(displacement));
+
+				const uint64_t candidate = windowStart + position + instructionSize + static_cast<int64_t>(displacement);
+
+				if (!image.IsData(candidate) || !inspected.insert(candidate).second)
+					continue;
+
+				const auto entries = OffsetFinder::SignificanceMapWorlds(process, candidate);
+				size_t worldCount = 0;
+				bool valid = !entries.empty();
+
+				for (const auto& [world, manager] : entries)
+				{
+					if (!worlds.contains(world) || !objects.contains(manager))
+					{
+						valid = false;
+						break;
+					}
+
+					worldCount++;
+				}
+
+				if (valid && worldCount > bestWorldCount)
+				{
+					bestCandidate = candidate;
+					bestWorldCount = worldCount;
+				}
+			}
+		}
+
+		if (bestCandidate == 0)
+			return std::unexpected("no global near the \"SignificanceManager\" references holds a map of Worlds to significance managers");
+
+		return OffsetFinder::FoundOffset{
+			"WorldSignificanceManagers", bestCandidate - image.Base(), std::format("the map of Worlds to significance managers, {} World{}", bestWorldCount, bestWorldCount == 1 ? "" : "s")
+		};
+	}
+
 	std::expected<OffsetFinder::FoundOffset, std::string> SearchDrawTransition(Engine& engine, const ModuleImage& image)
 	{
 		const auto& process = engine.GetProcess();
@@ -1245,11 +1339,49 @@ void OffsetFinder::Apply(EngineConfig& config, const FoundOffset& found)
 		config.drawTransitionIndex = found.vtableIndex;
 }
 
-OffsetFinder::GlobalsSearch OffsetFinder::FindEngineOffsets(Engine& engine, const bool findGWorld, const bool findDrawTransition)
+std::vector<std::pair<uint64_t, uint64_t>> OffsetFinder::SignificanceMapWorlds(const Process& process, const uint64_t mapAddress)
+{
+	constexpr uint64_t objectPointerMask = 0x0000FFFFFFFFFFFF;
+	constexpr uint64_t elementStride = 0x18;
+	constexpr int32_t maximumElements = 4096;
+
+	std::vector<std::pair<uint64_t, uint64_t>> entries;
+
+	const auto data = process.Read<uint64_t>(mapAddress);
+	const auto count = process.Read<int32_t>(mapAddress + 8);
+	const auto capacity = process.Read<int32_t>(mapAddress + 12);
+
+	if (count <= 0 || count > capacity || capacity > maximumElements || !PointerValidation::IsPlausiblePointer(data))
+		return entries;
+
+	std::vector<uint8_t> elements(static_cast<size_t>(count) * elementStride);
+
+	if (!process.Read(data, elements.data(), elements.size()))
+		return entries;
+
+	for (int32_t index = 0; index < count; index++)
+	{
+		uint64_t key = 0;
+		uint64_t value = 0;
+
+		std::memcpy(&key, elements.data() + index * elementStride, sizeof(key));
+		std::memcpy(&value, elements.data() + index * elementStride + 8, sizeof(value));
+
+		key &= objectPointerMask;
+		value &= objectPointerMask;
+
+		if (PointerValidation::IsPlausiblePointer(key))
+			entries.emplace_back(key, value);
+	}
+
+	return entries;
+}
+
+OffsetFinder::GlobalsSearch OffsetFinder::FindEngineOffsets(Engine& engine, const bool findGWorld, const bool findDrawTransition, const bool findWorldSignificanceManagers)
 {
 	GlobalsSearch search;
 
-	if (!findGWorld && !findDrawTransition)
+	if (!findGWorld && !findDrawTransition && !findWorldSignificanceManagers)
 		return search;
 
 	const ModuleImage image(engine.GetProcess());
@@ -1267,6 +1399,9 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindEngineOffsets(Engine& engine, cons
 
 	if (findDrawTransition)
 		record("DrawTransition", SearchDrawTransition(engine, image));
+
+	if (findWorldSignificanceManagers)
+		record("WorldSignificanceManagers", SearchWorldSignificanceManagers(engine, image));
 
 	return search;
 }
@@ -1288,7 +1423,7 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 		Logger::Log(LogLevel::Warning, "FINDER", "Not found: %s", failure.c_str());
 
 	std::erase_if(engineConfig.offsets, [](const OffsetLocation& offset)
-	              { return !offset.ignored && (offset.name == "GWorld" || offset.name == "ProcessEvent" || offset.name == "DrawTransition"); });
+	              { return !offset.ignored && (offset.name == "GWorld" || offset.name == "ProcessEvent" || offset.name == "DrawTransition" || offset.name == "WorldSignificanceManagers"); });
 
 	engineConfig.detectionDone = false;
 
