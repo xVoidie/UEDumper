@@ -157,6 +157,30 @@ namespace
 		return sections;
 	}
 
+	struct PeDataDirectory
+	{
+		uint32_t virtualAddress;
+		uint32_t size;
+	};
+
+	static_assert(sizeof(PeDataDirectory) == 8);
+
+	constexpr uint64_t peDataDirectoriesOffset = 112;
+	constexpr uint32_t peExceptionDirectory = 3;
+
+	PeDataDirectory ReadPeExceptionDirectory(const Process& process, const uint64_t imageBase)
+	{
+		const auto dosHeader = process.Read<DosHeader>(imageBase);
+		const uint64_t ntHeaderAddress = imageBase + dosHeader.newHeaderOffset;
+
+		if (dosHeader.magic != dosSignature || process.Read<uint32_t>(ntHeaderAddress) != ntSignature)
+			return {};
+
+		const uint64_t optionalHeader = ntHeaderAddress + sizeof(uint32_t) + sizeof(PeFileHeader);
+
+		return process.Read<PeDataDirectory>(optionalHeader + peDataDirectoriesOffset + peExceptionDirectory * sizeof(PeDataDirectory));
+	}
+
 	std::string_view SectionName(const PeSectionHeader& section)
 	{
 		return std::string_view(section.name, strnlen(section.name, sizeof(section.name)));
@@ -314,19 +338,15 @@ std::vector<PatternScanner::FunctionRange> PatternScanner::ReadFunctionRanges() 
 
 	std::vector<FunctionRange> ranges;
 
-	for (const auto& section : ReadPeSections(process, imageBase))
+	const auto exceptionDirectory = ReadPeExceptionDirectory(process, imageBase);
+
+	std::vector<PeRuntimeFunction> functions(exceptionDirectory.size / sizeof(PeRuntimeFunction));
+	process.Read(imageBase + exceptionDirectory.virtualAddress, functions.data(), functions.size() * sizeof(PeRuntimeFunction));
+
+	for (const auto& function : functions)
 	{
-		if (SectionName(section) != ".pdata")
-			continue;
-
-		std::vector<PeRuntimeFunction> functions(section.virtualSize / sizeof(PeRuntimeFunction));
-		process.Read(imageBase + section.virtualAddress, functions.data(), functions.size() * sizeof(PeRuntimeFunction));
-
-		for (const auto& function : functions)
-		{
-			if (function.beginAddress < function.endAddress && function.endAddress <= imageSize)
-				ranges.push_back({ imageBase + function.beginAddress, imageBase + function.endAddress, imageBase + function.unwindData });
-		}
+		if (function.beginAddress < function.endAddress && function.endAddress <= imageSize)
+			ranges.push_back({ imageBase + function.beginAddress, imageBase + function.endAddress, imageBase + function.unwindData });
 	}
 
 	std::ranges::sort(ranges, {}, &FunctionRange::start);
