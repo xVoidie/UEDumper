@@ -522,7 +522,7 @@ namespace TypeResolver
 
 	bool IsBitField(const BoolProperty& property)
 	{
-		return property.FieldMask() != fullFieldMask;
+		return property.FieldMask() != fullFieldMask && property.ByteMask() != 0;
 	}
 
 	int BitPosition(uint8_t byteMask)
