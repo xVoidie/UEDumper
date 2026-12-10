@@ -118,7 +118,7 @@ end
 | `FName.Entry` | `function(bytes, index)`: the raw name bytes before UTF-16 decoding (the whole 1024-byte buffer for the older name arrays, cut at the first zero afterwards) |
 | `GWorld` | The world pointer read from GWorld |
 
-Games whose globals the generic search can't find (see [Finding GNames, GObjects, GWorld, ProcessEvent and DrawTransition](#finding-gnames-gobjects-gworld-processevent-and-drawtransition)) can find them in the script. `Find["GNames"]`, `Find["GObjects"]` and `Find["GWorld"]` take no arguments and return the address to store as that offset (before the `.Address` hooks), or nil when nothing was found; when one is set, the generic search for that global is skipped. `Process.FindPattern(signature)` returns every match of an IDA-style signature in the main module's code, so a hook can check each match itself:
+Games whose globals the generic search can't find (see [Finding GNames, GObjects, GWorld, ProcessEvent and DrawTransition](#finding-gnames-gobjects-gworld-processevent-and-drawtransition)) can find them in the script. `Find["GNames"]`, `Find["GObjects"]` and `Find["GWorld"]` take no arguments and return the address to store as that offset (before the `.Address` hooks), or nil when nothing was found; when one is set, the generic search for that global is skipped. `Process.FindPattern(signature)` returns every match of an IDA-style signature in the main module's code, so a hook can check each match itself; `Process.FindPattern(signature, start, size)` only searches those bytes, such as the start of a function:
 
 ```lua
 Find["GNames"] = function()
