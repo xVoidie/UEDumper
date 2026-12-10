@@ -4,6 +4,10 @@
 #include "Core/System/MemoryProvider.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cstring>
+#include <mutex>
+#include <unordered_map>
 #include <cctype>
 #include <filesystem>
 #include <utility>
@@ -104,14 +108,87 @@ std::vector<MemoryRegion> Process::Regions() const
 	return { { mainImage.baseAddress, mainImage.size, "rw-", mainImage.path } };
 }
 
-bool Process::Read(const uint64_t address, void* buffer, const size_t size) const
+namespace
+{
+	constexpr uint64_t cacheLineSize = 0x100;
+	constexpr size_t maximumCachedLines = 0x80000;
+}
+
+struct Process::ReadCache
+{
+	std::mutex mutex;
+	std::unordered_map<uint64_t, std::array<uint8_t, cacheLineSize>> lines;
+};
+
+bool Process::ReadDirect(const uint64_t address, void* buffer, const size_t size) const
 {
 	return provider ? provider->Read(processId, address, buffer, size) : NativeRead(address, buffer, size);
 }
 
+bool Process::Read(const uint64_t address, void* buffer, const size_t size) const
+{
+	const auto cache = readCache.load(std::memory_order_acquire);
+
+	if (!cache || size == 0 || size > cacheLineSize * 2)
+		return ReadDirect(address, buffer, size);
+
+	auto* output = static_cast<uint8_t*>(buffer);
+	const uint64_t end = address + size;
+
+	for (uint64_t lineStart = address & ~(cacheLineSize - 1); lineStart < end; lineStart += cacheLineSize)
+	{
+		const uint64_t copyStart = std::max(address, lineStart);
+		const uint64_t copyEnd = std::min(end, lineStart + cacheLineSize);
+
+		{
+			const std::scoped_lock lock(cache->mutex);
+
+			if (const auto found = cache->lines.find(lineStart); found != cache->lines.end())
+			{
+				std::memcpy(output + (copyStart - address), found->second.data() + (copyStart - lineStart), copyEnd - copyStart);
+				continue;
+			}
+		}
+
+		std::array<uint8_t, cacheLineSize> line{};
+
+		if (!ReadDirect(lineStart, line.data(), line.size()))
+			return ReadDirect(address, buffer, size);
+
+		std::memcpy(output + (copyStart - address), line.data() + (copyStart - lineStart), copyEnd - copyStart);
+
+		const std::scoped_lock lock(cache->mutex);
+
+		if (cache->lines.size() >= maximumCachedLines)
+			cache->lines.clear();
+
+		cache->lines.emplace(lineStart, line);
+	}
+
+	return true;
+}
+
 bool Process::Write(const uint64_t address, const void* buffer, const size_t size) const
 {
+	if (const auto cache = readCache.load(std::memory_order_acquire))
+	{
+		const std::scoped_lock lock(cache->mutex);
+		cache->lines.clear();
+	}
+
 	return provider ? provider->Write(processId, address, buffer, size) : NativeWrite(address, buffer, size);
+}
+
+void Process::BeginReadCache() const
+{
+	if (readCacheDepth.fetch_add(1) == 0)
+		readCache.store(std::make_shared<ReadCache>(), std::memory_order_release);
+}
+
+void Process::EndReadCache() const
+{
+	if (readCacheDepth.fetch_sub(1) == 1)
+		readCache.store(nullptr, std::memory_order_release);
 }
 
 const char* Process::Describe(const AttachError error)
@@ -136,7 +213,8 @@ const char* Process::Describe(const AttachError error)
 }
 
 Process::Process(Process&& other) noexcept : processId(std::exchange(other.processId, 0)), processName(std::move(other.processName)),
-                                             mainImage(std::move(other.mainImage)), handle(std::exchange(other.handle, -1)), provider(std::move(other.provider))
+                                             mainImage(std::move(other.mainImage)), handle(std::exchange(other.handle, -1)), provider(std::move(other.provider)),
+                                             readCache(other.readCache.exchange(nullptr)), readCacheDepth(other.readCacheDepth.exchange(0))
 {
 }
 
@@ -152,6 +230,8 @@ Process& Process::operator=(Process&& other) noexcept
 	mainImage = std::move(other.mainImage);
 	handle = std::exchange(other.handle, -1);
 	provider = std::move(other.provider);
+	readCache.store(other.readCache.exchange(nullptr));
+	readCacheDepth.store(other.readCacheDepth.exchange(0));
 
 	return *this;
 }

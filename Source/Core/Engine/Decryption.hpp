@@ -1,10 +1,12 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -41,7 +43,7 @@ public:
 
 	using ResolveHook = std::function<std::optional<std::string>(uint32_t index)>;
 
-	using CharacterHook = std::function<uint64_t(uint64_t character, uint64_t position, uint64_t length, bool wide)>;
+	using CharacterHook = std::function<void(std::vector<uint64_t>& characters, const std::vector<uint64_t>& positions, uint64_t length, bool wide)>;
 
 	using FindHook = std::function<std::optional<uint64_t>()>;
 
@@ -108,7 +110,7 @@ public:
 		uint64_t raw = 0;
 		std::memcpy(&raw, &value, sizeof(T));
 
-		raw = found->second(raw, address);
+		raw = CallMemberHook(found->second, &offsetField, raw, address);
 		std::memcpy(&value, &raw, sizeof(T));
 
 		return value;
@@ -120,7 +122,11 @@ public:
 
 	[[nodiscard]] bool HasCharacterHook() const { return static_cast<bool>(characterHook); }
 
-	[[nodiscard]] uint64_t ApplyCharacter(const uint64_t character, const uint64_t position, const uint64_t length, const bool wide) const { return characterHook(character, position, length, wide); }
+	void ApplyCharacters(std::vector<uint64_t>& characters, bool wide) const;
+
+	void BeginMemoizing() const;
+
+	void EndMemoizing() const;
 
 	[[nodiscard]] std::optional<std::string> Resolve(const uint32_t index) const { return resolveHook ? resolveHook(index) : std::nullopt; }
 
@@ -129,6 +135,27 @@ public:
 	[[nodiscard]] std::optional<uint64_t> Find(std::string_view name) const;
 
 private:
+	struct MemoKey
+	{
+		const int* offsetField = nullptr;
+		uint64_t value = 0;
+		uint64_t address = 0;
+
+		bool operator==(const MemoKey& other) const = default;
+	};
+
+	struct MemoKeyHash
+	{
+		size_t operator()(const MemoKey& key) const noexcept
+		{
+			const auto fieldBits = reinterpret_cast<uintptr_t>(key.offsetField);
+
+			return std::hash<uint64_t>{}(key.value ^ (key.address * 0x9E3779B97F4A7C15ULL) ^ (fieldBits << 1));
+		}
+	};
+
+	[[nodiscard]] uint64_t CallMemberHook(const ValueHook& hook, const int* offsetField, uint64_t value, uint64_t address) const;
+
 	std::map<std::string, ValueHook> memberHooksByName;
 	std::array<ValueHook, static_cast<size_t>(DecryptionPoint::Count)> points;
 	std::unordered_map<const int*, ValueHook> memberHooks;
@@ -136,4 +163,9 @@ private:
 	ResolveHook resolveHook;
 	CharacterHook characterHook;
 	std::map<std::string, FindHook, std::less<>> findHooks;
+	mutable std::atomic<bool> memoizing = false;
+	mutable int memoDepth = 0;
+	mutable std::mutex memoMutex;
+	mutable std::unordered_map<MemoKey, uint64_t, MemoKeyHash> memo;
+	mutable std::unordered_map<uint64_t, uint64_t> characterMemo;
 };

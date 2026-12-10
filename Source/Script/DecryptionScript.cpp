@@ -5,9 +5,11 @@
 
 #include <sol/sol.hpp>
 
+#include <expected>
 #include <format>
 #include <mutex>
 #include <optional>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -154,31 +156,67 @@ namespace
 		};
 	}
 
-	Decryption::CharacterHook MakeCharacterHook(const std::shared_ptr<ScriptState>& state, const size_t functionIndex)
+	constexpr std::string_view characterLoopSource = R"(
+local hook = ...
+
+return function(characters, positions, count, length, wide)
+	for index = 1, count do
+		local character = hook(characters[index], positions[index], length, wide)
+
+		if math.type(character) ~= "integer" then
+			error("it has to return an integer", 0)
+		end
+
+		characters[index] = character
+	end
+end
+)";
+
+	std::expected<Decryption::CharacterHook, std::string> MakeCharacterHook(const std::shared_ptr<ScriptState>& state, const size_t functionIndex)
 	{
-		return [state, functionIndex](const uint64_t character, const uint64_t position, const uint64_t length, const bool wide)
+		const auto loaded = state->lua.load(characterLoopSource, "FName.Character loop");
+
+		if (!loaded.valid())
+		{
+			const sol::error error = loaded;
+			return std::unexpected(error.what());
+		}
+
+		const sol::protected_function makeLoop = loaded;
+		const auto made = makeLoop(state->functions[functionIndex]);
+
+		if (!made.valid() || made.get_type() != sol::type::function)
+			return std::unexpected("the FName.Character loop couldn't be set up");
+
+		const size_t loopIndex = state->functions.size();
+
+		state->functions.push_back(made.get<sol::protected_function>());
+
+		return [state, loopIndex](std::vector<uint64_t>& characters, const std::vector<uint64_t>& positions, const uint64_t length, const bool wide)
 		{
 			const std::scoped_lock lock(state->mutex);
 
-			const std::string hookName(Decryption::characterHookName);
-			const auto result = state->functions[functionIndex](static_cast<int64_t>(character), static_cast<int64_t>(position), static_cast<int64_t>(length), wide);
+			sol::table table = state->lua.create_table(static_cast<int>(characters.size()), 0);
+			sol::table positionTable = state->lua.create_table(static_cast<int>(positions.size()), 0);
+
+			for (size_t index = 0; index < characters.size(); index++)
+			{
+				table[index + 1] = static_cast<int64_t>(characters[index]);
+				positionTable[index + 1] = static_cast<int64_t>(positions[index]);
+			}
+
+			const auto result = state->functions[loopIndex](table, positionTable, static_cast<int64_t>(characters.size()), static_cast<int64_t>(length), wide);
 
 			if (!result.valid())
 			{
 				const sol::error error = result;
-				ReportOnce(*state, hookName, error.what());
+				ReportOnce(*state, std::string(Decryption::characterHookName), error.what());
 
-				return character;
+				return;
 			}
 
-			const auto integer = ResultInteger(result);
-			if (!integer)
-			{
-				ReportOnce(*state, hookName, "it has to return an integer");
-				return character;
-			}
-
-			return static_cast<uint64_t>(*integer);
+			for (size_t index = 0; index < characters.size(); index++)
+				characters[index] = static_cast<uint64_t>(table.get<int64_t>(index + 1));
 		};
 	}
 
@@ -267,7 +305,14 @@ std::expected<std::shared_ptr<Decryption>, std::string> DecryptionScript::Load(c
 		else if (hookName == Decryption::resolveHookName)
 			decryption->SetResolveHook(MakeResolveHook(state, functionIndex));
 		else if (hookName == Decryption::characterHookName)
-			decryption->SetCharacterHook(MakeCharacterHook(state, functionIndex));
+		{
+			auto characterHook = MakeCharacterHook(state, functionIndex);
+
+			if (!characterHook)
+				return std::unexpected(std::format("{}: {}", scriptPath.string(), characterHook.error()));
+
+			decryption->SetCharacterHook(std::move(*characterHook));
+		}
 		else
 			decryption->SetHook(hookName, MakeValueHook(state, functionIndex, hookName));
 	}

@@ -15,6 +15,7 @@ namespace VTableDump
 {
 	bool Generate(Engine& engine, const std::filesystem::path& directory, DumpProgress& progress)
 	{
+		const EngineSnapshot snapshot(engine);
 		const auto path = directory / "VTables.txt";
 
 		std::ofstream file(path);

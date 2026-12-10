@@ -196,14 +196,15 @@ std::string NamePool::DecryptCharacters(std::string bytes, const bool wide) cons
 	const size_t characterSize = wide ? sizeof(char16_t) : sizeof(char);
 	const size_t length = bytes.size() / characterSize;
 
-	for (size_t position = 0; position < length; position++)
-	{
-		uint64_t character = 0;
-		std::memcpy(&character, bytes.data() + position * characterSize, characterSize);
+	std::vector<uint64_t> characters(length);
 
-		character = decryption->ApplyCharacter(character, position, length, wide);
-		std::memcpy(bytes.data() + position * characterSize, &character, characterSize);
-	}
+	for (size_t position = 0; position < length; position++)
+		std::memcpy(&characters[position], bytes.data() + position * characterSize, characterSize);
+
+	decryption->ApplyCharacters(characters, wide);
+
+	for (size_t position = 0; position < length; position++)
+		std::memcpy(bytes.data() + position * characterSize, &characters[position], characterSize);
 
 	return bytes;
 }

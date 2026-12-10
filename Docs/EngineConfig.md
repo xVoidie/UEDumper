@@ -119,6 +119,8 @@ end
 | `FName.Entry` | `function(bytes, index)`: the raw name bytes before UTF-16 decoding (the whole 1024-byte buffer for the older name arrays, cut at the first zero afterwards) |
 | `GWorld` | The world pointer read from GWorld |
 
+While a dump, the GObjects dump or the vtable dump runs, the game's memory is read as one snapshot: reads go through a cache of 256-byte lines, and member hooks (`UObject.*`, `FField.*` and the other struct members) and `FName.Character` are called once per distinct input. A member hook's result is reused for the same raw value at the same address, and a character's for the same character, position, length and `wide`, so these hooks should depend only on their arguments and on memory that doesn't change, such as key tables. The cache and the reused results are dropped when the dump finishes.
+
 Games whose globals the generic search can't find (see [Finding GNames, GObjects, GWorld, ProcessEvent and DrawTransition](#finding-gnames-gobjects-gworld-processevent-and-drawtransition)) can find them in the script. `Find["GNames"]`, `Find["GObjects"]` and `Find["GWorld"]` take no arguments and return the address to store as that offset (before the `.Address` hooks), or nil when nothing was found; when one is set, the generic search for that global is skipped. `Process.FindPattern(signature)` returns every match of an IDA-style signature in the main module's code, so a hook can check each match itself; `Process.FindPattern(signature, start, size)` only searches those bytes, such as the start of a function:
 
 ```lua

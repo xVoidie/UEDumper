@@ -110,3 +110,18 @@ private:
 	int processEventIndex = -1;
 	std::shared_ptr<Decryption> decryption;
 };
+
+class EngineSnapshot
+{
+public:
+	explicit EngineSnapshot(const Engine& engine);
+
+	~EngineSnapshot();
+
+	EngineSnapshot(const EngineSnapshot&) = delete;
+
+	EngineSnapshot& operator=(const EngineSnapshot&) = delete;
+
+private:
+	const Engine& engine;
+};

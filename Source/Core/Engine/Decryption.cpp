@@ -32,6 +32,111 @@ void Decryption::SetCharacterHook(CharacterHook hook)
 	characterHook = std::move(hook);
 }
 
+void Decryption::BeginMemoizing() const
+{
+	const std::scoped_lock lock(memoMutex);
+
+	memoDepth++;
+	memoizing = true;
+}
+
+void Decryption::EndMemoizing() const
+{
+	const std::scoped_lock lock(memoMutex);
+
+	if (--memoDepth > 0)
+		return;
+
+	memoizing = false;
+	memo.clear();
+	characterMemo.clear();
+}
+
+void Decryption::ApplyCharacters(std::vector<uint64_t>& characters, const bool wide) const
+{
+	constexpr uint64_t fieldLimit = 0x10000;
+
+	const uint64_t length = characters.size();
+
+	std::vector<uint64_t> missingCharacters;
+	std::vector<uint64_t> missingPositions;
+	std::vector<uint64_t> missingKeys;
+
+	const auto memoKey = [length, wide](const uint64_t character, const uint64_t position)
+	{
+		return character | (position << 16) | (length << 32) | (static_cast<uint64_t>(wide) << 48);
+	};
+
+	const bool memoizable = memoizing && length < fieldLimit;
+
+	{
+		const std::scoped_lock lock(memoMutex);
+
+		for (uint64_t position = 0; position < length; position++)
+		{
+			const uint64_t character = characters[position];
+
+			if (memoizable && character < fieldLimit)
+			{
+				if (const auto found = characterMemo.find(memoKey(character, position)); found != characterMemo.end())
+				{
+					characters[position] = found->second;
+					continue;
+				}
+			}
+
+			missingCharacters.push_back(character);
+			missingPositions.push_back(position);
+		}
+	}
+
+	if (missingCharacters.empty())
+		return;
+
+	for (size_t index = 0; index < missingCharacters.size(); index++)
+		missingKeys.push_back(missingCharacters[index] < fieldLimit ? memoKey(missingCharacters[index], missingPositions[index]) : 0);
+
+	characterHook(missingCharacters, missingPositions, length, wide);
+
+	const std::scoped_lock lock(memoMutex);
+
+	for (size_t index = 0; index < missingCharacters.size(); index++)
+	{
+		characters[missingPositions[index]] = missingCharacters[index];
+
+		if (memoizable && missingKeys[index] != 0)
+			characterMemo.emplace(missingKeys[index], missingCharacters[index]);
+	}
+}
+
+uint64_t Decryption::CallMemberHook(const ValueHook& hook, const int* offsetField, const uint64_t value, const uint64_t address) const
+{
+	constexpr size_t maximumMemoSize = 1 << 22;
+
+	if (!memoizing)
+		return hook(value, address);
+
+	const MemoKey key{ offsetField, value, address };
+
+	{
+		const std::scoped_lock lock(memoMutex);
+
+		if (const auto found = memo.find(key); found != memo.end())
+			return found->second;
+	}
+
+	const uint64_t result = hook(value, address);
+
+	const std::scoped_lock lock(memoMutex);
+
+	if (memo.size() >= maximumMemoSize)
+		memo.clear();
+
+	memo.emplace(key, result);
+
+	return result;
+}
+
 bool Decryption::SetFindHook(const std::string& name, FindHook hook)
 {
 	if (std::ranges::find(findHookNames, name) == findHookNames.end())

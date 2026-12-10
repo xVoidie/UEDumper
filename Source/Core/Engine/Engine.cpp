@@ -498,3 +498,19 @@ std::optional<UClass> Engine::FindClass(const std::string_view className)
 
 	return std::nullopt;
 }
+
+EngineSnapshot::EngineSnapshot(const Engine& engine) : engine(engine)
+{
+	engine.GetProcess().BeginReadCache();
+
+	if (const auto* decryption = engine.GetDecryption())
+		decryption->BeginMemoizing();
+}
+
+EngineSnapshot::~EngineSnapshot()
+{
+	if (const auto* decryption = engine.GetDecryption())
+		decryption->EndMemoizing();
+
+	engine.GetProcess().EndReadCache();
+}

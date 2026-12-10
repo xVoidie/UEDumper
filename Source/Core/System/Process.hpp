@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -77,6 +78,10 @@ public:
 
 	bool Write(uint64_t address, const void* buffer, size_t size) const;
 
+	void BeginReadCache() const;
+
+	void EndReadCache() const;
+
 	template <typename T>
 	T Read(const uint64_t address) const
 	{
@@ -93,7 +98,11 @@ public:
 	}
 
 private:
+	struct ReadCache;
+
 	Process() = default;
+
+	bool ReadDirect(uint64_t address, void* buffer, size_t size) const;
 
 	static std::vector<RunningProcess> NativeList();
 
@@ -118,4 +127,6 @@ private:
 	Module mainImage;
 	intptr_t handle = -1;
 	std::shared_ptr<MemoryProvider> provider;
+	mutable std::atomic<std::shared_ptr<ReadCache>> readCache;
+	mutable std::atomic<int> readCacheDepth = 0;
 };

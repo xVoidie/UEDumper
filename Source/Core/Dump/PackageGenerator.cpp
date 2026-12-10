@@ -638,6 +638,8 @@ namespace PackageGenerator
 
 		const auto objectAddresses = engine.Objects().ReadAllObjectAddresses();
 
+		const EngineSnapshot snapshot(engine);
+
 		if (!CacheNames(engine, objectAddresses, progress))
 			return false;
 

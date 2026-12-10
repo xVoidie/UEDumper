@@ -2,6 +2,7 @@
 
 #include "Core/Base/Logger.hpp"
 #include "Core/Detection/PointerValidation.hpp"
+#include "Core/Engine/Engine.hpp"
 #include "Core/Objects/UObject.hpp"
 
 #include <format>
@@ -20,6 +21,7 @@ namespace ObjectDump
 			return false;
 		}
 
+		const EngineSnapshot snapshot(engine);
 		const auto objectAddresses = engine.Objects().ReadAllObjectAddresses();
 
 		progress.Begin(static_cast<int64_t>(objectAddresses.size()));
