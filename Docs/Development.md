@@ -12,6 +12,7 @@
 | Lua 5.4.9 | `ThirdParty/Lua` | Scripting |
 | sol2 3.5.0 | `ThirdParty/sol` | C++ bindings for Lua |
 | cpp-httplib 0.70.0 | `ThirdParty/httplib` | HTTP for the MCP server |
+| Capstone 5.0.6 | Downloaded by CMake | Decoding the game's code when ProcessEvent is searched through `ACharacter::execCanJump` |
 | AES | `ThirdParty/AES` | Carried over for the dumper port |
 | Inter 4.1, JetBrains Mono 2.304 | `Resources/UI/Fonts` (SIL OFL) | Text and code |
 | Font Awesome Free 6.7.2 (Solid) | `Resources/UI/Fonts/FontAwesome-Solid.ttf` (SIL OFL) | Icons |

@@ -103,3 +103,22 @@ endif ()
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(uedumper_rmlui PRIVATE -Wno-stringop-overflow)
 endif ()
+
+set(CAPSTONE_ARCHITECTURE_DEFAULT OFF CACHE BOOL "" FORCE)
+set(CAPSTONE_X86_SUPPORT ON CACHE BOOL "" FORCE)
+set(CAPSTONE_BUILD_STATIC ON CACHE BOOL "" FORCE)
+set(CAPSTONE_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+set(CAPSTONE_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(CAPSTONE_BUILD_CSTOOL OFF CACHE BOOL "" FORCE)
+set(CAPSTONE_INSTALL OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(capstone
+    URL "https://github.com/capstone-engine/capstone/archive/refs/tags/${UEDUMPER_CAPSTONE_VERSION}.tar.gz"
+    EXCLUDE_FROM_ALL
+)
+
+FetchContent_MakeAvailable(capstone)
+
+add_library(uedumper_capstone INTERFACE)
+target_include_directories(uedumper_capstone SYSTEM INTERFACE "${capstone_SOURCE_DIR}/include")
+target_link_libraries(uedumper_capstone INTERFACE capstone_static)

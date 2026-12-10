@@ -11,6 +11,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(UEDUMPER_FETCH_DEPENDENCIES "Download and build SDL3 and FreeType even if installed copies are found (Linux)" OFF)
 set(UEDUMPER_SDL3_VERSION "3.4.20" CACHE STRING "SDL3 release used when SDL3 is downloaded")
 set(UEDUMPER_FREETYPE_VERSION "2-15-0" CACHE STRING "FreeType tag (VER-<version>) used when FreeType is downloaded")
+set(UEDUMPER_CAPSTONE_VERSION "5.0.6" CACHE STRING "Capstone release tag used to decode the game's code while searching for offsets")
 
 if (NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(FATAL_ERROR "UEDumper builds for Windows and Linux only")
@@ -82,6 +83,7 @@ target_link_libraries(uedumper_core
     PRIVATE
         uedumper_toml
         uedumper_json
+        uedumper_capstone
 )
 
 if (WIN32)
