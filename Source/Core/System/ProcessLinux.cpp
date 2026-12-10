@@ -410,7 +410,10 @@ std::vector<Module> Process::NativeModules() const
 	modules.reserve(modulesByPath.size());
 
 	for (auto& module : modulesByPath | std::views::values)
+	{
+		module.size = std::max(module.size, ReadImageSize(module.baseAddress));
 		modules.push_back(std::move(module));
+	}
 
 	std::ranges::sort(modules, {}, &Module::baseAddress);
 
