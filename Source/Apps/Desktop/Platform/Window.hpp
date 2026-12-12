@@ -3,6 +3,8 @@
 #include <RmlUi/Core/Types.h>
 
 #include <filesystem>
+#include <functional>
+#include <string>
 
 namespace Rml
 {
@@ -28,6 +30,10 @@ namespace Window
 	std::filesystem::path GetBaseDirectory();
 
 	void Wake();
+
+	void ShowOpenFileDialog(const std::string& filterName, const std::string& filterPattern, std::function<void(const std::filesystem::path&)> onChosen);
+
+	void OpenUrl(const std::string& url);
 
 	bool ProcessEvents(Rml::Context* context);
 

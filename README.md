@@ -101,7 +101,7 @@
 <li><strong>SDK</strong>: headers with every type and the functions as commented signatures.</li>
 <li><strong>Internal SDK</strong>: a CMake project for a library loaded inside the game: a DLL for Windows games (<code>build.sh</code> cross-compiles with MinGW-w64, <code>build.bat</code> uses MSVC) or a shared object for native Linux games (<code>build.sh --linux</code>). Every function is callable and goes through ProcessEvent, with its parameter struct checked by <code>static_assert</code>. <code>SDK/Basic.cpp</code> adds <code>FindObject</code>, <code>GetName</code>, <code>IsA</code> and <code>FName::ToString</code>.</li>
 <li><strong>MDK</strong>: a CMake project with the MDK library, the generated packages and an <code>MDKTest</code> program that attaches to the game and prints the world, the actors, the player and its location.</li>
-<li><strong>Dumpspace</strong>: the JSON files for <a href="https://dumpspace.spuckwaffel.com">Dumpspace</a>, with the engine config and decryption script for an optional config upload.</li>
+<li><strong>Dumpspace</strong>: the JSON files for <a href="https://dumpspace.spuckwaffel.com">Dumpspace</a>, with the engine config and decryption script for an optional config upload. <em>Upload to Dumpspace</em> in the Project menu sends them to Dumpspace, which opens a pull request for them, so no GitHub account is needed. Pick the game from Dumpspace's list for an update, or type its name for a new game, which also needs a JPEG for its thumbnail. The dialog follows the pull request until it's merged or turned down, and remembers your uploader name.</li>
 <li><strong>IDA mappings</strong>: <code>IDAMappings/mappings.idmap</code> with every type, the globals, the vtables and the native function of every UFunction, for the IDA exec-functions importer plugin.</li>
 </ul>
 </li>
@@ -146,7 +146,7 @@
 build.bat debug                 # Windows with MSVC
 ```
 
-<p><code>build.sh --fetch-deps</code> builds the pinned SDL3 and FreeType instead of the installed ones. The output goes to <code>Output/&lt;Platform&gt;/&lt;Configuration&gt;/</code>. The interface files are embedded into <code>UEDumper</code>, so the executable runs on its own.</p>
+<p><code>build.sh --fetch-deps</code> builds the pinned SDL3, FreeType and zlib instead of the installed ones. The output goes to <code>Output/&lt;Platform&gt;/&lt;Configuration&gt;/</code>. The interface files are embedded into <code>UEDumper</code>, so the executable runs on its own.</p>
 <h2>Contributing</h2>
 <p>Contribution is always appreciated! Pull requests are welcome, but please keep them focused, keep to the existing code style and don't change the entire code base.</p>
 <p>&nbsp;</p>

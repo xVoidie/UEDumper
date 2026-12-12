@@ -35,6 +35,7 @@
 	<include src="Dialogs/Palette.rml"/>
 	<include src="Dialogs/ProcessPicker.rml"/>
 	<include src="Dialogs/DumpspaceConfigs.rml"/>
+	<include src="Dialogs/DumpspaceUpload.rml"/>
 	<include src="Dialogs/ProjectPicker.rml"/>
 
 	<include src="Parts/PackageMenu.rml"/>

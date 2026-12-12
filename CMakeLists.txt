@@ -8,9 +8,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-option(UEDUMPER_FETCH_DEPENDENCIES "Download and build SDL3 and FreeType even if installed copies are found (Linux)" OFF)
+option(UEDUMPER_FETCH_DEPENDENCIES "Download and build SDL3, FreeType and zlib even if installed copies are found (Linux)" OFF)
 set(UEDUMPER_SDL3_VERSION "3.4.20" CACHE STRING "SDL3 release used when SDL3 is downloaded")
 set(UEDUMPER_FREETYPE_VERSION "2-15-0" CACHE STRING "FreeType tag (VER-<version>) used when FreeType is downloaded")
+set(UEDUMPER_ZLIB_VERSION "1.4" CACHE STRING "zlib release used when zlib is downloaded")
+set(UEDUMPER_ZLIB_SHA256 "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584" CACHE STRING "SHA-256 of the zlib release archive")
 set(UEDUMPER_CAPSTONE_VERSION "5.0.6" CACHE STRING "Capstone release tag used to decode the game's code while searching for offsets")
 
 if (NOT WIN32 AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -84,6 +86,7 @@ target_link_libraries(uedumper_core
         uedumper_toml
         uedumper_json
         uedumper_capstone
+        uedumper_zlib
 )
 
 if (WIN32)

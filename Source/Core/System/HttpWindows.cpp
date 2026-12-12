@@ -11,8 +11,6 @@
 
 namespace
 {
-	constexpr DWORD httpOk = 200;
-
 	struct InternetHandleCloser
 	{
 		void operator()(HINTERNET handle) const { WinHttpCloseHandle(handle); }
@@ -22,10 +20,10 @@ namespace
 
 	std::unexpected<std::string> Failure(const std::string& url, const std::string& stage)
 	{
-		return std::unexpected("Downloading " + url + " failed while " + stage + " (error " + std::to_string(GetLastError()) + ")");
+		return std::unexpected("Requesting " + url + " failed while " + stage + " (error " + std::to_string(GetLastError()) + ")");
 	}
 
-	std::wstring Widen(const std::string& text)
+	std::wstring Widen(const std::string_view text)
 	{
 		const auto wideLength = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
 
@@ -36,7 +34,7 @@ namespace
 	}
 }
 
-std::expected<std::string, std::string> Http::Get(const std::string& url)
+std::expected<Http::Response, std::string> Http::Send(const std::string_view method, const std::string& url, const std::string& body, const std::string& contentType)
 {
 	const auto wideUrl = Widen(url);
 
@@ -61,11 +59,20 @@ std::expected<std::string, std::string> Http::Get(const std::string& url)
 	if (!connection)
 		return Failure(url, "connecting");
 
-	const InternetHandle request(WinHttpOpenRequest(connection.get(), L"GET", requestPath.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, requestFlags));
+	const auto wideMethod = Widen(method);
+
+	const InternetHandle request(WinHttpOpenRequest(connection.get(), wideMethod.c_str(), requestPath.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, requestFlags));
 	if (!request)
 		return Failure(url, "opening the request");
 
-	if (!WinHttpSendRequest(request.get(), WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0))
+	const auto headers = contentType.empty() ? std::wstring() : L"Content-Type: " + Widen(contentType) + L"\r\n";
+	const auto bodySize = static_cast<DWORD>(body.size());
+
+	const bool sent = WinHttpSendRequest(
+	    request.get(), headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(), headers.empty() ? 0 : static_cast<DWORD>(-1L),
+	    body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char*>(body.data()), bodySize, bodySize, 0);
+
+	if (!sent)
 		return Failure(url, "sending the request");
 
 	if (!WinHttpReceiveResponse(request.get(), nullptr))
@@ -77,10 +84,8 @@ std::expected<std::string, std::string> Http::Get(const std::string& url)
 	if (!WinHttpQueryHeaders(request.get(), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusCodeSize, WINHTTP_NO_HEADER_INDEX))
 		return Failure(url, "reading the status code");
 
-	if (statusCode != httpOk)
-		return std::unexpected("Downloading " + url + " failed with HTTP status " + std::to_string(statusCode));
-
-	std::string response;
+	Response response;
+	response.status = static_cast<int>(statusCode);
 
 	while (true)
 	{
@@ -91,14 +96,14 @@ std::expected<std::string, std::string> Http::Get(const std::string& url)
 		if (availableBytes == 0)
 			break;
 
-		const auto previousSize = response.size();
-		response.resize(previousSize + availableBytes);
+		const auto previousSize = response.body.size();
+		response.body.resize(previousSize + availableBytes);
 
 		DWORD readBytes = 0;
-		if (!WinHttpReadData(request.get(), response.data() + previousSize, availableBytes, &readBytes))
+		if (!WinHttpReadData(request.get(), response.body.data() + previousSize, availableBytes, &readBytes))
 			return Failure(url, "reading the response");
 
-		response.resize(previousSize + readBytes);
+		response.body.resize(previousSize + readBytes);
 	}
 
 	return response;

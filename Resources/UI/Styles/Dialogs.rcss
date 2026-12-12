@@ -716,3 +716,70 @@
 	line-height: 18dp;
 	white-space: pre;
 }
+
+.dialog-upload .settings-label {
+	width: 130dp;
+}
+
+.dialog-upload .settings-section:first-child {
+	padding-top: 0;
+	border-top-width: 0;
+}
+
+.upload-matches {
+	margin-left: 146dp;
+	border: 1dp var(--line);
+	border-radius: 4dp;
+}
+
+.table-row.upload-match {
+	gap: 12dp;
+	cursor: pointer;
+}
+
+.upload-match .cell {
+	flex: 1;
+	min-width: 0;
+}
+
+.upload-game-state {
+	margin-left: 146dp;
+	align-items: flex-start;
+}
+
+.upload-game-state .icon {
+	margin-top: 2dp;
+	color: var(--fg-3);
+}
+
+.upload-game-state .icon.new-game-mark {
+	color: var(--accent);
+}
+
+.upload-image {
+	flex: 1;
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.upload-step {
+	gap: 10dp;
+}
+
+.upload-step h3 {
+	font-size: 14dp;
+	font-weight: 500;
+	color: var(--fg);
+}
+
+.upload-step .icon.error-icon {
+	color: var(--error);
+}
+
+.upload-message {
+	white-space: pre-wrap;
+	color: var(--fg-2);
+	line-height: 18dp;
+}

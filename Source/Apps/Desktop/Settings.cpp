@@ -42,6 +42,7 @@ void Settings::Load(const std::filesystem::path& path)
 	showAllLogLevels = table["Interface"]["LogLevel"].value_or(std::string("normal")) == "all";
 	mcpEnabled = table["Mcp"]["Enabled"].value_or(false);
 	memoryProvider = table["Memory"]["Provider"].value_or(std::string());
+	dumpspaceUploader = table["Dumpspace"]["Uploader"].value_or(std::string());
 
 	const auto port = table["Mcp"]["Port"].value_or(mcpPort);
 
@@ -60,6 +61,7 @@ void Settings::Save()
 		{ "Interface", toml::table{ { "Theme", lightTheme ? "light" : "dark" }, { "LogLevel", showAllLogLevels ? "all" : "normal" } } },
 		{ "Mcp", toml::table{ { "Enabled", mcpEnabled }, { "Port", mcpPort } } },
 		{ "Memory", toml::table{ { "Provider", memoryProvider } } },
+		{ "Dumpspace", toml::table{ { "Uploader", dumpspaceUploader } } },
 	};
 
 	std::ofstream file(settingsPath);

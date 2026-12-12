@@ -8,7 +8,7 @@ Usage: ./build.sh [debug|release] [options]
 Options:
   --windows       Cross-compile the Windows build with MinGW-w64
   --clean         Delete the build cache before configuring
-  --fetch-deps    Build the pinned SDL3 and FreeType instead of installed ones
+  --fetch-deps    Build the pinned SDL3, FreeType and zlib instead of installed ones
   --jobs N        Parallel jobs (default: 80% of CPU cores)
   -h, --help      Show this help
 EOF

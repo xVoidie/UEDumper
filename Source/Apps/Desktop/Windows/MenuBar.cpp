@@ -2,6 +2,7 @@
 
 #include "Core/Base/Logger.hpp"
 #include "Apps/Desktop/Session.hpp"
+#include "Apps/Desktop/Windows/DumpspaceUploadDialog.hpp"
 #include "Apps/Desktop/Windows/EngineConfigDialog.hpp"
 #include "Apps/Desktop/Windows/ProjectPicker.hpp"
 #include "Apps/Desktop/Workspace.hpp"
@@ -343,6 +344,8 @@ namespace
 			GenerateMdk();
 		else if (action == "generate_dumpspace")
 			GenerateDumpspace();
+		else if (action == "upload_dumpspace")
+			DumpspaceUploadDialog::Open();
 		else if (action == "generate_fnames")
 			GenerateNames();
 		else if (action == "generate_gobjects")

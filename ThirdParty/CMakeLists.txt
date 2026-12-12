@@ -39,6 +39,28 @@ endif ()
 if (NOT WIN32 AND NOT UEDUMPER_FETCH_DEPENDENCIES)
     find_package(SDL3 CONFIG QUIET)
     find_package(Freetype QUIET)
+    find_package(ZLIB QUIET GLOBAL)
+endif ()
+
+add_library(uedumper_zlib INTERFACE)
+
+if (ZLIB_FOUND)
+    target_link_libraries(uedumper_zlib INTERFACE ZLIB::ZLIB)
+else ()
+    set(ZLIB_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+    set(ZLIB_BUILD_STATIC ON CACHE BOOL "" FORCE)
+    set(ZLIB_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+    set(ZLIB_INSTALL OFF CACHE BOOL "" FORCE)
+
+    FetchContent_Declare(zlib
+        URL "https://github.com/madler/zlib/releases/download/v${UEDUMPER_ZLIB_VERSION}/zlib-${UEDUMPER_ZLIB_VERSION}.tar.gz"
+        URL_HASH SHA256=${UEDUMPER_ZLIB_SHA256}
+        EXCLUDE_FROM_ALL
+    )
+
+    FetchContent_MakeAvailable(zlib)
+
+    target_link_libraries(uedumper_zlib INTERFACE ZLIB::ZLIBSTATIC)
 endif ()
 
 if (NOT SDL3_FOUND)

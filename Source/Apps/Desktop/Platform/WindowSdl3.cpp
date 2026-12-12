@@ -15,7 +15,9 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace
@@ -104,6 +106,32 @@ namespace
 	};
 
 	std::unique_ptr<WindowState> state;
+
+	struct FileDialogRequest
+	{
+		std::string filterName;
+		std::string filterPattern;
+		SDL_DialogFileFilter filter{};
+		std::function<void(const std::filesystem::path&)> onChosen;
+	};
+
+	void SDLCALL OnFileDialogClosed(void* userdata, const char* const* fileList, int)
+	{
+		const std::unique_ptr<FileDialogRequest> request(static_cast<FileDialogRequest*>(userdata));
+
+		if (!fileList)
+		{
+			Logger::Log(LogLevel::Error, "WINDOW", "The file dialog failed: %s", SDL_GetError());
+			return;
+		}
+
+		if (!fileList[0])
+			return;
+
+		request->onChosen(std::filesystem::path(reinterpret_cast<const char8_t*>(fileList[0])));
+
+		Window::Wake();
+	}
 
 	void DestroyWindow(SDL_Window* window, SDL_GLContext glContext)
 	{
@@ -247,6 +275,25 @@ void Window::Wake()
 	event.type = SDL_EVENT_USER;
 
 	SDL_PushEvent(&event);
+}
+
+void Window::ShowOpenFileDialog(const std::string& filterName, const std::string& filterPattern, std::function<void(const std::filesystem::path&)> onChosen)
+{
+	auto request = std::make_unique<FileDialogRequest>();
+	request->filterName = filterName;
+	request->filterPattern = filterPattern;
+	request->filter = { request->filterName.c_str(), request->filterPattern.c_str() };
+	request->onChosen = std::move(onChosen);
+
+	const auto* filter = &request->filter;
+
+	SDL_ShowOpenFileDialog(OnFileDialogClosed, request.release(), state->window, filter, 1, nullptr, false);
+}
+
+void Window::OpenUrl(const std::string& url)
+{
+	if (!SDL_OpenURL(url.c_str()))
+		Logger::Log(LogLevel::Error, "WINDOW", "Couldn't open %s: %s", url.c_str(), SDL_GetError());
 }
 
 bool Window::ProcessEvents(Rml::Context* context)

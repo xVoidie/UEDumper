@@ -6,6 +6,7 @@
 | RmlUi 6.3 | `ThirdParty/RmlUi` (core, debugger, SDL platform and OpenGL 3 renderer) | Interface |
 | SDL3 | System on Linux, downloaded on Windows | Window, input, clipboard |
 | FreeType | System on Linux, downloaded on Windows | Font rendering for RmlUi |
+| zlib 1.4 | System on Linux, downloaded on Windows | Packing the files of Dumpspace uploads |
 | stb_image | `ThirdParty/stb` | Loading PNG images |
 | nlohmann/json | `ThirdParty/nlohmann` | Sample data and MCP messages |
 | toml++ 3.5.1 | `ThirdParty/toml++` | Settings and, later, engine layouts |
@@ -27,7 +28,7 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | Folder | Contents |
 |---|---|
 | `Source/Core/Base` | Logger and platform helpers |
-| `Source/Core/System` | `Process`: lists and finds running processes, attaches to one, lists its modules and reads and writes its memory. `ProcessLinux.cpp` uses `/proc` and `process_vm_readv`/`writev`, `ProcessWindows.cpp` uses Toolhelp and `Read`/`WriteProcessMemory`. `BytePattern` and `PatternScanner` find signatures in the main module's code (PE `.text` or executable ELF segments) |
+| `Source/Core/System` | `Process`: lists and finds running processes, attaches to one, lists its modules and reads and writes its memory. `ProcessLinux.cpp` uses `/proc` and `process_vm_readv`/`writev`, `ProcessWindows.cpp` uses Toolhelp and `Read`/`WriteProcessMemory`. `BytePattern` and `PatternScanner` find signatures in the main module's code (PE `.text` or executable ELF segments). `Http` sends web requests with WinHTTP on Windows and libcurl on Linux, and `Gzip` packs data with zlib |
 | `Source/Core/Engine` | `EngineVersion`, `EngineConfig` (the per-game `.toml` file), `Decryption` (the override layer every read goes through) and `Engine`, which resolves GNames and GObjects, runs detection, computes the member offsets and owns the name pool and object array |
 | `Source/Core/Layout` | Member offsets per engine type, one file each (`ObjectOffsets`, `StructOffsets`, `FieldOffsets`, `PropertyOffsets`, ...), computed by `MemberOffsets::Compute` with `RecordBuilder` for MSVC or Itanium padding |
 | `Source/Core/NamePool` | `FName`, `NamePoolLayout` and `NamePool`: resolves names from FNamePool (4.23 and later) or the older chunked name array, with a cache and an optional decryptor |
@@ -46,7 +47,7 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | `Source/Apps/Desktop` | The RmlUi app, built as `UEDumper`: `Main.cpp`, `Interface.*`, `State.*`, `Session.*` (engine config, engine, database and background jobs), `Workspace.*` (the view of the dumped packages), `Settings.*`, `Automation.*` (script engine and MCP server) |
 | `Source/Apps/Cli` | The command line tool, built as `UEDumperCLI` |
 | `Source/Apps/Desktop/Platform` | SDL3 window, OpenGL 3 context and the RmlUi system and render interfaces |
-| `Source/Apps/Desktop/Windows` | One file per part of the screen: `MenuBar`, `HelloWindow`, `DumpWindow`, `EditorWindow`, `LiveWindow`, `Palette`, `ProcessPicker`, `ProjectPicker`, `EngineConfigDialog`, `LogWindow` |
+| `Source/Apps/Desktop/Windows` | One file per part of the screen: `MenuBar`, `HelloWindow`, `DumpWindow`, `EditorWindow`, `LiveWindow`, `Palette`, `ProcessPicker`, `ProjectPicker`, `EngineConfigDialog`, `DumpspaceUploadDialog`, `LogWindow` |
 
 In the desktop app, `Interface.*` holds the RmlUi context, fonts, the `app` data model, the main document and global keys and clicks. `State.*` is shared by the screens: current screen, open dialog, project, the attached process, toast and the progress dialog. `Session.*` runs dumps, exports and project loads on a worker thread and hands the result back on the UI thread; `Workspace.*` turns the dumped database into the rows the editor shows.
 
