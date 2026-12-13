@@ -32,6 +32,7 @@ struct RunningProcess
 	std::string name;
 	int threadCount = 0;
 	std::string mainThreadName;
+	bool system = false;
 };
 
 enum class AttachError

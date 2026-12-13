@@ -14,6 +14,7 @@
 #include <ranges>
 
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/uio.h>
 #include <unistd.h>
 
@@ -77,6 +78,18 @@ namespace
 		const auto path = std::filesystem::read_symlink(ProcPath(processId, "exe"), error);
 
 		return error ? std::string() : path.string();
+	}
+
+	bool IsSystemProcess(const uint32_t processId)
+	{
+		constexpr uid_t firstUserId = 1000;
+
+		struct stat information{};
+
+		if (stat(ProcPath(processId, "").c_str(), &information) != 0)
+			return true;
+
+		return information.st_uid < firstUserId;
 	}
 
 	int ReadThreadCount(const uint32_t processId)
@@ -311,7 +324,7 @@ std::vector<RunningProcess> Process::NativeList()
 
 		const auto comm = ReadComm(processId);
 
-		processes.push_back({ processId, ReadProcessName(processId, comm, argumentZero), ReadThreadCount(processId), comm });
+		processes.push_back({ processId, ReadProcessName(processId, comm, argumentZero), ReadThreadCount(processId), comm, IsSystemProcess(processId) });
 	}
 
 	return processes;

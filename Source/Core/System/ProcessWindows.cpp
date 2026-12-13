@@ -88,7 +88,10 @@ std::vector<RunningProcess> Process::NativeList()
 			if (entry.th32ProcessID == 0 || entry.th32ProcessID == ownProcessId)
 				continue;
 
-			processes.push_back({ entry.th32ProcessID, ToUtf8(entry.szExeFile), static_cast<int>(entry.cntThreads), {} });
+			DWORD sessionId = 0;
+			const bool system = !ProcessIdToSessionId(entry.th32ProcessID, &sessionId) || sessionId == 0;
+
+			processes.push_back({ entry.th32ProcessID, ToUtf8(entry.szExeFile), static_cast<int>(entry.cntThreads), {}, system });
 		} while (Process32NextW(snapshot, &entry));
 	}
 

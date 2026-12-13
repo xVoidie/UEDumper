@@ -25,7 +25,7 @@
 								<span class="icon icon-13">&#xf00c;</span><span>Created</span><span class="mono">{{project_folder}}</span>
 							</div>
 							<div class="field-row" data-if="!project_created">
-								<input type="text" class="input" placeholder="Fortnite 5.0.1" maxlength="49" data-class-invalid="project_error != ''" data-value="project_input"/>
+								<input type="text" class="input" placeholder="Fortnite 5.0.1" data-class-invalid="project_error != ''" data-value="project_input"/>
 								<button class="button" data-attrif-disabled="!can_create" data-event-click="create_project">
 									<span class="icon">&#xf07b;</span><span>Create</span>
 								</button>

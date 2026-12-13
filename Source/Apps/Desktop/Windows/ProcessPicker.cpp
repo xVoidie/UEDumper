@@ -97,6 +97,8 @@ namespace
 	void RefreshProcesses()
 	{
 		runningProcesses = Process::List();
+		std::erase_if(runningProcesses, [](const RunningProcess& process)
+		              { return process.system; });
 
 		RefreshRows();
 	}
