@@ -7,6 +7,7 @@
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
 #include "Apps/Desktop/Workspace.hpp"
 #include "Core/Base/Logger.hpp"
+#include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Live/LiveMemory.hpp"
 #include "Core/Live/Values.hpp"
 #include "Core/Objects/UClass.hpp"
@@ -44,6 +45,7 @@ namespace
 		std::string className;
 		uint64_t address = 0;
 		std::string origin;
+		std::string offsetName;
 		uint64_t pointerLocation = 0;
 	};
 
@@ -206,6 +208,7 @@ namespace
 	constexpr int maximumSuperDepth = 64;
 	constexpr size_t maximumOuterDepth = 64;
 	constexpr int maximumBlockSize = 0x100000;
+	constexpr std::string_view worldMapOffset = "WorldSignificanceManagers";
 	constexpr int shownContainerElements = 20;
 	constexpr int moreContainerElements = 100;
 	constexpr int maximumBuildPasses = 6;
@@ -274,6 +277,7 @@ namespace
 	std::vector<OffsetChoice> offsetChoices;
 	Rml::String offsetLeadsTo;
 	Rml::String offsetPointsTo;
+	Rml::String offsetPointsLabel = "Pointer points to";
 	Rml::String offsetObjectClass;
 	Rml::String addressObjectClass;
 
@@ -1221,12 +1225,22 @@ namespace
 		}
 	}
 
+	uint64_t OffsetTarget(const std::string_view offsetName, const uint64_t location)
+	{
+		if (offsetName != worldMapOffset)
+			return liveEngine->GetProcess().Read<uint64_t>(location);
+
+		const auto worlds = OffsetFinder::SignificanceMapWorlds(*liveEngine, location);
+
+		return worlds.empty() ? 0 : worlds.front().first;
+	}
+
 	void FollowInspector(Inspector& inspector)
 	{
 		if (!inspector.pointerLocation)
 			return;
 
-		const auto pointer = liveEngine->GetProcess().Read<uint64_t>(inspector.pointerLocation);
+		const auto pointer = OffsetTarget(inspector.offsetName, inspector.pointerLocation);
 		if (pointer == inspector.address)
 			return;
 
@@ -1951,20 +1965,25 @@ namespace
 		offsetLeadsTo = "—";
 		offsetPointsTo = "—";
 		offsetObjectClass = "—";
+		offsetPointsLabel = "Pointer points to";
 
 		if (addOffsetIndex < 0 || addOffsetIndex >= static_cast<int>(offsetChoices.size()) || !liveEngine)
 			return;
 
-		const auto location = offsetChoices[static_cast<size_t>(addOffsetIndex)].location;
-		if (!location)
+		const auto& offset = offsetChoices[static_cast<size_t>(addOffsetIndex)];
+
+		if (offset.name == worldMapOffset)
+			offsetPointsLabel = "First World";
+
+		if (!offset.location)
 		{
 			offsetLeadsTo = "couldn't resolve";
 			return;
 		}
 
-		const auto pointer = liveEngine->GetProcess().Read<uint64_t>(location);
+		const auto pointer = OffsetTarget(offset.name, offset.location);
 
-		offsetLeadsTo = Workspace::ShortHex(location);
+		offsetLeadsTo = Workspace::ShortHex(offset.location);
 		offsetPointsTo = Workspace::ShortHex(pointer);
 		offsetObjectClass = DescribeObject(pointer);
 	}
@@ -2282,12 +2301,12 @@ namespace
 			return;
 		}
 
-		const auto pointer = liveEngine->GetProcess().Read<uint64_t>(offset.location);
+		const auto pointer = OffsetTarget(offset.name, offset.location);
 		auto className = RuntimeClassName(pointer);
 
 		if (className.empty())
 		{
-			ShowAddError(offset.name + " doesn't lead to a pointer to a UObject.");
+			ShowAddError(offset.name == worldMapOffset ? offset.name + " doesn't hold any Worlds." : offset.name + " doesn't lead to a pointer to a UObject.");
 			return;
 		}
 
@@ -2299,7 +2318,8 @@ namespace
 		    .name = name.empty() ? offset.name : name,
 		    .className = std::move(className),
 		    .address = pointer,
-		    .origin = offset.name + "->",
+		    .origin = offset.name == worldMapOffset ? offset.name + "[World]" : offset.name + "->",
+		    .offsetName = offset.name,
 		    .pointerLocation = offset.location,
 		});
 	}
@@ -2706,6 +2726,7 @@ void LiveWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("offset_options", &offsetOptions);
 	constructor.Bind("offset_leads_to", &offsetLeadsTo);
 	constructor.Bind("offset_points_to", &offsetPointsTo);
+	constructor.Bind("offset_points_label", &offsetPointsLabel);
 	constructor.Bind("offset_object_class", &offsetObjectClass);
 	constructor.Bind("address_object_class", &addressObjectClass);
 	constructor.BindFunc("can_add_inspector", [](Rml::Variant& value)
@@ -2749,6 +2770,7 @@ void LiveWindow::Update(Rml::DataModelHandle model)
 		RefreshOffsetPreview();
 		model.DirtyVariable("offset_leads_to");
 		model.DirtyVariable("offset_points_to");
+		model.DirtyVariable("offset_points_label");
 		model.DirtyVariable("offset_object_class");
 	}
 

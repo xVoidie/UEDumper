@@ -28,7 +28,7 @@
 				</div>
 
 				<div class="dialog-section" data-if="add_tab == 'offset' &amp;&amp; offset_options.size > 0">
-					<p>The offset has to lead to a pointer to a UObject. When the pointer changes, the inspector follows it.</p>
+					<p>The offset has to lead to a pointer to a UObject. When the pointer changes, the inspector follows it. WorldSignificanceManagers holds a map of Worlds; the inspector follows the first World in it.</p>
 					<div class="field">
 						<div class="field-label field-label-row"><span>Offset</span><span class="faint">from the engine config</span></div>
 						<select class="select-block mono" data-value="add_offset_index">
@@ -41,7 +41,7 @@
 					</div>
 					<div class="facts">
 						<div class="fact"><span class="fact-label wide">Offset leads to</span><span class="mono">{{offset_leads_to}}</span></div>
-						<div class="fact"><span class="fact-label wide">Pointer points to</span><span class="mono">{{offset_points_to}}</span></div>
+						<div class="fact"><span class="fact-label wide">{{offset_points_label}}</span><span class="mono">{{offset_points_to}}</span></div>
 						<div class="fact"><span class="fact-label wide">Object</span><span class="mono">{{offset_object_class}}</span></div>
 					</div>
 				</div>
