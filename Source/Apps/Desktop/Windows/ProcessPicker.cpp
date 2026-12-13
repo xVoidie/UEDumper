@@ -46,6 +46,33 @@ namespace
 		return !match.empty();
 	}
 
+	bool StartsWithIgnoreCase(const std::string_view text, const std::string_view prefix)
+	{
+		return text.size() >= prefix.size() && CompareIgnoreCase(text.substr(0, prefix.size()), prefix) == 0;
+	}
+
+	bool IsShippingBinary(const std::string_view name)
+	{
+		constexpr std::string_view shippingSuffix = "-shipping";
+
+		const auto match = std::ranges::search(
+		    name, shippingSuffix, [](const unsigned char nameCharacter, const unsigned char suffixCharacter)
+		    { return std::tolower(nameCharacter) == suffixCharacter; });
+
+		if (match.empty())
+			return false;
+
+		const auto shipping = static_cast<size_t>(match.begin() - name.begin());
+		const size_t separator = name.substr(0, shipping).rfind('-');
+
+		if (separator == std::string_view::npos)
+			return false;
+
+		const std::string_view platform = name.substr(separator + 1, shipping - separator - 1);
+
+		return StartsWithIgnoreCase(platform, "win") || StartsWithIgnoreCase(platform, "linux");
+	}
+
 	bool MatchesFilter(const RunningProcess& process, const std::string_view filter)
 	{
 		if (filter.empty())
@@ -77,6 +104,12 @@ namespace
 		    runningProcesses,
 		    [](const RunningProcess& left, const RunningProcess& right)
 		    {
+			    const bool leftShipping = IsShippingBinary(left.name);
+			    const bool rightShipping = IsShippingBinary(right.name);
+
+			    if (leftShipping != rightShipping)
+				    return leftShipping;
+
 			    const auto ordering = CompareProcesses(left, right);
 
 			    return sortAscending ? ordering < 0 : ordering > 0;
