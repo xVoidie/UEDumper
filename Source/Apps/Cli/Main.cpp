@@ -1,4 +1,5 @@
 #include "Core/Base/Logger.hpp"
+#include "Core/Base/Platform.hpp"
 #include "Core/Dump/NameDump.hpp"
 #include "Core/Dump/ObjectDump.hpp"
 #include "Core/Dump/VTableDump.hpp"
@@ -583,7 +584,12 @@ download-config:
 		const auto& foundOffsets = (*engine)->FoundOffsets();
 
 		for (const auto& found : foundOffsets)
-			std::printf("Found %s at RVA 0x%llX (%s)\n", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str());
+		{
+			if (found.module.empty())
+				std::printf("Found %s at RVA 0x%llX (%s)\n", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str());
+			else
+				std::printf("Found %s at %s+0x%llX (%s)\n", found.name.c_str(), found.module.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str());
+		}
 
 		const auto& setUpConfig = (*engine)->Config();
 
@@ -795,14 +801,20 @@ download-config:
 
 		const auto search = OffsetFinder::FindAll(*process, *config, *decryption);
 
+		const auto location = [](const std::string& module, const uint64_t rva)
+		{ return module.empty() ? std::format("0x{:X}", rva) : std::format("{}+0x{:X}", module, rva); };
+
 		for (const auto& found : search.found)
 		{
+			const auto* configured = config->FindOffset(found.name);
+			const std::string configuredModule = configured ? configured->module : std::string();
 			const uint64_t configuredRva = Engine::ResolveRva(*config, &*process, found.name);
+			const bool matches = configuredRva == found.rva && Platform::EqualsIgnoreCase(configuredModule, found.module);
 
-			const std::string comparison = configuredRva == found.rva ? "matches the config" : configuredRva ? std::format("the config has 0x{:X}", configuredRva)
-			                                                                                                 : "not in the config";
+			const std::string comparison = matches ? "matches the config" : configuredRva ? std::format("the config has {}", location(configuredModule, configuredRva))
+			                                                                              : "not in the config";
 
-			std::printf("%-25s 0x%-10llX %s; %s\n", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str(), comparison.c_str());
+			std::printf("%-25s %-12s %s; %s\n", found.name.c_str(), location(found.module, found.rva).c_str(), found.method.c_str(), comparison.c_str());
 		}
 
 		for (const auto& failure : search.failures)
@@ -932,6 +944,7 @@ download-config:
 
 		const bool exportAll = !options.outputs.mdk && !options.outputs.internalSdk;
 		const auto gWorldRva = Engine::ResolveRva(loaded->config, nullptr, "GWorld");
+		const auto* gWorldOffset = loaded->config.FindOffset("GWorld");
 
 		if (!gWorldRva)
 			std::fprintf(stderr, "Warning: the project has no GWorld RVA, so GetWorld() won't work in the exported code.\n");
@@ -939,6 +952,7 @@ download-config:
 		const CppExporter::WriteRequest request{
 			.scriptName = CppExporter::ScriptName(options.scriptPath),
 			.gWorldRva = gWorldRva,
+			.gWorldModule = gWorldOffset ? gWorldOffset->module : std::string(),
 			.mdk = exportAll || options.outputs.mdk,
 			.sdk = exportAll || options.outputs.internalSdk,
 		};

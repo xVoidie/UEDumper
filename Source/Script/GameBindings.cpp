@@ -407,11 +407,12 @@ namespace
 			    if (!worldClass)
 				    throw std::runtime_error("UWorld isn't in the dump");
 
-			    const auto gWorldRva = Engine::ResolveRva(context.engine->Config(), &process, "GWorld");
-			    if (!gWorldRva)
+			    const auto* gWorldOffset = context.engine->Config().FindOffset("GWorld");
+			    const auto gWorldAddress = gWorldOffset ? Engine::ResolveOffset(process, *gWorldOffset) : std::nullopt;
+			    if (!gWorldAddress)
 				    throw std::runtime_error("GWorld isn't set in the engine config");
 
-			    const uint64_t gWorld = process.MainModule().baseAddress + gWorldRva;
+			    const uint64_t gWorld = *gWorldAddress;
 			    const auto world = context.engine->Decrypt(DecryptionPoint::GWorld, process.Read<uint64_t>(gWorld), gWorld);
 			    if (!world)
 				    return sol::make_object(state, sol::lua_nil);

@@ -228,7 +228,16 @@ namespace IdaMappingGenerator
 		{
 			const auto* offset = config.FindOffset(name);
 
-			if (!offset || offset->rva == 0 || offset->rva >= imageSize)
+			if (!offset || offset->rva == 0)
+				return;
+
+			if (!offset->module.empty())
+			{
+				Logger::Log(LogLevel::Info, "IDAMAPPINGS", "Skipping the %s global: it lives in %s, and the mappings only hold addresses in the main module", name.c_str(), offset->module.c_str());
+				return;
+			}
+
+			if (offset->rva >= imageSize)
 				return;
 
 			section.writer.Write(static_cast<uint32_t>(offset->rva));

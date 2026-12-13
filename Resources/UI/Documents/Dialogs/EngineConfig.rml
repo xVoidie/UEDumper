@@ -1,13 +1,13 @@
 	<div class="layer" data-if="dialog == 'engine-config'">
 		<div class="shade" data-event-click="close_dialog"></div>
-		<div class="dialog dialog-medium dialog-config">
+		<div class="dialog dialog-config">
 			<div class="dialog-head">
 				<h2>Engine config</h2>
 				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
 			</div>
 			<div class="dialog-body">
 				<p class="faint small mono">{{config_path}}</p>
-				<p class="muted">Offsets are RVAs from the game's main module, such as <code>0x4B08490</code>, or byte signatures, such as <code>48 8B 05 ? ? ? ?</code>, which are followed as RIP-relative. Empty offsets are searched for when dumping, and Find offsets searches for GNames, GObjects, GWorld, WorldSignificanceManagers, ProcessEvent and DrawTransition now.</p>
+				<p class="muted">Offsets are RVAs, such as <code>0x4B08490</code>, or byte signatures, such as <code>48 8B 05 ? ? ? ?</code>, which are followed as RIP-relative. They are relative to the game's main module, or to the module in the Module box, such as <code>Returnal-Core-Win64-Shipping.dll</code> in modular builds. Empty offsets are searched for when dumping, and Find offsets searches the game and the engine's modules for GNames, GObjects, GWorld, WorldSignificanceManagers, ProcessEvent and DrawTransition now.</p>
 
 				<div class="settings-section">
 					<div class="settings-row">
@@ -19,27 +19,37 @@
 					<div class="settings-row">
 						<span class="settings-label">GObjects</span>
 						<input type="text" class="input mono" data-attr-placeholder="config_GObjects_placeholder" data-value="config_gobjects"/>
+						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_gobjects_module"/>
+						<span class="settings-port"></span>
 					</div>
 					<div class="settings-row">
 						<span class="settings-label">GNames</span>
 						<input type="text" class="input mono" data-attr-placeholder="config_GNames_placeholder" data-value="config_gnames"/>
+						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_gnames_module"/>
+						<span class="settings-port"></span>
 					</div>
 					<div class="settings-row">
 						<span class="settings-label">GWorld</span>
 						<input type="text" class="input mono" data-attr-placeholder="config_GWorld_placeholder" data-value="config_gworld"/>
+						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_gworld_module"/>
+						<span class="settings-port"></span>
 					</div>
 					<div class="settings-row">
 						<span class="settings-label">WorldSignificanceManagers</span>
 						<input type="text" class="input mono" data-attr-placeholder="config_WorldSignificanceManagers_placeholder" data-value="config_world_significance_managers"/>
+						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_world_significance_managers_module"/>
+						<span class="settings-port"></span>
 					</div>
 					<div class="settings-row">
 						<span class="settings-label">ProcessEvent</span>
 						<input type="text" class="input mono" data-attr-placeholder="config_ProcessEvent_placeholder" data-value="config_process_event"/>
+						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_process_event_module"/>
 						<input type="text" class="input mono settings-port" placeholder="Index" title="UObject vtable index" data-value="config_process_event_index"/>
 					</div>
 					<div class="settings-row">
 						<span class="settings-label">DrawTransition</span>
 						<input type="text" class="input mono" data-attr-placeholder="config_DrawTransition_placeholder" data-value="config_draw_transition"/>
+						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_draw_transition_module"/>
 						<input type="text" class="input mono settings-port" placeholder="Index" title="UGameViewportClient vtable index" data-value="config_draw_transition_index"/>
 					</div>
 					<div class="settings-row">

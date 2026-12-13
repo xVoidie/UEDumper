@@ -86,41 +86,57 @@ namespace
 
 std::expected<EngineVersion, std::string> VersionDetection::Run(const Process& process)
 {
-	const auto& module = process.MainModule();
-	const uint64_t moduleEnd = module.baseAddress + module.size;
+	std::vector<Module> modules{ process.MainModule() };
+
+	for (const auto& gameModule : process.GameModules())
+	{
+		std::string lowercaseName = gameModule.name;
+		std::ranges::transform(lowercaseName, lowercaseName.begin(), [](const unsigned char character)
+		                       { return static_cast<char>(std::tolower(character)); });
+
+		if (lowercaseName.contains("-buildsettings-") || lowercaseName.contains("-core-"))
+			modules.push_back(gameModule);
+	}
+
+	const auto regions = process.Regions();
 
 	std::vector<char> buffer;
 
-	for (const auto& region : process.Regions())
+	for (const auto& module : modules)
 	{
-		const uint64_t regionStart = std::max(region.baseAddress, module.baseAddress);
-		const uint64_t regionEnd = std::min(region.baseAddress + region.size, moduleEnd);
+		const uint64_t moduleEnd = module.baseAddress + module.size;
 
-		const bool isData = region.protection.size() >= 3 && region.protection[0] == 'r' && region.protection[2] != 'x';
-
-		if (regionStart >= regionEnd || !isData)
-			continue;
-
-		for (uint64_t chunkStart = regionStart; chunkStart < regionEnd; chunkStart += chunkSize)
+		for (const auto& region : regions)
 		{
-			const uint64_t chunkEnd = std::min(chunkStart + chunkSize + chunkOverlap, regionEnd);
+			const uint64_t regionStart = std::max(region.baseAddress, module.baseAddress);
+			const uint64_t regionEnd = std::min(region.baseAddress + region.size, moduleEnd);
 
-			buffer.resize(chunkEnd - chunkStart);
+			const bool isData = region.protection.size() >= 3 && region.protection[0] == 'r' && region.protection[2] != 'x';
 
-			if (!process.Read(chunkStart, buffer.data(), buffer.size()))
+			if (regionStart >= regionEnd || !isData)
 				continue;
 
-			const auto versionText = FindBranchVersion(std::string_view(buffer.data(), buffer.size()));
+			for (uint64_t chunkStart = regionStart; chunkStart < regionEnd; chunkStart += chunkSize)
+			{
+				const uint64_t chunkEnd = std::min(chunkStart + chunkSize + chunkOverlap, regionEnd);
 
-			if (!versionText)
-				continue;
+				buffer.resize(chunkEnd - chunkStart);
 
-			const auto version = ParseEngineVersion(*versionText);
+				if (!process.Read(chunkStart, buffer.data(), buffer.size()))
+					continue;
 
-			if (!version)
-				return std::unexpected(std::format("The game is built with Unreal Engine {}, which isn't supported (4.0 to 5.9). Pick the closest version in the engine config.", *versionText));
+				const auto versionText = FindBranchVersion(std::string_view(buffer.data(), buffer.size()));
 
-			return *version;
+				if (!versionText)
+					continue;
+
+				const auto version = ParseEngineVersion(*versionText);
+
+				if (!version)
+					return std::unexpected(std::format("The game is built with Unreal Engine {}, which isn't supported (4.0 to 5.9). Pick the closest version in the engine config.", *versionText));
+
+				return *version;
+			}
 		}
 	}
 

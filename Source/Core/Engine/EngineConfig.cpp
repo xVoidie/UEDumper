@@ -28,6 +28,7 @@ namespace
 		OffsetLocation offset;
 		offset.name = name;
 
+		offset.module = table["Module"].value_or(std::string());
 		offset.rva = table["Rva"].value_or(uint64_t{ 0 });
 		offset.signature = table["Signature"].value_or(std::string());
 		offset.displacementOffset = table["DisplacementOffset"].value_or(offset.displacementOffset);
@@ -246,6 +247,9 @@ std::string EngineConfig::ToToml() const
 	{
 		toml::table offsetTable;
 
+		if (!offset.module.empty())
+			offsetTable.insert("Module", offset.module);
+
 		if (offset.rva)
 			offsetTable.insert("Rva", HexValue(static_cast<int64_t>(offset.rva)));
 
@@ -344,17 +348,17 @@ const OffsetLocation* EngineConfig::FindOffset(const std::string& name) const
 	return nullptr;
 }
 
-void EngineConfig::SetOffsetRva(const std::string& name, const uint64_t rva)
+void EngineConfig::SetOffsetRva(const std::string& name, const uint64_t rva, const std::string& module)
 {
 	const auto existing = std::ranges::find(offsets, name, &OffsetLocation::name);
 
 	if (existing != offsets.end())
 	{
-		*existing = OffsetLocation{ .name = name, .rva = rva };
+		*existing = OffsetLocation{ .name = name, .module = module, .rva = rva };
 		return;
 	}
 
-	offsets.push_back({ .name = name, .rva = rva });
+	offsets.push_back({ .name = name, .module = module, .rva = rva });
 }
 
 bool EngineConfig::IsOffsetIgnored(const std::string& name) const

@@ -234,10 +234,15 @@ namespace DumpspaceGenerator
 
 		for (const auto& offset : config.offsets)
 		{
-			if (offset.rva != 0)
-				collected.offsets.emplace_back(OffsetName(offset.name), offset.rva);
-			else
+			if (offset.rva == 0)
 				Logger::Log(LogLevel::Warning, "DUMPSPACE", "Offset %s has no resolved RVA, skipping", offset.name.c_str());
+			else
+			{
+				collected.offsets.emplace_back(OffsetName(offset.name), offset.rva);
+
+				if (!offset.module.empty())
+					Logger::Log(LogLevel::Warning, "DUMPSPACE", "Offset %s is relative to %s, not the main module; Dumpspace has no field for the module", offset.name.c_str(), offset.module.c_str());
+			}
 
 			progress.Advance();
 		}

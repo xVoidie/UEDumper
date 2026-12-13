@@ -22,6 +22,7 @@ namespace
 	{
 		std::string process;
 		uint64_t gWorldRva = 0;
+		std::string gWorldModule;
 		uint64_t worldAddress = 0;
 		int frames = 1;
 		int intervalMilliseconds = 1000;
@@ -33,7 +34,8 @@ namespace
 		std::puts("Usage: MDKTest [options]");
 		std::puts("");
 		std::puts("  --process <name|pid>  Process to attach to");
-		std::puts("  --gworld <rva>        GWorld offset from the main module, in hex");
+		std::puts("  --gworld <rva>        GWorld offset from its module, in hex");
+		std::puts("  --gworld-module <name> Module the GWorld offset is relative to (default: the main module)");
 		std::puts("  --world <address>     Read this UWorld address instead of GWorld, in hex");
 		std::puts("                        Without either, the world is searched in GObjects");
 		std::puts("  --frames <count>      Frames to read (default 1)");
@@ -57,6 +59,7 @@ namespace
 #if MDK_HAS_GAME_INFO
 		options.process = GameInfo::processName;
 		options.gWorldRva = GameInfo::gWorldRva;
+		options.gWorldModule = GameInfo::gWorldModule;
 #endif
 
 		for (int index = 1; index < argumentCount; index++)
@@ -79,6 +82,8 @@ namespace
 				options.process = value;
 			else if (argument == "--gworld" && ParseNumber(value, number, 16))
 				options.gWorldRva = number;
+			else if (argument == "--gworld-module")
+				options.gWorldModule = value;
 			else if (argument == "--world" && ParseNumber(value, number, 16))
 				options.worldAddress = number;
 			else if (argument == "--frames" && ParseNumber(value, number, 10))
@@ -242,7 +247,11 @@ namespace
 
 		if (options.gWorldRva)
 		{
-			const uint64_t worldPointerAddress = Memory::BaseAddress() + options.gWorldRva;
+			const uint64_t moduleBase = Memory::ModuleBaseAddress(options.gWorldModule);
+			if (!moduleBase)
+				return 0;
+
+			const uint64_t worldPointerAddress = moduleBase + options.gWorldRva;
 
 			return MDKDecryption::GWorld(Memory::Read<uint64_t>(worldPointerAddress), worldPointerAddress);
 		}

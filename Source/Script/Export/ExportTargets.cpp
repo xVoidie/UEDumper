@@ -17,6 +17,18 @@ namespace ExportTargets
 		testTarget.gNamesRva = Engine::ResolveRva(config, process, "GNames");
 		testTarget.worldSignificanceManagersRva = Engine::ResolveRva(config, process, "WorldSignificanceManagers");
 
+		const auto moduleOf = [&config](const std::string& name)
+		{
+			const auto* offset = config.FindOffset(name);
+
+			return offset ? offset->module : std::string();
+		};
+
+		testTarget.gWorldModule = moduleOf("GWorld");
+		testTarget.gObjectsModule = moduleOf("GObjects");
+		testTarget.gNamesModule = moduleOf("GNames");
+		testTarget.worldSignificanceManagersModule = moduleOf("WorldSignificanceManagers");
+
 		auto decryption = DecryptionExporter::TranslateForConfig(config, configDirectory);
 
 		if (!decryption)

@@ -22,6 +22,12 @@ namespace SdkGenerator
 		int processEventIndex = -1;
 		uint64_t processEventRva = 0;
 		uint64_t drawTransitionRva = 0;
+		std::string gObjectsModule;
+		std::string gNamesModule;
+		std::string gWorldModule;
+		std::string worldSignificanceManagersModule;
+		std::string processEventModule;
+		std::string drawTransitionModule;
 		int drawTransitionIndex = -1;
 		DecryptionWriter::DecryptionCode decryption;
 	};

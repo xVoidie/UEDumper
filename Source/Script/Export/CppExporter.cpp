@@ -1948,9 +1948,11 @@ namespace CppExporter
 		constexpr const char* MdkRuntimeFunctions = R"(
 	inline UWorld* GetWorld()
 	{
-		if (GWorldRva)
+		const uint64_t moduleBase = GWorldRva ? Memory::ModuleBaseAddress(GWorldModule) : 0;
+
+		if (moduleBase)
 		{
-			const uint64_t worldPointerAddress = Memory::BaseAddress() + GWorldRva;
+			const uint64_t worldPointerAddress = moduleBase + GWorldRva;
 
 			MDKDecryption::Initialize();
 
@@ -2006,7 +2008,7 @@ namespace CppExporter
 
 		constexpr const char* SdkGetWorld = R"(	inline UWorld* GetWorld()
 	{
-		const auto worldPointerAddress = static_cast<uintptr_t>(SDKDecryption::Memory::BaseAddress()) + Offsets::GWorld;
+		const auto worldPointerAddress = static_cast<uintptr_t>(SDKDecryption::Memory::ModuleBaseAddress(Offsets::GWorldModule)) + Offsets::GWorld;
 
 		SDKDecryption::Initialize();
 
@@ -2052,7 +2054,7 @@ namespace CppExporter
 		return translator.Translate(*chunk);
 	}
 
-	std::string Runtime(const Target target, const uint64_t gWorldRva)
+	std::string Runtime(const Target target, const uint64_t gWorldRva, const std::string& gWorldModule)
 	{
 		std::string runtime = "#pragma once\n\n";
 
@@ -2062,6 +2064,7 @@ namespace CppExporter
 			runtime += runtimeIncludes;
 			runtime += "\nnamespace ScriptRuntime\n{\n";
 			runtime += std::format("\tinline constexpr uint64_t GWorldRva = 0x{:X};\n", gWorldRva);
+			runtime += std::format("\tinline constexpr const char* GWorldModule = \"{}\";\n", gWorldModule);
 			runtime += MdkRuntimeFunctions;
 		}
 		else
@@ -2111,7 +2114,7 @@ namespace CppExporter
 			}
 
 			files.emplace_back(directory / (request.scriptName + ".hpp"), std::move(*header));
-			files.emplace_back(directory / "ScriptRuntime.hpp", Runtime(target, request.gWorldRva));
+			files.emplace_back(directory / "ScriptRuntime.hpp", Runtime(target, request.gWorldRva, request.gWorldModule));
 		}
 
 		if (!errors.empty())

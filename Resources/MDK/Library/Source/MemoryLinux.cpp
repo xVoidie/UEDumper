@@ -293,6 +293,20 @@ std::expected<MemoryPlatform::Target, Memory::AttachError> MemoryPlatform::Open(
 	return target;
 }
 
+uint64_t MemoryPlatform::FindModuleBase(const Target& target, const std::string_view moduleName)
+{
+	const auto wantedLower = ToLower(std::string(moduleName));
+	uint64_t baseAddress = 0;
+
+	for (const auto& mapping : ReadMappings(target.processId))
+	{
+		if ((!baseAddress || mapping.start < baseAddress) && ToLower(BaseName(mapping.path)) == wantedLower)
+			baseAddress = mapping.start;
+	}
+
+	return baseAddress;
+}
+
 void MemoryPlatform::Close(Target& target)
 {
 	if (target.handle >= 0)

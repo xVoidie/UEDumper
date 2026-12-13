@@ -278,11 +278,16 @@ namespace MDKRuntime
 		if (!Memory::IsAttached() || !MDKLayout::gObjectsRva || !MDKLayout::gNamesRva)
 			return false;
 
+		const uint64_t objectsBase = Memory::ModuleBaseAddress(MDKLayout::gObjectsModule);
+		const uint64_t namesBase = Memory::ModuleBaseAddress(MDKLayout::gNamesModule);
+
+		if (!objectsBase || !namesBase)
+			return false;
+
 		MDKDecryption::Initialize();
 
-		const uint64_t base = Memory::BaseAddress();
-		const uint64_t objectsLocation = base + MDKLayout::gObjectsRva;
-		const uint64_t namesLocation = base + MDKLayout::gNamesRva;
+		const uint64_t objectsLocation = objectsBase + MDKLayout::gObjectsRva;
+		const uint64_t namesLocation = namesBase + MDKLayout::gNamesRva;
 
 		state.objectArray = MDKDecryption::GObjectsAddress(objectsLocation, objectsLocation);
 		state.namePool = MDKDecryption::GNamesAddress(namesLocation, namesLocation);
@@ -567,11 +572,16 @@ namespace MDKRuntime
 	{
 		if constexpr (MDKLayout::gWorldRva != 0)
 		{
-			const uint64_t worldPointerAddress = Memory::BaseAddress() + MDKLayout::gWorldRva;
-			const uint64_t world = MDKDecryption::GWorld(Detail::ReadPointer(worldPointerAddress), worldPointerAddress);
+			const uint64_t worldModuleBase = Memory::ModuleBaseAddress(MDKLayout::gWorldModule);
 
-			if (world)
-				return world;
+			if (worldModuleBase)
+			{
+				const uint64_t worldPointerAddress = worldModuleBase + MDKLayout::gWorldRva;
+				const uint64_t world = MDKDecryption::GWorld(Detail::ReadPointer(worldPointerAddress), worldPointerAddress);
+
+				if (world)
+					return world;
+			}
 		}
 
 		if constexpr (MDKLayout::worldSignificanceManagersRva != 0)
@@ -582,8 +592,9 @@ namespace MDKRuntime
 			constexpr uint64_t secondaryFlagsOffset = 0x20;
 			constexpr uint64_t hashFieldsSize = 0x8;
 
-			const uint64_t mapAddress = Memory::BaseAddress() + MDKLayout::worldSignificanceManagersRva;
-			const uint64_t elements = Detail::ReadPointer(mapAddress);
+			const uint64_t mapModuleBase = Memory::ModuleBaseAddress(MDKLayout::worldSignificanceManagersModule);
+			const uint64_t mapAddress = mapModuleBase + MDKLayout::worldSignificanceManagersRva;
+			const uint64_t elements = mapModuleBase ? Detail::ReadPointer(mapAddress) : 0;
 			const int32_t elementCount = std::min(Memory::Read<int32_t>(mapAddress + 8), maximumElements);
 			const uint64_t secondaryFlags = Detail::ReadPointer(mapAddress + secondaryFlagsOffset);
 			const uint64_t flagsAddress = secondaryFlags ? secondaryFlags : mapAddress + inlineFlagsOffset;

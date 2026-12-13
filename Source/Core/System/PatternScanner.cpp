@@ -209,9 +209,12 @@ namespace
 	}
 }
 
-PatternScanner::PatternScanner(const Process& process) : process(process)
+PatternScanner::PatternScanner(const Process& process) : PatternScanner(process, process.MainModule())
 {
-	const uint64_t imageBase = process.MainModule().baseAddress;
+}
+
+PatternScanner::PatternScanner(const Process& process, const Module& module) : process(process), imageBase(module.baseAddress), imageSize(module.size)
+{
 	const auto signature = process.Read<uint32_t>(imageBase);
 
 	if ((signature & 0xFFFF) == dosSignature)
@@ -219,7 +222,7 @@ PatternScanner::PatternScanner(const Process& process) : process(process)
 	else if (signature == elfSignature)
 		ReadElfCodeRegions(imageBase);
 	else
-		Logger::Log(LogLevel::Error, "SCANNER", "The main module at 0x%llX is neither a PE nor an ELF image", static_cast<unsigned long long>(imageBase));
+		Logger::Log(LogLevel::Error, "SCANNER", "The module at 0x%llX is neither a PE nor an ELF image", static_cast<unsigned long long>(imageBase));
 }
 
 void PatternScanner::ReadPeCodeRegions(const uint64_t imageBase)
@@ -330,9 +333,6 @@ std::vector<uint64_t> PatternScanner::FindAll(const BytePattern& pattern) const
 
 std::vector<PatternScanner::FunctionRange> PatternScanner::ReadFunctionRanges() const
 {
-	const uint64_t imageBase = process.MainModule().baseAddress;
-	const uint64_t imageSize = process.MainModule().size;
-
 	if (process.Read<uint32_t>(imageBase) == elfSignature)
 		return ReadElfFunctionRanges(imageBase);
 

@@ -296,7 +296,8 @@ void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEng
 
 		    const Process* process = context.engine ? &context.engine->GetProcess() : nullptr;
 		    const auto gWorldRva = Engine::ResolveRva(*context.config, process, "GWorld");
-		    const auto written = CppExporter::Write(code, database, context.projectDirectory, { scriptName, gWorldRva, exportMdk, exportSdk });
+		    const auto* gWorldOffset = context.config->FindOffset("GWorld");
+		    const auto written = CppExporter::Write(code, database, context.projectDirectory, { scriptName, gWorldRva, gWorldOffset ? gWorldOffset->module : std::string(), exportMdk, exportSdk });
 
 		    if (!written)
 			    return { written.error(), true };

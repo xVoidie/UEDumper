@@ -167,7 +167,7 @@ namespace
 				const auto targetAddress = static_cast<uint64_t>(target.imm);
 				const bool leavesFunction = directTarget && (targetAddress < function || targetAddress >= function + calleeScanRange);
 
-				if (directTarget && passesObject && (id == X86_INS_CALL || leavesFunction) && depth < maximumCallDepth && process.IsInsideMainModule(targetAddress))
+				if (directTarget && passesObject && (id == X86_INS_CALL || leavesFunction) && depth < maximumCallDepth && process.IsInsideGameModule(targetAddress))
 					pending.push_back({ targetAddress, depth + 1 });
 
 				if (id == X86_INS_JMP && (!directTarget || leavesFunction))
@@ -247,7 +247,7 @@ namespace
 			return std::nullopt;
 
 		const uint64_t execCanJump = canJump->As<UFunction>().NativeFunction();
-		if (!process.IsInsideMainModule(execCanJump))
+		if (!process.IsInsideGameModule(execCanJump))
 			return std::nullopt;
 
 		csh disassembler = 0;
@@ -274,7 +274,7 @@ namespace
 		cs_close(&disassembler);
 
 		if (index)
-			Logger::Log(LogLevel::Info, "DETECTION", "ProcessEvent is at vtable index 0x%X, found through ACharacter::execCanJump (RVA 0x%llX)", *index, static_cast<unsigned long long>(execCanJump - process.MainModule().baseAddress));
+			Logger::Log(LogLevel::Info, "DETECTION", "ProcessEvent is at vtable index 0x%X, found through ACharacter::execCanJump at 0x%llX", *index, static_cast<unsigned long long>(execCanJump));
 
 		return index;
 	}
@@ -369,7 +369,7 @@ std::optional<int> ProcessEventDetection::FindIndex(Engine& engine)
 
 	for (int index = 0; index < maximumVtableEntries; index++)
 	{
-		if (!process.IsInsideMainModule(entries[index]))
+		if (!process.IsInsideGameModule(entries[index]))
 			continue;
 
 		const auto function = ResolveJumpThunk(process, entries[index]);
@@ -380,7 +380,7 @@ std::optional<int> ProcessEventDetection::FindIndex(Engine& engine)
 
 		if (HasFlagTest(functionCode.first(nativeCheckRange), flagsOffset, nativeFlag) && HasFlagTest(functionCode, flagsOffset, hasOutParmsFlag))
 		{
-			Logger::Log(LogLevel::Info, "DETECTION", "ProcessEvent is at vtable index 0x%X (RVA 0x%llX)", index, static_cast<unsigned long long>(function - process.MainModule().baseAddress));
+			Logger::Log(LogLevel::Info, "DETECTION", "ProcessEvent is at vtable index 0x%X, function at 0x%llX", index, static_cast<unsigned long long>(function));
 			return index;
 		}
 	}
@@ -403,7 +403,7 @@ std::optional<uint64_t> ProcessEventDetection::FunctionAt(Engine& engine, const 
 	const auto vtable = process.Read<uint64_t>(object.Address());
 	const auto entry = process.Read<uint64_t>(vtable + static_cast<uint64_t>(index) * sizeof(uint64_t));
 
-	if (!process.IsInsideMainModule(entry))
+	if (!process.IsInsideGameModule(entry))
 		return std::nullopt;
 
 	return ResolveJumpThunk(process, entry);

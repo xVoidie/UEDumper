@@ -25,6 +25,8 @@ public:
 
 	explicit PatternScanner(const Process& process);
 
+	PatternScanner(const Process& process, const Module& module);
+
 	[[nodiscard]] std::optional<uint64_t> Find(const BytePattern& pattern) const;
 
 	[[nodiscard]] std::vector<uint64_t> FindAll(const BytePattern& pattern) const;
@@ -43,5 +45,7 @@ private:
 	[[nodiscard]] std::vector<FunctionRange> ReadElfFunctionRanges(uint64_t imageBase) const;
 
 	const Process& process;
+	uint64_t imageBase = 0;
+	uint64_t imageSize = 0;
 	std::vector<CodeRegion> codeRegions;
 };

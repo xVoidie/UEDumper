@@ -759,7 +759,7 @@ namespace
 				const bool allFields = std::ranges::all_of(anchors, [&](const uint64_t anchor)
 				                                           {
 					                                           const auto field = ReadPointer(anchor + candidate);
-					                                           return PointerValidation::IsPlausiblePointer(field) && !IsObject(field) && process.IsInsideMainModule(ReadPointer(field)); });
+					                                           return PointerValidation::IsPlausiblePointer(field) && !IsObject(field) && process.IsInsideGameModule(ReadPointer(field)); });
 
 				if (allFields)
 					return candidate;
@@ -1006,7 +1006,7 @@ namespace
 					continue;
 
 				const auto codePointers = std::ranges::count_if(functions, [&](const uint64_t functionAddress)
-				                                                { return process.IsInsideMainModule(ReadPointer(functionAddress + candidate)); });
+				                                                { return process.IsInsideGameModule(ReadPointer(functionAddress + candidate)); });
 
 				if (codePointers >= Required(functions.size()) && (!best || codePointers > best->first))
 					best = std::pair(codePointers, candidate);

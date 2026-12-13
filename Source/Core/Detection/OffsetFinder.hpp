@@ -22,6 +22,7 @@ namespace OffsetFinder
 		uint64_t rva = 0;
 		std::string method;
 		int vtableIndex = -1;
+		std::string module;
 	};
 
 	struct GlobalsSearch
@@ -39,6 +40,8 @@ namespace OffsetFinder
 	[[nodiscard]] GlobalsSearch FindEngineOffsets(Engine& engine, bool findGWorld, bool findDrawTransition, bool findWorldSignificanceManagers);
 
 	[[nodiscard]] std::vector<std::pair<uint64_t, uint64_t>> SignificanceMapWorlds(Engine& engine, uint64_t mapAddress);
+
+	[[nodiscard]] FoundOffset FoundAt(const Process& process, std::string name, uint64_t address, std::string method, int vtableIndex = -1);
 
 	void Apply(EngineConfig& config, const FoundOffset& found);
 

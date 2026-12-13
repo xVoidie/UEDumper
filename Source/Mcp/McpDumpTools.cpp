@@ -70,6 +70,11 @@ namespace
 		return joined.empty() ? "none" : joined;
 	}
 
+	std::string OffsetText(const std::string& module, const uint64_t rva)
+	{
+		return module.empty() ? std::format("0x{:X}", rva) : std::format("{}+0x{:X}", module, rva);
+	}
+
 	int ResultCount(const Json& arguments)
 	{
 		return std::clamp(arguments.value("limit", defaultResultCount), 1, maximumResultCount);
@@ -734,7 +739,7 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 		    {
 			    const auto rva = Engine::ResolveRva(config, process, offset.name);
 
-			    text += rva ? std::format("# {} = 0x{:X}\n", offset.name, rva) : std::format("# {} = not found\n", offset.name);
+			    text += rva ? std::format("# {} = {}\n", offset.name, OffsetText(offset.module, rva)) : std::format("# {} = not found\n", offset.name);
 		    }
 
 		    auto memberOffsets = context.engine ? context.engine->Offsets() : MemberOffsets::Compute(config);
@@ -936,12 +941,15 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 
 		    for (const auto& found : search.found)
 		    {
+			    const auto* configured = config.FindOffset(found.name);
+			    const std::string configuredModule = configured ? configured->module : std::string();
 			    const uint64_t configuredRva = Engine::ResolveRva(config, &process, found.name);
+			    const bool matches = configuredRva == found.rva && Lowercase(configuredModule) == Lowercase(found.module);
 
-			    const std::string comparison = configuredRva == found.rva ? "matches the config" : configuredRva ? std::format("the config has 0x{:X}", configuredRva)
-				                                                                                                 : "not in the config";
+			    const std::string comparison = matches ? "matches the config" : configuredRva ? std::format("the config has {}", OffsetText(configuredModule, configuredRva))
+				                                                                              : "not in the config";
 
-			    text += std::format("{} 0x{:X} ({}; {})\n", found.name, found.rva, found.method, comparison);
+			    text += std::format("{} {} ({}; {})\n", found.name, OffsetText(found.module, found.rva), found.method, comparison);
 		    }
 
 		    for (const auto& failure : search.failures)

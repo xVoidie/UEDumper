@@ -22,10 +22,26 @@ Engine::Engine(const Process& process, EngineConfig config, MemberOffsets offset
 {
 }
 
+std::optional<Module> Engine::OffsetModule(const Process& process, const OffsetLocation& offset)
+{
+	if (offset.module.empty())
+		return process.MainModule();
+
+	auto module = process.FindModule(offset.module);
+	if (!module)
+		Logger::Log(LogLevel::Error, "ENGINE", "%s: the module %s isn't loaded in the game", offset.name.c_str(), offset.module.c_str());
+
+	return module;
+}
+
 std::optional<uint64_t> Engine::ResolveOffset(const Process& process, const OffsetLocation& offset)
 {
+	const auto module = OffsetModule(process, offset);
+	if (!module)
+		return std::nullopt;
+
 	if (offset.rva)
-		return process.MainModule().baseAddress + offset.rva;
+		return module->baseAddress + offset.rva;
 
 	if (offset.signature.empty())
 		return std::nullopt;
@@ -37,12 +53,12 @@ std::optional<uint64_t> Engine::ResolveOffset(const Process& process, const Offs
 		return std::nullopt;
 	}
 
-	const PatternScanner scanner(process);
+	const PatternScanner scanner(process, *module);
 
 	const auto match = scanner.Find(*pattern);
 	if (!match)
 	{
-		Logger::Log(LogLevel::Error, "ENGINE", "%s: the signature wasn't found in the main module", offset.name.c_str());
+		Logger::Log(LogLevel::Error, "ENGINE", "%s: the signature wasn't found in %s", offset.name.c_str(), module->name.c_str());
 		return std::nullopt;
 	}
 
@@ -61,11 +77,15 @@ uint64_t Engine::ResolveRva(const EngineConfig& config, const Process* process, 
 	if (!process)
 		return offset->rva;
 
+	const auto module = OffsetModule(*process, *offset);
+	if (!module)
+		return 0;
+
 	const auto address = ResolveOffset(*process, *offset);
 	if (!address)
 		return 0;
 
-	return *address - process->MainModule().baseAddress;
+	return *address - module->baseAddress;
 }
 
 bool Engine::IsOffsetSet(const EngineConfig& config, const std::string& name)
@@ -373,7 +393,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		const auto function = ProcessEventDetection::FunctionAt(*engine, engine->processEventIndex);
 
 		if (function)
-			engineSearch.found.push_back({ "ProcessEvent", *function - process.MainModule().baseAddress, std::format("UObject vtable index 0x{:X}", engine->processEventIndex), engine->processEventIndex });
+			engineSearch.found.push_back(OffsetFinder::FoundAt(process, "ProcessEvent", *function, std::format("UObject vtable index 0x{:X}", engine->processEventIndex), engine->processEventIndex));
 		else
 			engineSearch.failures.emplace_back("ProcessEvent: its UObject vtable index wasn't found");
 	}

@@ -23,6 +23,8 @@ namespace MemoryPlatform
 
 	void Close(Target& target);
 
+	uint64_t FindModuleBase(const Target& target, std::string_view moduleName);
+
 	bool Read(const Target& target, uint64_t address, void* buffer, size_t size);
 
 	bool Write(const Target& target, uint64_t address, const void* buffer, size_t size);

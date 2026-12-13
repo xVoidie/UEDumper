@@ -44,6 +44,8 @@ public:
 
 	[[nodiscard]] static uint64_t BaseAddress();
 
+	[[nodiscard]] static uint64_t ModuleBaseAddress(std::string_view moduleName);
+
 	[[nodiscard]] static uint64_t ReadCount();
 
 	[[nodiscard]] static uint64_t WriteCount();

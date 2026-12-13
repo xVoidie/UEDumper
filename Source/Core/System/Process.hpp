@@ -5,7 +5,9 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class MemoryProvider;
@@ -71,6 +73,14 @@ public:
 
 	bool IsInsideMainModule(uint64_t address) const;
 
+	const std::vector<Module>& GameModules() const { return gameModules; }
+
+	bool IsInsideGameModule(uint64_t address) const;
+
+	const Module* GameModuleAt(uint64_t address) const;
+
+	std::optional<Module> FindModule(std::string_view moduleName) const;
+
 	std::vector<Module> Modules() const;
 
 	std::vector<MemoryRegion> Regions() const;
@@ -121,11 +131,14 @@ private:
 
 	void Close();
 
+	void LoadGameModules();
+
 	uint64_t ReadImageSize(uint64_t imageBase) const;
 
 	uint32_t processId = 0;
 	std::string processName;
 	Module mainImage;
+	std::vector<Module> gameModules;
 	intptr_t handle = -1;
 	std::shared_ptr<MemoryProvider> provider;
 	mutable std::atomic<std::shared_ptr<ReadCache>> readCache;

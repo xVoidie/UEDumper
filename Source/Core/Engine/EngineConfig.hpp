@@ -35,6 +35,7 @@ enum class OffsetResolve
 struct OffsetLocation
 {
 	std::string name;
+	std::string module;
 	uint64_t rva = 0;
 	std::string signature;
 	OffsetResolve resolve = OffsetResolve::Relative;
@@ -82,7 +83,7 @@ struct EngineConfig
 
 	[[nodiscard]] const OffsetLocation* FindOffset(const std::string& name) const;
 
-	void SetOffsetRva(const std::string& name, uint64_t rva);
+	void SetOffsetRva(const std::string& name, uint64_t rva, const std::string& module = {});
 
 	[[nodiscard]] bool IsOffsetIgnored(const std::string& name) const;
 

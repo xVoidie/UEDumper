@@ -5,11 +5,14 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <utility>
+#include <vector>
 
 namespace
 {
 	MemoryPlatform::Target target;
 	bool attached = false;
+	std::vector<std::pair<std::string, uint64_t>> moduleBases;
 
 	Memory::ReadHandler customRead;
 	Memory::WriteHandler customWrite;
@@ -67,6 +70,7 @@ void Memory::Detach()
 		MemoryPlatform::Close(target);
 
 	target = {};
+	moduleBases.clear();
 	attached = false;
 }
 
@@ -106,6 +110,28 @@ const std::string& Memory::ProcessName()
 uint64_t Memory::BaseAddress()
 {
 	return target.baseAddress;
+}
+
+uint64_t Memory::ModuleBaseAddress(const std::string_view moduleName)
+{
+	if (moduleName.empty())
+		return target.baseAddress;
+
+	if (!attached)
+		return 0;
+
+	for (const auto& [name, baseAddress] : moduleBases)
+	{
+		if (name == moduleName)
+			return baseAddress;
+	}
+
+	const uint64_t baseAddress = MemoryPlatform::FindModuleBase(target, moduleName);
+
+	if (baseAddress)
+		moduleBases.emplace_back(moduleName, baseAddress);
+
+	return baseAddress;
 }
 
 uint64_t Memory::ReadCount()

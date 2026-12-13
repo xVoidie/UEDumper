@@ -46,6 +46,8 @@ namespace SdkGenerator
 		}
 
 		uint64_t BaseAddress();
+
+		uint64_t ModuleBaseAddress(const char* moduleName);
 	}
 )";
 
@@ -1152,6 +1154,12 @@ namespace SdkGenerator
 			stream << std::format("\tinline constexpr uintptr_t ProcessEvent = 0x{:X};\n", runtimeTarget.processEventRva);
 			stream << std::format("\tinline constexpr uintptr_t DrawTransition = 0x{:X};\n", runtimeTarget.drawTransitionRva);
 			stream << std::format("\tinline constexpr int DrawTransitionIndex = {};\n\n", hex(runtimeTarget.drawTransitionIndex));
+			stream << std::format("\tinline constexpr const char* GObjectsModule = \"{}\";\n", runtimeTarget.gObjectsModule);
+			stream << std::format("\tinline constexpr const char* GNamesModule = \"{}\";\n", runtimeTarget.gNamesModule);
+			stream << std::format("\tinline constexpr const char* GWorldModule = \"{}\";\n", runtimeTarget.gWorldModule);
+			stream << std::format("\tinline constexpr const char* WorldSignificanceManagersModule = \"{}\";\n", runtimeTarget.worldSignificanceManagersModule);
+			stream << std::format("\tinline constexpr const char* ProcessEventModule = \"{}\";\n", runtimeTarget.processEventModule);
+			stream << std::format("\tinline constexpr const char* DrawTransitionModule = \"{}\";\n\n", runtimeTarget.drawTransitionModule);
 
 			stream << "\tnamespace ObjectArray\n\t{\n";
 			stream << std::format("\t\tinline constexpr bool Chunked = {};\n", boolText(objectArray.chunked));
@@ -1218,6 +1226,20 @@ namespace SdkGenerator
 		runtimeTarget.processEventRva = Engine::ResolveRva(config, process, "ProcessEvent");
 		runtimeTarget.drawTransitionRva = Engine::ResolveRva(config, process, "DrawTransition");
 		runtimeTarget.drawTransitionIndex = config.drawTransitionIndex;
+
+		const auto moduleOf = [&config](const std::string& name)
+		{
+			const auto* offset = config.FindOffset(name);
+
+			return offset ? offset->module : std::string();
+		};
+
+		runtimeTarget.gObjectsModule = moduleOf("GObjects");
+		runtimeTarget.gNamesModule = moduleOf("GNames");
+		runtimeTarget.gWorldModule = moduleOf("GWorld");
+		runtimeTarget.worldSignificanceManagersModule = moduleOf("WorldSignificanceManagers");
+		runtimeTarget.processEventModule = moduleOf("ProcessEvent");
+		runtimeTarget.drawTransitionModule = moduleOf("DrawTransition");
 
 		return runtimeTarget;
 	}

@@ -341,6 +341,7 @@ namespace MdkGenerator
 			stream << "namespace GameInfo\n{\n";
 			stream << std::format("\tconstexpr const char* processName = \"{}\";\n", testTarget.processName);
 			stream << std::format("\tconstexpr uint64_t gWorldRva = 0x{:X};\n", testTarget.gWorldRva);
+			stream << std::format("\tconstexpr const char* gWorldModule = \"{}\";\n", testTarget.gWorldModule);
 			stream << std::format("\tconstexpr const char* engineVersion = \"{}\";\n", config.VersionName());
 			stream << "}\n";
 
@@ -409,7 +410,11 @@ namespace MdkGenerator
 			stream << std::format("\tconstexpr uint64_t gObjectsRva = 0x{:X};\n", testTarget.gObjectsRva);
 			stream << std::format("\tconstexpr uint64_t gNamesRva = 0x{:X};\n", testTarget.gNamesRva);
 			stream << std::format("\tconstexpr uint64_t gWorldRva = 0x{:X};\n", testTarget.gWorldRva);
-			stream << std::format("\tconstexpr uint64_t worldSignificanceManagersRva = 0x{:X};\n\n", testTarget.worldSignificanceManagersRva);
+			stream << std::format("\tconstexpr uint64_t worldSignificanceManagersRva = 0x{:X};\n", testTarget.worldSignificanceManagersRva);
+			stream << std::format("\tconstexpr const char* gObjectsModule = \"{}\";\n", testTarget.gObjectsModule);
+			stream << std::format("\tconstexpr const char* gNamesModule = \"{}\";\n", testTarget.gNamesModule);
+			stream << std::format("\tconstexpr const char* gWorldModule = \"{}\";\n", testTarget.gWorldModule);
+			stream << std::format("\tconstexpr const char* worldSignificanceManagersModule = \"{}\";\n\n", testTarget.worldSignificanceManagersModule);
 
 			stream << std::format("\tconstexpr bool objectsChunked = {};\n", objectArray.chunked);
 			stream << std::format("\tconstexpr bool objectsInlineChunks = {};\n", objectArray.inlineChunks);

@@ -41,6 +41,12 @@ namespace
 	Rml::String processEventIndexText;
 	Rml::String drawTransitionText;
 	Rml::String drawTransitionIndexText;
+	Rml::String gObjectsModuleText;
+	Rml::String gNamesModuleText;
+	Rml::String gWorldModuleText;
+	Rml::String worldSignificanceManagersModuleText;
+	Rml::String processEventModuleText;
+	Rml::String drawTransitionModuleText;
 	Rml::String decryptionScriptText;
 	bool detectObjectArray = true;
 	bool detectNamePool = true;
@@ -208,6 +214,34 @@ namespace
 		return nullptr;
 	}
 
+	Rml::String* ModuleField(const std::string& name)
+	{
+		if (name == "GObjects")
+			return &gObjectsModuleText;
+
+		if (name == "GNames")
+			return &gNamesModuleText;
+
+		if (name == "GWorld")
+			return &gWorldModuleText;
+
+		if (name == "WorldSignificanceManagers")
+			return &worldSignificanceManagersModuleText;
+
+		if (name == "ProcessEvent")
+			return &processEventModuleText;
+
+		if (name == "DrawTransition")
+			return &drawTransitionModuleText;
+
+		return nullptr;
+	}
+
+	Rml::String ModuleText(const OffsetLocation* offset)
+	{
+		return offset ? offset->module : Rml::String();
+	}
+
 	std::optional<EngineConfig> BuildConfig()
 	{
 		auto config = Session::Config();
@@ -227,12 +261,18 @@ namespace
 		for (const std::string name : { "GObjects", "GNames", "GWorld", "WorldSignificanceManagers", "ProcessEvent", "DrawTransition" })
 		{
 			const auto& text = *OffsetField(name);
+			auto module = Rml::StringUtilities::StripWhitespace(*ModuleField(name));
 			const bool ignored = config.IsOffsetIgnored(name);
 
 			if (Rml::StringUtilities::StripWhitespace(text).empty())
 			{
 				if (ignored)
-					offsets.push_back({ .name = name, .ignored = true });
+					offsets.push_back({ .name = name, .module = std::move(module), .ignored = true });
+				else if (!module.empty())
+				{
+					errorText = name + " has a module but no offset.";
+					return std::nullopt;
+				}
 
 				continue;
 			}
@@ -245,6 +285,7 @@ namespace
 				return std::nullopt;
 			}
 
+			offset->module = std::move(module);
 			offset->ignored = ignored;
 			offsets.push_back(std::move(*offset));
 		}
@@ -302,7 +343,7 @@ namespace
 
 	void DirtyOffsetFields()
 	{
-		for (const char* name : { "config_gobjects", "config_gnames", "config_gworld", "config_world_significance_managers", "config_process_event", "config_process_event_index", "config_draw_transition", "config_draw_transition_index" })
+		for (const char* name : { "config_gobjects", "config_gobjects_module", "config_gnames", "config_gnames_module", "config_gworld", "config_gworld_module", "config_world_significance_managers", "config_world_significance_managers_module", "config_process_event", "config_process_event_module", "config_process_event_index", "config_draw_transition", "config_draw_transition_module", "config_draw_transition_index" })
 			State::Dirty(name);
 	}
 
@@ -388,12 +429,18 @@ void EngineConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("config_versions", &versionNames);
 	constructor.Bind("config_version", &versionName);
 	constructor.Bind("config_gobjects", &gObjectsText);
+	constructor.Bind("config_gobjects_module", &gObjectsModuleText);
 	constructor.Bind("config_gnames", &gNamesText);
+	constructor.Bind("config_gnames_module", &gNamesModuleText);
 	constructor.Bind("config_gworld", &gWorldText);
+	constructor.Bind("config_gworld_module", &gWorldModuleText);
 	constructor.Bind("config_world_significance_managers", &worldSignificanceManagersText);
+	constructor.Bind("config_world_significance_managers_module", &worldSignificanceManagersModuleText);
 	constructor.Bind("config_process_event", &processEventText);
+	constructor.Bind("config_process_event_module", &processEventModuleText);
 	constructor.Bind("config_process_event_index", &processEventIndexText);
 	constructor.Bind("config_draw_transition", &drawTransitionText);
+	constructor.Bind("config_draw_transition_module", &drawTransitionModuleText);
 	constructor.Bind("config_draw_transition_index", &drawTransitionIndexText);
 	constructor.Bind("config_decryption_script", &decryptionScriptText);
 	constructor.Bind("config_detect_objects", &detectObjectArray);
@@ -452,12 +499,18 @@ void EngineConfigDialog::Open()
 
 	versionName = config.autoVersion ? std::string(autoVersionName) : std::string(EngineVersionName(config.version));
 	gObjectsText = OffsetText(config.FindOffset("GObjects"));
+	gObjectsModuleText = ModuleText(config.FindOffset("GObjects"));
 	gNamesText = OffsetText(config.FindOffset("GNames"));
+	gNamesModuleText = ModuleText(config.FindOffset("GNames"));
 	gWorldText = OffsetText(config.FindOffset("GWorld"));
+	gWorldModuleText = ModuleText(config.FindOffset("GWorld"));
 	worldSignificanceManagersText = OffsetText(config.FindOffset("WorldSignificanceManagers"));
+	worldSignificanceManagersModuleText = ModuleText(config.FindOffset("WorldSignificanceManagers"));
 	processEventText = OffsetText(config.FindOffset("ProcessEvent"));
+	processEventModuleText = ModuleText(config.FindOffset("ProcessEvent"));
 	processEventIndexText = IndexText(config.processEventIndex);
 	drawTransitionText = OffsetText(config.FindOffset("DrawTransition"));
+	drawTransitionModuleText = ModuleText(config.FindOffset("DrawTransition"));
 	drawTransitionIndexText = IndexText(config.drawTransitionIndex);
 
 	measuredMembers = config.autoVersion ? config.measuredMemberOffsets : std::map<std::string, int>();
@@ -501,7 +554,13 @@ void EngineConfigDialog::Update()
 
 	for (const auto& found : search.found)
 	{
-		*OffsetField(found.name) = std::format("0x{:X}", found.rva);
+		auto* offsetField = OffsetField(found.name);
+
+		if (!offsetField)
+			continue;
+
+		*offsetField = std::format("0x{:X}", found.rva);
+		*ModuleField(found.name) = found.module;
 
 		auto* indexField = IndexField(found.name);
 
@@ -509,6 +568,9 @@ void EngineConfigDialog::Update()
 			*indexField = IndexText(found.vtableIndex);
 
 		foundText += std::format("{}{} 0x{:X}", foundText.empty() ? "" : ", ", found.name, found.rva);
+
+		if (!found.module.empty())
+			foundText += std::format(" in {}", found.module);
 	}
 
 	std::string missingText;

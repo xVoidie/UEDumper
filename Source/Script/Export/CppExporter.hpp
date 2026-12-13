@@ -21,6 +21,7 @@ namespace CppExporter
 	{
 		std::string scriptName;
 		uint64_t gWorldRva = 0;
+		std::string gWorldModule;
 		bool mdk = false;
 		bool sdk = false;
 	};
@@ -29,7 +30,7 @@ namespace CppExporter
 
 	[[nodiscard]] std::expected<std::string, std::string> Export(std::string_view source, const Reflection::Database& database, Target target, const std::string& scriptName);
 
-	[[nodiscard]] std::string Runtime(Target target, uint64_t gWorldRva);
+	[[nodiscard]] std::string Runtime(Target target, uint64_t gWorldRva, const std::string& gWorldModule);
 
 	[[nodiscard]] std::expected<std::vector<std::filesystem::path>, std::string> Write(std::string_view source, const Reflection::Database& database, const std::filesystem::path& projectDirectory, const WriteRequest& request);
 }

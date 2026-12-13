@@ -27,7 +27,7 @@ bool ObjectArrayDetection::HasImageVtable(const Process& process, const uint64_t
 
 	const auto vtable = process.Read<uint64_t>(objectAddress);
 
-	return process.MainModule().size ? process.IsInsideMainModule(vtable) : PointerValidation::IsPlausiblePointer(vtable);
+	return process.MainModule().size ? process.IsInsideGameModule(vtable) : PointerValidation::IsPlausiblePointer(vtable);
 }
 
 bool ObjectArrayDetection::DetectChunkedHeader(const Process& process, const uint64_t gObjects, ObjectArrayLayout& layout)
@@ -226,7 +226,7 @@ bool ObjectArrayDetection::DetectItemLayout(const Process& process, const uint64
 			for (int index = 0; index < itemSampleCount; index++)
 			{
 				const auto objectAddress = pointerAt(static_cast<size_t>(index) * stride + objectOffset);
-				const bool isObjectSlot = objectAddress == 0 || (PointerValidation::IsPlausiblePointer(objectAddress) && !process.IsInsideMainModule(objectAddress));
+				const bool isObjectSlot = objectAddress == 0 || (PointerValidation::IsPlausiblePointer(objectAddress) && !process.IsInsideGameModule(objectAddress));
 
 				if (!isObjectSlot)
 					break;

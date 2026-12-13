@@ -67,7 +67,14 @@ std::expected<Process, AttachError> Process::Attach(const uint32_t processId)
 	const auto memoryProvider = MemoryProvider::Active();
 
 	if (!memoryProvider)
-		return NativeAttach(processId);
+	{
+		auto process = NativeAttach(processId);
+
+		if (process)
+			process->LoadGameModules();
+
+		return process;
+	}
 
 	auto attachment = memoryProvider->Attach(processId);
 
@@ -82,6 +89,8 @@ std::expected<Process, AttachError> Process::Attach(const uint32_t processId)
 
 	if (!process.mainImage.size)
 		process.mainImage.size = process.ReadImageSize(process.mainImage.baseAddress);
+
+	process.LoadGameModules();
 
 	return process;
 }
@@ -213,7 +222,7 @@ const char* Process::Describe(const AttachError error)
 }
 
 Process::Process(Process&& other) noexcept : processId(std::exchange(other.processId, 0)), processName(std::move(other.processName)),
-                                             mainImage(std::move(other.mainImage)), handle(std::exchange(other.handle, -1)), provider(std::move(other.provider)),
+                                             mainImage(std::move(other.mainImage)), gameModules(std::move(other.gameModules)), handle(std::exchange(other.handle, -1)), provider(std::move(other.provider)),
                                              readCache(other.readCache.exchange(nullptr)), readCacheDepth(other.readCacheDepth.exchange(0))
 {
 }
@@ -228,6 +237,7 @@ Process& Process::operator=(Process&& other) noexcept
 	processId = std::exchange(other.processId, 0);
 	processName = std::move(other.processName);
 	mainImage = std::move(other.mainImage);
+	gameModules = std::move(other.gameModules);
 	handle = std::exchange(other.handle, -1);
 	provider = std::move(other.provider);
 	readCache.store(other.readCache.exchange(nullptr));
@@ -244,6 +254,66 @@ Process::~Process()
 bool Process::IsInsideMainModule(const uint64_t address) const
 {
 	return address >= mainImage.baseAddress && address < mainImage.baseAddress + mainImage.size;
+}
+
+bool Process::IsInsideGameModule(const uint64_t address) const
+{
+	return GameModuleAt(address) != nullptr;
+}
+
+const Module* Process::GameModuleAt(const uint64_t address) const
+{
+	const auto after = std::ranges::upper_bound(gameModules, address, {}, &Module::baseAddress);
+	if (after == gameModules.begin())
+		return nullptr;
+
+	const auto& module = *std::prev(after);
+
+	return address < module.baseAddress + module.size ? &module : nullptr;
+}
+
+std::optional<Module> Process::FindModule(const std::string_view moduleName) const
+{
+	const auto wantedName = Lowercase(std::string(moduleName));
+
+	for (const auto& module : gameModules)
+	{
+		if (Lowercase(module.name) == wantedName)
+			return module;
+	}
+
+	for (auto& module : Modules())
+	{
+		if (Lowercase(module.name) == wantedName)
+			return std::move(module);
+	}
+
+	return std::nullopt;
+}
+
+void Process::LoadGameModules()
+{
+	gameModules = { mainImage };
+
+	const auto processFileName = Lowercase(std::filesystem::path(processName).filename().string());
+	const auto processStem = Lowercase(std::filesystem::path(processName).stem().string());
+	const auto targetPrefix = processStem.substr(0, processStem.find('-')) + "-";
+
+	for (auto& module : Modules())
+	{
+		auto moduleStem = Lowercase(std::filesystem::path(module.name).stem().string());
+
+		if (moduleStem.starts_with("lib"))
+			moduleStem.erase(0, 3);
+
+		const bool overlapsMainImage = module.baseAddress < mainImage.baseAddress + mainImage.size && mainImage.baseAddress < module.baseAddress + module.size;
+		const bool isMainFile = Lowercase(module.name) == processFileName;
+
+		if (!overlapsMainImage && !isMainFile && moduleStem.starts_with(targetPrefix))
+			gameModules.push_back(std::move(module));
+	}
+
+	std::ranges::sort(gameModules, {}, &Module::baseAddress);
 }
 
 uint64_t Process::ReadImageSize(const uint64_t imageBase) const

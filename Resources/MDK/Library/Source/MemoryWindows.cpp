@@ -142,6 +142,35 @@ std::expected<MemoryPlatform::Target, Memory::AttachError> MemoryPlatform::Open(
 	return target;
 }
 
+uint64_t MemoryPlatform::FindModuleBase(const Target& target, const std::string_view moduleName)
+{
+	const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, target.processId);
+	if (snapshot == INVALID_HANDLE_VALUE)
+		return 0;
+
+	const auto wantedLower = ToLower(std::string(moduleName));
+
+	MODULEENTRY32W entry{};
+	entry.dwSize = sizeof(entry);
+
+	uint64_t baseAddress = 0;
+
+	if (Module32FirstW(snapshot, &entry))
+	{
+		do
+		{
+			if (ToLower(ToUtf8(entry.szModule)) == wantedLower)
+			{
+				baseAddress = reinterpret_cast<uint64_t>(entry.modBaseAddr);
+				break;
+			}
+		} while (Module32NextW(snapshot, &entry));
+	}
+
+	CloseHandle(snapshot);
+	return baseAddress;
+}
+
 void MemoryPlatform::Close(Target& target)
 {
 	if (target.handle != -1)

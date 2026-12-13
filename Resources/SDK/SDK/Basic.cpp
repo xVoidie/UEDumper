@@ -8,9 +8,10 @@
 #include <string>
 
 #ifdef _WIN32
-extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleW(const wchar_t* moduleName);
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char* moduleName);
 #else
 #include <link.h>
+#include <strings.h>
 #endif
 
 namespace
@@ -22,18 +23,35 @@ namespace
 	constexpr int legacyNameLength = 1024;
 
 #ifdef _WIN32
-	uintptr_t FindImageBase()
+	uintptr_t FindModuleBase(const char* moduleName)
 	{
-		return reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+		return reinterpret_cast<uintptr_t>(GetModuleHandleA(*moduleName ? moduleName : nullptr));
 	}
 #else
-	uintptr_t FindImageBase()
+	uintptr_t FindModuleBase(const char* moduleName)
 	{
-		uintptr_t imageBase = 0;
+		struct Search
+		{
+			const char* moduleName;
+			uintptr_t base;
+		};
+
+		Search search{ moduleName, 0 };
 
 		dl_iterate_phdr(
-		    [](dl_phdr_info* module, size_t, void* result)
+		    [](dl_phdr_info* module, size_t, void* context)
 		    {
+			    auto* search = static_cast<Search*>(context);
+
+			    if (*search->moduleName)
+			    {
+				    const char* path = module->dlpi_name ? module->dlpi_name : "";
+				    const char* separator = std::strrchr(path, '/');
+
+				    if (strcasecmp(separator ? separator + 1 : path, search->moduleName) != 0)
+					    return 0;
+			    }
+
 			    uintptr_t lowestSegment = UINTPTR_MAX;
 
 			    for (int index = 0; index < module->dlpi_phnum; index++)
@@ -42,19 +60,19 @@ namespace
 					    lowestSegment = std::min<uintptr_t>(lowestSegment, module->dlpi_phdr[index].p_vaddr & ~uintptr_t{ 0xFFF });
 			    }
 
-			    *static_cast<uintptr_t*>(result) = module->dlpi_addr + lowestSegment;
+			    search->base = module->dlpi_addr + lowestSegment;
 
 			    return 1;
 		    },
-		    &imageBase);
+		    &search);
 
-		return imageBase;
+		return search.base;
 	}
 #endif
 
 	uintptr_t ImageBase()
 	{
-		static const auto imageBase = FindImageBase();
+		static const auto imageBase = FindModuleBase("");
 
 		return imageBase;
 	}
@@ -82,7 +100,8 @@ namespace
 	{
 		SDKDecryption::Initialize();
 
-		const uintptr_t objectArray = ImageBase() + Offsets::GObjects;
+		static const auto moduleBase = static_cast<uintptr_t>(SDKDecryption::Memory::ModuleBaseAddress(Offsets::GObjectsModule));
+		const uintptr_t objectArray = moduleBase + Offsets::GObjects;
 
 		return static_cast<uintptr_t>(SDKDecryption::GObjectsAddress(objectArray, objectArray));
 	}
@@ -101,7 +120,8 @@ namespace
 	{
 		SDKDecryption::Initialize();
 
-		const uintptr_t namePool = ImageBase() + Offsets::GNames;
+		static const auto moduleBase = static_cast<uintptr_t>(SDKDecryption::Memory::ModuleBaseAddress(Offsets::GNamesModule));
+		const uintptr_t namePool = moduleBase + Offsets::GNames;
 
 		return static_cast<uintptr_t>(SDKDecryption::GNamesAddress(namePool, namePool));
 	}
@@ -318,6 +338,11 @@ namespace
 uint64_t SDKDecryption::Memory::BaseAddress()
 {
 	return ImageBase();
+}
+
+uint64_t SDKDecryption::Memory::ModuleBaseAddress(const char* moduleName)
+{
+	return *moduleName ? FindModuleBase(moduleName) : ImageBase();
 }
 
 std::string FName::ToString() const

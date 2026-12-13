@@ -21,8 +21,14 @@
 }
 
 .dialog-config {
+	width: 90%;
+	max-width: 1040dp;
 	height: 90%;
 	max-height: 720dp;
+}
+
+.dialog-config .settings-label {
+	width: 190dp;
 }
 
 .dialog-tall,

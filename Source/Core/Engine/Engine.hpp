@@ -86,6 +86,8 @@ public:
 
 	[[nodiscard]] std::optional<UClass> FindClass(std::string_view className);
 
+	[[nodiscard]] static std::optional<Module> OffsetModule(const Process& process, const OffsetLocation& offset);
+
 	[[nodiscard]] static std::optional<uint64_t> ResolveOffset(const Process& process, const OffsetLocation& offset);
 
 	[[nodiscard]] static uint64_t ResolveRva(const EngineConfig& config, const Process* process, const std::string& offsetName);

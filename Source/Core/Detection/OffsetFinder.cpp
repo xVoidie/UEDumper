@@ -13,10 +13,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstring>
 #include <format>
 #include <functional>
 #include <iterator>
+#include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -196,7 +199,7 @@ namespace
 	class ModuleImage
 	{
 	public:
-		explicit ModuleImage(const Process& process) : process(process), scanner(process), base(process.MainModule().baseAddress), end(base + process.MainModule().size), absoluteAddresses(end <= absoluteAddressLimit)
+		ModuleImage(const Process& process, const Module& module) : process(process), module(module), scanner(process, module), base(module.baseAddress), end(base + module.size), absoluteAddresses(end <= absoluteAddressLimit)
 		{
 			for (const auto& region : process.Regions())
 			{
@@ -223,6 +226,8 @@ namespace
 		}
 
 		[[nodiscard]] const Process& GetProcess() const { return process; }
+
+		[[nodiscard]] const Module& GetModule() const { return module; }
 
 		[[nodiscard]] uint64_t Base() const { return base; }
 
@@ -456,6 +461,7 @@ namespace
 		}
 
 		const Process& process;
+		Module module;
 		PatternScanner scanner;
 		uint64_t base = 0;
 		uint64_t end = 0;
@@ -822,21 +828,102 @@ namespace
 		return NamePool(process, gNames, *layout, false, decryption);
 	}
 
+	std::optional<Module> FindEngineModule(const Process& process, const std::string_view engineModule)
+	{
+		const auto sameText = [](const std::string_view left, const std::string_view right)
+		{
+			return std::ranges::equal(left, right, [](const unsigned char leftCharacter, const unsigned char rightCharacter)
+			                          { return std::tolower(leftCharacter) == std::tolower(rightCharacter); });
+		};
+
+		for (const auto& module : process.GameModules())
+		{
+			std::string_view stem = module.name;
+			stem = stem.substr(0, stem.rfind('.'));
+
+			if (stem.starts_with("lib"))
+				stem.remove_prefix(3);
+
+			const size_t targetEnd = stem.find('-');
+			if (targetEnd == std::string_view::npos)
+				continue;
+
+			const size_t segmentEnd = stem.find('-', targetEnd + 1);
+			const auto segment = stem.substr(targetEnd + 1, segmentEnd == std::string_view::npos ? std::string_view::npos : segmentEnd - targetEnd - 1);
+
+			if (sameText(segment, engineModule))
+				return module;
+		}
+
+		return std::nullopt;
+	}
+
+	std::vector<Module> SearchModules(const Process& process, const std::string_view engineModule)
+	{
+		std::vector<Module> modules{ process.MainModule() };
+
+		if (auto module = FindEngineModule(process, engineModule))
+			modules.push_back(std::move(*module));
+
+		return modules;
+	}
+
+	std::string ModuleList(const std::vector<Module>& modules)
+	{
+		std::string text = "the main module";
+
+		for (size_t index = 1; index < modules.size(); index++)
+			text += " or " + modules[index].name;
+
+		return text;
+	}
+
+	class ImageCache
+	{
+	public:
+		explicit ImageCache(const Process& process) : process(process) {}
+
+		[[nodiscard]] const ModuleImage& Image(const Module& module)
+		{
+			auto& image = images[module.baseAddress];
+
+			if (!image)
+				image = std::make_unique<ModuleImage>(process, module);
+
+			return *image;
+		}
+
+		[[nodiscard]] const std::unordered_map<uint64_t, int>& References(const ModuleImage& image)
+		{
+			const auto [found, inserted] = references.try_emplace(image.Base());
+
+			if (inserted)
+				found->second = image.CountDataReferences();
+
+			return found->second;
+		}
+
+	private:
+		const Process& process;
+		std::map<uint64_t, std::unique_ptr<ModuleImage>> images;
+		std::map<uint64_t, std::unordered_map<uint64_t, int>> references;
+	};
+
 	std::expected<uint64_t, std::string> FindWithHook(const Process& process, const Decryption& decryption, const std::string& name)
 	{
 		const auto address = decryption.Find(name);
 		if (!address)
 			return std::unexpected(std::format("the decryption script's Find[\"{}\"] found nothing", name));
 
-		if (!process.IsInsideMainModule(*address))
-			return std::unexpected(std::format("the decryption script's Find[\"{}\"] returned 0x{:X}, outside the main module", name, *address));
+		if (!process.IsInsideGameModule(*address))
+			return std::unexpected(std::format("the decryption script's Find[\"{}\"] returned 0x{:X}, outside the game's modules", name, *address));
 
 		return *address;
 	}
 
-	void Report(OffsetFinder::GlobalsSearch& search, const ModuleImage& image, const std::string& name, const uint64_t address, const std::string& method)
+	void Report(OffsetFinder::GlobalsSearch& search, const Process& process, const std::string& name, const uint64_t address, const std::string& method)
 	{
-		search.found.push_back({ name, address - image.Base(), method });
+		search.found.push_back(OffsetFinder::FoundAt(process, name, address, method));
 	}
 }
 
@@ -848,13 +935,10 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(
 	if (!findGNames && !findGObjects)
 		return search;
 
-	const ModuleImage image(process);
+	ImageCache images(process);
 
 	const bool namesFromHook = decryption && decryption->HasFindHook("GNames");
 	const bool objectsFromHook = decryption && decryption->HasFindHook("GObjects");
-	const bool needsReferences = (findGNames && !namesFromHook) || (findGObjects && !objectsFromHook);
-
-	const auto references = needsReferences ? image.CountDataReferences() : std::unordered_map<uint64_t, int>{};
 
 	uint64_t gNames = knownGNames;
 	std::vector<NamePoolCandidate> nameCandidates;
@@ -873,10 +957,20 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(
 	}
 	else if (findGNames)
 	{
-		std::tie(nameCandidates, namesMethod) = SearchNamePools(image, references);
+		const auto modules = SearchModules(process, "Core");
+
+		for (const auto& module : modules)
+		{
+			const auto& image = images.Image(module);
+
+			std::tie(nameCandidates, namesMethod) = SearchNamePools(image, images.References(image));
+
+			if (!nameCandidates.empty())
+				break;
+		}
 
 		if (nameCandidates.empty())
-			search.failures.push_back("GNames: no name pool was found in the main module");
+			search.failures.push_back("GNames: no name pool was found in " + ModuleList(modules));
 		else
 			gNames = nameCandidates.front().address;
 	}
@@ -890,7 +984,7 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(
 		if (found)
 		{
 			gObjects = decryption->Apply(DecryptionPoint::GObjectsAddress, *found, *found);
-			Report(search, image, "GObjects", *found, "the decryption script's Find hook");
+			Report(search, process, "GObjects", *found, "the decryption script's Find hook");
 		}
 		else
 		{
@@ -901,16 +995,28 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(
 	{
 		auto names = OpenNamePool(process, gNames, findGNames && !namesFromHook ? nullptr : decryption);
 
-		const auto found = SearchObjectArray(image, references, names ? &*names : nullptr);
+		const auto modules = SearchModules(process, "CoreUObject");
+
+		std::optional<uint64_t> found;
+
+		for (const auto& module : modules)
+		{
+			const auto& image = images.Image(module);
+
+			found = SearchObjectArray(image, images.References(image), names ? &*names : nullptr);
+
+			if (found)
+				break;
+		}
 
 		if (found)
 		{
 			gObjects = *found;
-			Report(search, image, "GObjects", gObjects, "a scan of the module's data");
+			Report(search, process, "GObjects", gObjects, "a scan of the module's data");
 		}
 		else
 		{
-			search.failures.push_back("GObjects: no object array was found in the main module");
+			search.failures.push_back("GObjects: no object array was found in " + ModuleList(modules));
 		}
 	}
 
@@ -928,7 +1034,7 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(
 	}
 
 	if (findGNames && gNames)
-		Report(search, image, "GNames", gNames, namesMethod);
+		Report(search, process, "GNames", gNames, namesMethod);
 
 	return search;
 }
@@ -1080,7 +1186,7 @@ namespace
 			if (!found)
 				return std::unexpected(found.error());
 
-			return OffsetFinder::FoundOffset{ "GWorld", *found - image.Base(), "the decryption script's Find hook" };
+			return OffsetFinder::FoundAt(process, "GWorld", *found, "the decryption script's Find hook");
 		}
 
 		if (decryption && decryption->HasHook(DecryptionPoint::GWorld))
@@ -1118,7 +1224,7 @@ namespace
 		}
 
 		if (holders.size() == 1)
-			return OffsetFinder::FoundOffset{ "GWorld", *holders.begin() - image.Base(), "the only global holding the World" };
+			return OffsetFinder::FoundAt(process, "GWorld", *holders.begin(), "the only global holding the World");
 
 		std::unordered_set<uint64_t> referenced;
 
@@ -1131,7 +1237,7 @@ namespace
 		}
 
 		if (referenced.size() == 1)
-			return OffsetFinder::FoundOffset{ "GWorld", *referenced.begin() - image.Base(), "string references" };
+			return OffsetFinder::FoundAt(process, "GWorld", *referenced.begin(), "string references");
 
 		if (holders.empty())
 			return std::unexpected("no global holds the World object");
@@ -1232,10 +1338,7 @@ namespace
 		if (bestCandidate == 0)
 			return std::unexpected("no global near the \"SignificanceManager\" or \"/Script/SignificanceManager\" references holds a map of Worlds to significance managers");
 
-		return OffsetFinder::FoundOffset{
-			"WorldSignificanceManagers", bestCandidate - image.Base(),
-			std::format("the map of Worlds to significance managers next to \"{}\", {} World{}", foundAnchor, bestWorldCount, bestWorldCount == 1 ? "" : "s")
-		};
+		return OffsetFinder::FoundAt(process, "WorldSignificanceManagers", bestCandidate, std::format("the map of Worlds to significance managers next to \"{}\", {} World{}", foundAnchor, bestWorldCount, bestWorldCount == 1 ? "" : "s"));
 	}
 
 	std::expected<OffsetFinder::FoundOffset, std::string> SearchDrawTransition(Engine& engine, const ModuleImage& image)
@@ -1254,7 +1357,7 @@ namespace
 
 		const auto vtable = process.Read<uint64_t>(defaultViewport);
 		if (!image.IsInside(vtable))
-			return std::unexpected("Default__GameViewportClient has no vtable in the main module");
+			return std::unexpected("Default__GameViewportClient has no vtable in this module");
 
 		std::array<uint64_t, lastTransitionIndex - firstTransitionIndex + 1> entries{};
 		process.Read(vtable + firstTransitionIndex * sizeof(uint64_t), entries.data(), sizeof(entries));
@@ -1263,7 +1366,7 @@ namespace
 		{
 			const int index = firstTransitionIndex + static_cast<int>(entryIndex);
 
-			return OffsetFinder::FoundOffset{ "DrawTransition", entries[entryIndex] - image.Base(), std::format("GameViewportClient vtable index 0x{:X}, {}", index, reason), index };
+			return OffsetFinder::FoundAt(process, "DrawTransition", entries[entryIndex], std::format("GameViewportClient vtable index 0x{:X}, {}", index, reason), index);
 		};
 
 		const auto knownPrologue = BytePattern::Parse(std::string(transitionSignatures.front()));
@@ -1333,9 +1436,18 @@ namespace
 	}
 }
 
+OffsetFinder::FoundOffset OffsetFinder::FoundAt(const Process& process, std::string name, const uint64_t address, std::string method, const int vtableIndex)
+{
+	const Module* module = process.GameModuleAt(address);
+	const bool isMainModule = !module || module->baseAddress == process.MainModule().baseAddress;
+	const uint64_t moduleBase = isMainModule ? process.MainModule().baseAddress : module->baseAddress;
+
+	return { std::move(name), address - moduleBase, std::move(method), vtableIndex, isMainModule ? std::string() : module->name };
+}
+
 void OffsetFinder::Apply(EngineConfig& config, const FoundOffset& found)
 {
-	config.SetOffsetRva(found.name, found.rva);
+	config.SetOffsetRva(found.name, found.rva, found.module);
 
 	if (found.name == "ProcessEvent")
 		config.processEventIndex = found.vtableIndex;
@@ -1427,24 +1539,46 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindEngineOffsets(Engine& engine, cons
 	if (!findGWorld && !findDrawTransition && !findWorldSignificanceManagers)
 		return search;
 
-	const ModuleImage image(engine.GetProcess());
+	const auto& process = engine.GetProcess();
 
-	const auto record = [&search](const std::string& name, std::expected<FoundOffset, std::string> result)
+	ImageCache images(process);
+
+	const auto record = [&](const std::string& name, const std::string_view engineModule, const auto& searchImage)
 	{
-		if (result)
-			search.found.push_back(std::move(*result));
-		else
-			search.failures.push_back(name + ": " + result.error());
+		const auto modules = SearchModules(process, engineModule);
+
+		std::string error;
+
+		for (const auto& module : modules)
+		{
+			auto result = searchImage(images.Image(module));
+
+			if (result)
+			{
+				search.found.push_back(std::move(*result));
+				return;
+			}
+
+			error = std::move(result.error());
+		}
+
+		if (modules.size() > 1)
+			error += std::format(" (searched {})", ModuleList(modules));
+
+		search.failures.push_back(name + ": " + error);
 	};
 
 	if (findGWorld)
-		record("GWorld", SearchWorld(engine, image));
+		record("GWorld", "Engine", [&](const ModuleImage& image)
+		       { return SearchWorld(engine, image); });
 
 	if (findDrawTransition)
-		record("DrawTransition", SearchDrawTransition(engine, image));
+		record("DrawTransition", "Engine", [&](const ModuleImage& image)
+		       { return SearchDrawTransition(engine, image); });
 
 	if (findWorldSignificanceManagers)
-		record("WorldSignificanceManagers", SearchWorldSignificanceManagers(engine, image));
+		record("WorldSignificanceManagers", "SignificanceManager", [&](const ModuleImage& image)
+		       { return SearchWorldSignificanceManagers(engine, image); });
 
 	return search;
 }
