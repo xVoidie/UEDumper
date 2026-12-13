@@ -30,4 +30,4 @@ python3 Python/provider.py            # same arguments as the C++ provider
 UEDumper --memory-provider 127.0.0.1:7878 ...
 ```
 
-or set Help → Memory provider in the desktop app. On Linux, reading another process needs the same user and a permissive `ptrace_scope` (or root).
+In the desktop app, set it under Help → About & settings → Memory provider. On Linux, reading another process needs the same user and a permissive `ptrace_scope`, or root.

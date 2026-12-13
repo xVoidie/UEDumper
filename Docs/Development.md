@@ -9,7 +9,7 @@
 | zlib 1.4 | System on Linux, downloaded on Windows | Packing the files of Dumpspace uploads |
 | stb_image | `ThirdParty/stb` | Loading PNG images |
 | nlohmann/json | `ThirdParty/nlohmann` | Sample data and MCP messages |
-| toml++ 3.5.1 | `ThirdParty/toml++` | Settings and, later, engine layouts |
+| toml++ 3.5.1 | `ThirdParty/toml++` | Settings and engine configs |
 | Lua 5.4.9 | `ThirdParty/Lua` | Scripting |
 | sol2 3.5.0 | `ThirdParty/sol` | C++ bindings for Lua |
 | cpp-httplib 0.70.0 | `ThirdParty/httplib` | HTTP for the MCP server |
@@ -49,13 +49,12 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | `Source/Apps/Desktop/Platform` | SDL3 window, OpenGL 3 context and the RmlUi system and render interfaces |
 | `Source/Apps/Desktop/Windows` | One file per part of the screen: `MenuBar`, `HelloWindow`, `DumpWindow`, `EditorWindow`, `LiveWindow`, `Palette`, `ProcessPicker`, `ProjectPicker`, `EngineConfigDialog`, `DumpspaceUploadDialog`, `LogWindow` |
 
-In the desktop app, `Interface.*` holds the RmlUi context, fonts, the `app` data model, the main document and global keys and clicks. `State.*` is shared by the screens: current screen, open dialog, project, the attached process, toast and the progress dialog. `Session.*` runs dumps, exports and project loads on a worker thread and hands the result back on the UI thread; `Workspace.*` turns the dumped database into the rows the editor shows.
+In the desktop app, `Interface.*` holds the RmlUi context, fonts, the `app` data model, the main document and global keys and clicks. `State.*` is shared by the screens: current screen, open dialog, project, the attached process, toast and the progress dialog. `Session.*` runs dumps, exports and project loads on a worker thread and hands the result back on the UI thread. `Workspace.*` turns the dumped database into the rows the editor shows.
 
 Planned folders, each created when its first code lands:
 
 | Folder | Contents |
 |---|---|
-| `Source/Apps/Cli` | Command-line front end |
 | `Data/Configs` | Example engine configs |
 | `Data/Scripts` | Example Lua scripts, such as decryption callbacks |
 
@@ -76,8 +75,8 @@ Each window binds its own data model variables and event callbacks in `Bind()`. 
 
 ## Notes on RmlUi
 - Sizes use `dp`, which scales with the display scale.
-- Text directly inside a `display: flex` element isn't laid out; wrap it in a `<span>`, or keep text-only cells `display: block`.
-- A `flex: 1` input inside a column flex box collapses to zero height; fields set `flex: none` on their inputs.
+- Text directly inside a `display: flex` element isn't laid out. Wrap it in a `<span>`, or keep text-only cells `display: block`.
+- A `flex: 1` input inside a column flex box collapses to zero height, so fields set `flex: none` on their inputs.
 - `<button>` is a plain element. Disabled buttons use the `disabled` attribute, which the styles match with `[disabled]` and which turns off pointer events.
 - Colours with alpha are written as 8-digit hex, because `rgba()` in RCSS takes its alpha as 0–255.
 - Rows inside `data-for` are reused when the list changes, and their hidden controls can send `change` events for the new row. `LiveWindow` only accepts a value change when the row currently shows that kind of control.

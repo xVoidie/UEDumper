@@ -32,7 +32,7 @@ After a dump, game objects are typed by the dump. Members are read and written b
 | `EnumName.Value` | An enum value, by its C++ name with or without the `EnumName__` prefix |
 
 ## Exporting Lua to C++
-A script that sticks to the game object API can be translated into C++ for the MDK (external, reads memory) and the internal SDK (a DLL inside the game), so a feature can be written and tried live in Lua and then compiled. `UEDumperCLI export-lua` and the `export_lua` MCP tool write `Scripts/<Name>.hpp` and `Scripts/ScriptRuntime.hpp` into the project's `MDK` and `InternalSDK` folders. The entry point is `Scripts::<Name>::Run(std::ostream& output)`; `print` writes to `output`. Include the header after `MDKImports.h` (after `Memory::Attach`) or `SDK.h`.
+A script that sticks to the game object API can be translated into C++ for the MDK (external, reads memory) and the internal SDK (a DLL inside the game), You can write and test a feature live in Lua, then compile it. `UEDumperCLI export-lua` and the `export_lua` MCP tool write `Scripts/<Name>.hpp` and `Scripts/ScriptRuntime.hpp` into the project's `MDK` and `InternalSDK` folders. The entry point is `Scripts::<Name>::Run(std::ostream& output)`, and `print` writes to `output`. Include the header after `MDKImports.h` (after `Memory::Attach`) or `SDK.h`.
 
 ```lua
 ---@param component USceneComponent

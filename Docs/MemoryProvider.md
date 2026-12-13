@@ -13,7 +13,7 @@ UEDumper connects when it first needs the process list or attaches. If the conne
 
 ## Using a DMA card
 
-Run the provider on the machine that has the DMA card, next to UEDumper, and implement the requests with your DMA library (for example MemProcFS: `VMMDLL_PidList` for the process list, `VMMDLL_Map_GetModule` for modules, `VMMDLL_Map_GetVad` for regions, `VMMDLL_Scatter_*` for reads). The game runs on the other machine; UEDumper never touches it directly.
+Run the provider on the machine that has the DMA card, next to UEDumper, and implement the requests with your DMA library (for example MemProcFS: `VMMDLL_PidList` for the process list, `VMMDLL_Map_GetModule` for modules, `VMMDLL_Map_GetVad` for regions, `VMMDLL_Scatter_*` for reads). The game runs on the other machine, and UEDumper never touches it directly.
 
 - Reads arrive in batches (see [Read](#0x06-read)), which map directly onto scatter reads.
 - UEDumper caches 4 KB pages for 100 ms, so most small reads never reach the provider.
@@ -134,7 +134,7 @@ Response body, per entry in the same order:
 | ok | `u8` | `1` if the whole entry was read, `0` if not |
 | data | `size` bytes | only present when `ok` is `1` |
 
-The response status is `0` even when some entries fail; failures are reported per entry. Entries are at most 16 MB each.
+The response status is `0` even when some entries fail. Failures are reported per entry. Entries are at most 16 MB each.
 
 ### 0x07 Write
 
@@ -144,7 +144,7 @@ Response body: empty. Status `0` when every byte was written, otherwise an error
 
 ## Example providers
 
-`Examples/MemoryProvider` has two working providers that use the operating system's own calls, so you can see the protocol end to end before swapping in your own backend:
+`Examples/MemoryProvider` has two working providers that use the operating system's own calls, so you can see the protocol end to end before you swap in your own backend:
 
 - `Cpp/`: a C++ provider for Windows and Linux (CMake).
 - `Python/provider.py`: a single-file Python provider for Windows and Linux.

@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/github/forks/Dumpspace-Remakes/UEDumper-Remake" alt="Forks">
   <img src="https://komarev.com/ghpvc/?username=UEDumper-Remake&label=Views" alt="Views">
 </p>
-<p>UEDumper Remake is an all in one Unreal Engine Dumper for Unreal Engine 4.0 - Unreal Engine 5.9 on Windows and Linux, with a live editor where you can view the dumped types at runtime and modify the games' memory. It is a rewrite of <a href="https://github.com/Spuckwaffel/UEDumper">UEDumper</a> by Spuckwaffel.</p>
+<p>UEDumper Remake is an all-in-one dumper for Unreal Engine 4.0 to 5.9 on Windows and Linux. Its live editor shows the dumped types at runtime and can modify the game's memory. It is a rewrite of <a href="https://github.com/Spuckwaffel/UEDumper">UEDumper</a> by Spuckwaffel.</p>
 <p><a href="#features">Features</a> &bull; 
   <a href="#getting-started">Getting Started</a> &bull; 
   <a href="#support-for-your-game">Your Game</a> &bull; 
@@ -20,8 +20,8 @@
 </p>
 <h2>Features</h2>
 <ul>
-<li>Rich GUI built with RmlUi, with a dark and a light theme.</li>
-<li>Unreal Engine 4.0 - 5.9 support without having to modify any internal structures of the code. The engine version and member offsets are detected automatically, so even games with a modified engine usually dump without any manual work.</li>
+<li>GUI built with RmlUi, with a dark and a light theme.</li>
+<li>Supports Unreal Engine 4.0 to 5.9 without changes to the code. The engine version and member offsets are detected automatically, so even games with a modified engine usually dump without any manual work.</li>
 <li>Runs on Windows and Linux, including games running under Wine or Proton.</li>
 <li>Automatically finds GNames, GObjects, GWorld, ProcessEvent and DrawTransition.</li>
 <li>One engine config file per game instead of recompiling. Configs other users uploaded to Dumpspace can be downloaded and used directly.</li>
@@ -29,13 +29,13 @@
 <li>SDK generator and editor.</li>
 <li>Internal SDK: a CMake project for a DLL inside the game, with every function callable through ProcessEvent.</li>
 <li>MDK: a CMake project that reads the game from another process, built on <a href="https://github.com/xVoidie/MDK-Lib">MDK-Lib</a>.</li>
-<li>Live editor to read/write the games' memory.</li>
+<li>Live editor that reads and writes the game's memory.</li>
 <li>Support for Dumpspace, IDA mappings, and FName, GObjects and vtable dumps.</li>
 <li>Lua scripting against the running game, and an exporter that turns scripts into C++ for the MDK and the internal SDK.</li>
 <li>Command line tool and an MCP server for automation.</li>
 </ul>
 <h2>Getting Started</h2>
-<p>For most games, UEDumper finds everything it needs automatically: attach to the game, keep the engine version on <strong>Auto</strong> and dump. You only have to reverse the game yourself when it hides the information stated below.</p>
+<p>For most games, UEDumper finds everything it needs automatically: attach to the game, keep the engine version on <strong>Auto</strong> and dump. You only have to reverse the game yourself when it hides the information listed below.</p>
 <ol>
 <li>UE Version
 <ul>
@@ -69,7 +69,7 @@
 <p style="padding-left: 40px;">In the <strong>[Engine]</strong> section, keep <code>Version = "Auto"</code> or set a version from 4.0 to 5.9 to use its layout as is. The options for specific internal structs of the engine (<code>CasePreservingName</code>, <code>OutlineNumber</code>, <code>ShortPropertySizes</code>, the ABI) are set there too.</p>
 <p style="padding-left: 40px;">Single member offsets go into <strong>[MemberOffsets]</strong> (for example <code>"UObject.ClassPrivate" = 0x10</code>) and always take priority over what UEDumper detects.</p>
 <p style="padding-left: 40px;"><span style="text-decoration: underline;">Offsets or signatures</span></p>
-<p style="padding-left: 40px;">In <strong>[Offsets]</strong>, every global is either an RVA (<code>Rva = 0x4B08490</code>) or a byte signature with how to resolve it. Leave them out to let UEDumper search for them; what it finds is saved into the config. <em>Find offsets</em> in the dialog searches for all of them right away.</p>
+<p style="padding-left: 40px;">In <strong>[Offsets]</strong>, every global is either an RVA (<code>Rva = 0x4B08490</code>) or a byte signature with how to resolve it. Leave them out to let UEDumper search for them. What it finds is saved into the config. <em>Find offsets</em> in the dialog searches for all of them right away.</p>
 <p style="padding-left: 40px;"><span style="text-decoration: underline;">Decryption</span></p>
 <p style="padding-left: 40px;">Point <strong>[Decryption] Script</strong> at a Lua file in <code>Configs</code>. The script fills the <code>Decrypt</code> table with hooks for the values it decrypts (<code>GObjects.Objects</code>, <code>UObject.ClassPrivate</code>, <code>FName.Character</code>, ...), and can find encrypted globals with <code>Find</code> hooks. Every read the dumper makes goes through these hooks, and generating the MDK or the internal SDK translates them to C++. The hooks and the supported Lua subset are listed in <a href="Docs/EngineConfig.md#decryption">Docs/EngineConfig.md</a>.</p>
 <p style="padding-left: 40px;"><span style="text-decoration: underline;">Reading and writing memory</span></p>
@@ -77,7 +77,7 @@
 <p style="padding-left: 40px;"><span style="text-decoration: underline;">Modifying the engine</span></p>
 <p style="padding-left: 40px;">Manually defined Unreal Engine types (<code>FName</code>, <code>TArray</code>, <code>TMap</code>, <code>TSet</code>, the delegates and so on) are in <strong>PredefinedStructs.cpp</strong> (Source/Core/Dump), and their C++ definitions in <strong>BasicType.cpp</strong> (Source/Core/Export). Changes for a specific game should go into its engine config first.</p>
 <h2>Usage</h2>
-<p>Once the game is running, there is nothing from stopping you. Here is some basic explanation of the tool you might need.</p>
+<p>Once the game is running, you can start. Here is a short overview of the tool.</p>
 <ol>
 <li>Hello window
 <ul>
@@ -107,7 +107,7 @@
 </li>
 <li>Live editor
 <ul>
-<li>The live editor starts from the title bar while the game is attached. Add an inspector for a UObject address, or for an offset from the engine config that points to a UObject (such as GWorld), so whenever the world changes, the live editor uses the new world.</li>
+<li>The live editor starts from the title bar while the game is attached. Add an inspector for a UObject address, or for an offset from the engine config that points to a UObject (such as GWorld). With an offset, the inspector follows the new world whenever the world changes.</li>
 <li>Values refresh every 0.5 s. Numbers, bools, bitfields and enums can be edited and are written to the game right away.</li>
 <li><em>Find path</em> searches the dumped structs for member chains from the inspected class to a member name.</li>
 </ul>
@@ -116,8 +116,8 @@
 <ul>
 <li>Lua scripts run against the game with its objects typed by the dump, and can be exported to C++ for the MDK and the internal SDK. See <a href="Docs/Lua.md">Docs/Lua.md</a>.</li>
 <li><code>UEDumperCLI</code> runs the same dump and generators without the interface. See <a href="Docs/CommandLine.md">Docs/CommandLine.md</a>.</li>
-<li><em>About &amp; settings &rarr; MCP server</em> starts a local MCP server, so tools like Claude Code can inspect and dump the game. See <a href="Docs/Mcp.md">Docs/Mcp.md</a>.</li>
-<li><em>About &amp; settings &rarr; Memory provider</em> sends every memory read and write to your own local server, so a driver or DMA card can do the reading. See <a href="Docs/MemoryProvider.md">Docs/MemoryProvider.md</a>.</li>
+<li><em>Help &rarr; About &amp; settings &rarr; MCP server</em> starts a local MCP server, so tools like Claude Code can inspect and dump the game. See <a href="Docs/Mcp.md">Docs/Mcp.md</a>.</li>
+<li><em>Help &rarr; About &amp; settings &rarr; Memory provider</em> sends every memory read and write to your own local server, so a driver or DMA card can do the reading. See <a href="Docs/MemoryProvider.md">Docs/MemoryProvider.md</a>.</li>
 </ul>
 </li>
 <li>Settings
@@ -148,15 +148,15 @@ build.bat debug                 # Windows with MSVC
 
 <p><code>build.sh --fetch-deps</code> builds the pinned SDL3, FreeType and zlib instead of the installed ones. The output goes to <code>Output/&lt;Platform&gt;/&lt;Configuration&gt;/</code>. The interface files are embedded into <code>UEDumper</code>, so the executable runs on its own.</p>
 <h2>Contributing</h2>
-<p>Contribution is always appreciated! Pull requests are welcome, but please keep them focused, keep to the existing code style and don't change the entire code base.</p>
+<p>Contributions are welcome. Please keep pull requests focused, follow the existing code style and don't rewrite large parts of the code base.</p>
 <p>&nbsp;</p>
 <h2>Thank you</h2>
 <p>This project is based on <a href="https://github.com/Spuckwaffel/UEDumper">UEDumper</a> by Spuckwaffel, who spent a lot of free time on it and released it to the public entirely free.</p>
-<p>From the original: special thanks to Blue Fire for the idea, help and suggestions, and to guttir14 (and all contributers to UnrealDumper-4.25) and CorrM (and all contributers to Unreal-Finder-Tool), whose projects were used as a reference.</p>
-<p>Remember to only use this for personal use, this has been done entirely for research purposes only and should not be used in any bad way.</p>
+<p>From the original: special thanks to Blue Fire for the idea, help and suggestions, and to guttir14 (and all contributors to UnrealDumper-4.25) and CorrM (and all contributors to Unreal-Finder-Tool), whose projects were used as a reference.</p>
+<p>Use this for personal use only. It was made for research purposes and should not be used for anything malicious.</p>
 <p>&nbsp;</p>
 <h2>License</h2>
 <p>This project is licensed under the terms of the MIT license.</p>
 <h2>Showcase</h2>
-<p><a href="https://www.youtube.com/watch?v=DUGL_fD71Fg">Here a video on YouTube showcasing the original UEDumper on the game Only UP</a></p>
-<p>Join the discord for any questions and help <a href="https://discord.gg/KQrEsbJ7cH">here.</a></p>
+<p><a href="https://www.youtube.com/watch?v=DUGL_fD71Fg">A YouTube video showing the original UEDumper on the game Only UP</a></p>
+<p>Join the <a href="https://discord.gg/KQrEsbJ7cH">Discord</a> for questions and help.</p>
