@@ -179,6 +179,7 @@ namespace
 	struct ClassInfo
 	{
 		bool holdsInstances = true;
+		std::string name;
 		std::vector<std::string> lowercaseChain;
 	};
 
@@ -203,6 +204,7 @@ namespace
 	constexpr int fullIndentDepth = 16;
 	constexpr int maximumDepth = 48;
 	constexpr int maximumSuperDepth = 64;
+	constexpr size_t maximumOuterDepth = 64;
 	constexpr int maximumBlockSize = 0x100000;
 	constexpr int shownContainerElements = 20;
 	constexpr int moreContainerElements = 100;
@@ -280,6 +282,7 @@ namespace
 	size_t objectsRead = 0;
 	std::vector<ObjectEntry> objectEntries;
 	std::unordered_map<uint64_t, ClassInfo> classInfos;
+	std::unordered_map<uint64_t, std::string> outerPaths;
 	std::vector<size_t> matchingObjects;
 	std::vector<ObjectView> objectViews;
 	bool objectRowsChanged = false;
@@ -1411,6 +1414,7 @@ namespace
 		objectsRead = 0;
 		objectEntries.clear();
 		classInfos.clear();
+		outerPaths.clear();
 		matchingObjects.clear();
 		objectViews.clear();
 		pickedObject = 0;
@@ -2055,6 +2059,9 @@ namespace
 		{
 			const auto className = current.NameString();
 
+			if (depth == 0)
+				classInfo.name = className;
+
 			if (className == "Field" || className == "Package")
 				classInfo.holdsInstances = false;
 
@@ -2064,6 +2071,32 @@ namespace
 		}
 
 		return classInfo;
+	}
+
+	const std::string& OuterPath(const UObject& outer)
+	{
+		std::vector<UObject> unknown;
+		UObject current = outer;
+
+		while (current && unknown.size() < maximumOuterDepth && !outerPaths.contains(current.Address()))
+		{
+			unknown.push_back(current);
+			current = current.Outer();
+		}
+
+		const auto known = current ? outerPaths.find(current.Address()) : outerPaths.end();
+		std::string path = known != outerPaths.end() ? known->second : std::string();
+
+		for (auto pending = unknown.rbegin(); pending != unknown.rend(); ++pending)
+		{
+			if (!path.empty())
+				path += '.';
+
+			path += pending->NameString();
+			outerPaths.emplace(pending->Address(), path);
+		}
+
+		return outerPaths.at(outer.Address());
 	}
 
 	void UpdateObjectStatus()
@@ -2099,6 +2132,7 @@ namespace
 		objectEntries.clear();
 		objectEntries.reserve(objectAddresses.size());
 		classInfos.clear();
+		outerPaths.clear();
 		matchingObjects.clear();
 		appliedFilter = Lowercase(objectFilter);
 		appliedClassFilter = Lowercase(Rml::StringUtilities::StripWhitespace(objectClassFilter));
@@ -2114,6 +2148,7 @@ namespace
 	{
 		const auto deadline = Clock::now() + objectReadBudget;
 		const auto terms = FilterTerms(appliedFilter);
+		const EngineSnapshot snapshot(*liveEngine);
 
 		while (ReadingObjects() && Clock::now() < deadline)
 		{
@@ -2126,11 +2161,20 @@ namespace
 					continue;
 
 				const auto& classInfo = ClassInfoOf(objectClass);
-
-				if (!classInfo.holdsInstances || object.NameString().starts_with("Default__"))
+				if (!classInfo.holdsInstances)
 					continue;
 
-				auto fullName = object.FullName();
+				const auto objectName = object.NameString();
+				if (objectName.starts_with("Default__"))
+					continue;
+
+				std::string fullName = classInfo.name + ' ';
+
+				if (const auto outer = object.Outer())
+					fullName += OuterPath(outer) + '.';
+
+				fullName += objectName;
+
 				auto lowercaseName = Lowercase(fullName);
 
 				objectEntries.push_back({ object.Address(), std::move(fullName), std::move(lowercaseName), &classInfo });
