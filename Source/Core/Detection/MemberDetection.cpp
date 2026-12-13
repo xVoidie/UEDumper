@@ -754,7 +754,7 @@ namespace
 
 			const int start = std::max(offsets.structure.children + pointerSize, HeaderEnd());
 
-			for (int candidate = start; candidate < 0x80; candidate += pointerSize)
+			for (int candidate = start; candidate < 0x100; candidate += pointerSize)
 			{
 				const bool allFields = std::ranges::all_of(anchors, [&](const uint64_t anchor)
 				                                           {
