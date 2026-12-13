@@ -16,8 +16,6 @@
 
 namespace
 {
-	constexpr size_t minimumProjectNameLength = 5;
-
 	Rml::String projectInput;
 	Rml::String projectError;
 	Rml::String processMode = "name";
@@ -27,7 +25,7 @@ namespace
 
 	bool CanCreateProject()
 	{
-		return Rml::StringUtilities::StripWhitespace(projectInput).size() >= minimumProjectNameLength;
+		return !Rml::StringUtilities::StripWhitespace(projectInput).empty();
 	}
 
 	bool IsDigitString(const Rml::String& text, const bool allowHex)
@@ -44,7 +42,7 @@ namespace
 
 		const auto name = Rml::StringUtilities::StripWhitespace(projectInput);
 
-		if (name.find_first_of("<>:\"/\\|?*") != Rml::String::npos)
+		if (name.find_first_of("<>:\"/\\|?*") != Rml::String::npos || name == "." || name == "..")
 		{
 			projectError = "Couldn't create the folder. The project may already exist, or the name isn't a valid folder name.";
 			model.DirtyVariable("project_error");

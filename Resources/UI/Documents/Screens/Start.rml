@@ -31,7 +31,7 @@
 								</button>
 							</div>
 							<div class="status-line error" data-if="!project_created &amp;&amp; project_error != ''"><span>{{project_error}}</span></div>
-							<div class="status-line" data-if="!project_created &amp;&amp; project_error == ''"><span>Creates a folder for the project. Use at least 5 characters.</span></div>
+							<div class="status-line" data-if="!project_created &amp;&amp; project_error == ''"><span>Creates a folder for the project.</span></div>
 						</div>
 					</div>
 

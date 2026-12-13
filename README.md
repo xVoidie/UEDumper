@@ -81,7 +81,7 @@
 <ol>
 <li>Hello window
 <ul>
-<li>Enter a project name with at least 5 characters. Generated files and the saved project go into Projects&rarr;project name next to the executable.</li>
+<li>Enter a project name. Generated files and the saved project go into Projects&rarr;project name next to the executable.</li>
 <li><em>Find</em> attaches to the game by executable name, or by PID in hex or decimal. The list button next to it shows the running processes and can be filtered and sorted.</li>
 <li>After attaching, UEDumper loads the game's engine config. Without one, <em>Set up</em> opens the engine config dialog, where you can also download a config from Dumpspace.</li>
 <li><em>Dump game</em> sets up the engine, checks the names, groups the objects into packages and opens the editor.</li>
