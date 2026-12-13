@@ -216,7 +216,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		return std::unexpected(objects.error());
 
 	std::optional<NamePool> names;
-	names.emplace(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get());
+	names.emplace(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get(), config.nameMapEntries);
 
 	if (reuseDetection)
 	{
@@ -294,7 +294,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 				offsets = MemberOffsets::Compute(config);
 				offsets.ApplyOverrides(config.memberOffsetOverrides);
 
-				names.emplace(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get());
+				names.emplace(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get(), config.nameMapEntries);
 
 				detection = MemberDetection::Run(process, objectAddresses, *names, config.features.fieldProperties, skippedMembers, offsets);
 

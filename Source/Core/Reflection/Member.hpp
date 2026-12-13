@@ -17,6 +17,7 @@ namespace Reflection
 		bool isBit = false;
 		int bitOffset = 0;
 		bool userEdited = false;
+		int declarationIndex = -1;
 
 		explicit operator bool() const { return size > 0; }
 

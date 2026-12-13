@@ -192,6 +192,7 @@ namespace
 		}
 
 		ReadValue(table["Decryption"]["Script"], config.decryptionScript);
+		ReadValue(table["Names"]["Map"], config.nameMap);
 
 		return config;
 	}
@@ -204,7 +205,19 @@ std::expected<EngineConfig, std::string> EngineConfig::Load(const std::filesyste
 	if (!parsed)
 		return std::unexpected(std::format("{} {}", path.string(), DescribeParseError(parsed.error())));
 
-	return ConfigFromTable(parsed.table());
+	auto config = ConfigFromTable(parsed.table());
+	if (!config || config->nameMap.empty())
+		return config;
+
+	const std::filesystem::path mapPath(config->nameMap);
+
+	auto names = NameMapFile::Load(mapPath.is_absolute() ? mapPath : path.parent_path() / mapPath);
+	if (!names)
+		return std::unexpected(names.error());
+
+	config->nameMapEntries = std::make_shared<const NameMap>(std::move(*names));
+
+	return config;
 }
 
 std::expected<EngineConfig, std::string> EngineConfig::FromToml(const std::string_view text)
@@ -319,6 +332,9 @@ std::string EngineConfig::ToToml() const
 
 	if (!decryptionScript.empty())
 		document.insert("Decryption", toml::table{ { "Script", decryptionScript } });
+
+	if (!nameMap.empty())
+		document.insert("Names", toml::table{ { "Map", nameMap } });
 
 	std::ostringstream stream;
 	stream << document << '\n';

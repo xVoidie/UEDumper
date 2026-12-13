@@ -240,12 +240,15 @@ namespace
 			structure.inherited = true;
 		}
 
+		int declarationIndex = 0;
+
 		for (const auto& property : object.Properties())
 		{
 			if (progress.IsCancelled())
 				return false;
 
 			Reflection::Member member;
+			member.declarationIndex = declarationIndex++;
 			member.arrayDim = property.ArrayDim();
 			member.size = property.ElementSize() * member.arrayDim;
 			member.name = Reflection::MakeValidIdentifier(property.Name());

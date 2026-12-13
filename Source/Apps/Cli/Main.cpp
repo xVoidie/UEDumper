@@ -1,6 +1,7 @@
 #include "Core/Base/Logger.hpp"
 #include "Core/Base/Platform.hpp"
 #include "Core/Dump/NameDump.hpp"
+#include "Core/Dump/NameMatching.hpp"
 #include "Core/Dump/ObjectDump.hpp"
 #include "Core/Dump/VTableDump.hpp"
 #include "Core/Export/IdaMappingGenerator.hpp"
@@ -54,6 +55,7 @@ Commands:
   export-lua                Translate a Lua script into C++ for the MDK and the internal SDK
   download-config           List the engine configs on Dumpspace, or save one into Configs
   find-offsets              Search the game for GNames, GObjects, GWorld, ProcessEvent and DrawTransition
+  map-names                 Restore obfuscated names by matching the dump against an older dump with real names
 
 Common options:
   --sdk                     Write the SDK (functions as comments)
@@ -109,6 +111,14 @@ find-offsets:
   --config, --engine-version as for dump
   --save-config             Write the found offsets into the config
 
+map-names:
+  --process NAME|PID        Game to dump (required)
+  --reference DIR           Dumpspace files of an older dump that still has the real names (ClassesInfo.json,
+                            StructsInfo.json, FunctionsInfo.json), or the folder holding their Dumpspace folder (required)
+  --output FILE             Name map to write (default: Configs/Names/<executable>.toml)
+  --save-config             Point the config's [Names] Map at the written name map
+  --config, --engine-version, --gobjects, --gnames, --gworld as for dump
+
 download-config:
   --game NAME               Game to download the config of; without it, the configs are listed
   --platform NAME           Platform (Steam, Epic, ...) when the game has configs for several
@@ -144,6 +154,7 @@ download-config:
 		std::filesystem::path configPath;
 		std::filesystem::path outputDirectory;
 		std::filesystem::path scriptPath;
+		std::filesystem::path referencePath;
 		std::optional<EngineVersion> engineVersion;
 		bool autoEngineVersion = false;
 		std::optional<uint64_t> gObjectsRva;
@@ -282,7 +293,7 @@ download-config:
 			}
 			else if (argument == "--process" || argument == "--project" || argument == "--filter" || argument == "--config" ||
 			         argument == "--output" || argument == "--engine-version" || argument == "--script" || argument == "--game" || argument == "--platform" ||
-			         argument == "--executable" || argument == "--memory-provider")
+			         argument == "--executable" || argument == "--memory-provider" || argument == "--reference")
 			{
 				const auto value = nextValue();
 				if (!value)
@@ -300,6 +311,8 @@ download-config:
 					options.outputDirectory = std::filesystem::path(*value);
 				else if (argument == "--script")
 					options.scriptPath = std::filesystem::path(*value);
+				else if (argument == "--reference")
+					options.referencePath = std::filesystem::path(*value);
 				else if (argument == "--game")
 					options.game = *value;
 				else if (argument == "--platform")
@@ -774,6 +787,83 @@ download-config:
 		return exitSuccess;
 	}
 
+	int MapNames(const Options& options)
+	{
+		if (options.referencePath.empty())
+		{
+			std::fprintf(stderr, "map-names needs --reference.\n");
+			return exitUsage;
+		}
+
+		auto process = AttachProcess(options, "map-names");
+		if (!process)
+			return options.process.empty() ? exitUsage : exitFailure;
+
+		const auto configPath = ConfigPathFor(options, *process);
+
+		auto prepareOptions = options;
+		prepareOptions.saveConfig = false;
+
+		auto config = PrepareConfig(prepareOptions, configPath);
+		if (!config)
+			return exitFailure;
+
+		const auto engine = SetUpEngine(*process, *config, configPath, false);
+		if (!engine)
+			return exitFailure;
+
+		Reflection::Database database;
+
+		if (!DumpPackages(*engine, database))
+			return exitFailure;
+
+		const auto matchStart = std::chrono::steady_clock::now();
+		const auto knownNames = config->nameMapEntries ? *config->nameMapEntries : NameMap{};
+
+		const auto result = NameMatching::Match(database, options.referencePath, engine->Names().CachedNames(), knownNames);
+		if (!result)
+		{
+			std::fprintf(stderr, "%s\n", result.error().c_str());
+			return exitFailure;
+		}
+
+		const auto configDirectory = configPath.parent_path();
+		const auto mapPath = options.outputDirectory.empty() ? configDirectory / "Names" / (std::filesystem::path(process->Name()).stem().string() + ".toml") : options.outputDirectory;
+
+		std::error_code errorCode;
+		std::filesystem::create_directories(mapPath.parent_path(), errorCode);
+
+		if (!NameMapFile::Save(mapPath, result->names))
+		{
+			std::fprintf(stderr, "Couldn't write %s\n", mapPath.string().c_str());
+			return exitFailure;
+		}
+
+		std::printf("Matched %d types with the reference: %zu names mapped, %d of them new (%s)\n", result->matchedTypes, result->names.size(), result->newNames, Seconds(matchStart).c_str());
+		std::printf("Wrote %s\n", mapPath.string().c_str());
+
+		const auto relativePath = std::filesystem::relative(mapPath, configDirectory, errorCode);
+		const bool insideConfigs = !errorCode && !relativePath.empty() && *relativePath.begin() != "..";
+		const auto mapSetting = insideConfigs ? relativePath.generic_string() : std::filesystem::absolute(mapPath).generic_string();
+
+		if (!options.saveConfig)
+		{
+			std::printf("Set Map = '%s' under [Names] in %s, or run with --save-config, to use it\n", mapSetting.c_str(), configPath.string().c_str());
+			return exitSuccess;
+		}
+
+		config->nameMap = mapSetting;
+
+		if (!config->Save(configPath))
+		{
+			std::fprintf(stderr, "Couldn't write %s\n", configPath.string().c_str());
+			return exitFailure;
+		}
+
+		std::printf("Saved %s\n", configPath.string().c_str());
+		return exitSuccess;
+	}
+
 	int FindOffsets(const Options& options)
 	{
 		const auto process = AttachProcess(options, "find-offsets");
@@ -1070,6 +1160,9 @@ int main(const int argumentCount, char** argumentValues)
 
 	if (options->command == "find-offsets")
 		return FindOffsets(*options);
+
+	if (options->command == "map-names")
+		return MapNames(*options);
 
 	std::fprintf(stderr, "Unknown command \"%s\".\n\n%s", options->command.c_str(), usageText);
 	return exitUsage;

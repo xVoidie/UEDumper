@@ -2,17 +2,21 @@
 
 #include "Core/Engine/Decryption.hpp"
 #include "Core/NamePool/FName.hpp"
+#include "Core/NamePool/NameMap.hpp"
 #include "Core/NamePool/NamePoolLayout.hpp"
 #include "Core/System/Process.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <unordered_map>
 
 class NamePool
 {
 public:
-	NamePool(const Process& process, uint64_t address, const NamePoolLayout& layout, bool casePreservingName, const Decryption* decryption = nullptr);
+	NamePool(
+	    const Process& process, uint64_t address, const NamePoolLayout& layout, bool casePreservingName, const Decryption* decryption = nullptr,
+	    std::shared_ptr<const NameMap> nameMap = nullptr);
 
 	[[nodiscard]] uint64_t Address() const { return address; }
 
@@ -44,5 +48,6 @@ private:
 	NamePoolLayout layout;
 	bool casePreservingName = false;
 	const Decryption* decryption = nullptr;
+	std::shared_ptr<const NameMap> nameMap;
 	std::unordered_map<uint32_t, std::string> cache;
 };

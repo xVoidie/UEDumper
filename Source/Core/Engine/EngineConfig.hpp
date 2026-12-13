@@ -2,6 +2,7 @@
 
 #include "Core/Engine/EngineVersion.hpp"
 #include "Core/Layout/RecordBuilder.hpp"
+#include "Core/NamePool/NameMap.hpp"
 #include "Core/NamePool/NamePoolLayout.hpp"
 #include "Core/ObjectArray/ObjectArrayLayout.hpp"
 
@@ -9,6 +10,7 @@
 #include <expected>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -70,6 +72,10 @@ struct EngineConfig
 	std::map<std::string, int> measuredMemberOffsets;
 
 	std::string decryptionScript;
+
+	std::string nameMap;
+
+	std::shared_ptr<const NameMap> nameMapEntries;
 
 	static EngineConfig Default(EngineVersion version);
 

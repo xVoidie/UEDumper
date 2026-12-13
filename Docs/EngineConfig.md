@@ -42,6 +42,9 @@ PointerXorKey = 0x0
 
 [Decryption]
 Script = "Decryption/Game.lua"  # relative to the Configs folder
+
+[Names]
+Map = "Names/Game.toml"         # relative to the Configs folder: obfuscated names and their real names
 ```
 
 Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. With `Version = "Auto"`, the version is read from the engine's branch string in the game (`++UE4+Release-4.27`), and the member offsets are then found on the live objects, so games that changed the engine's layout dump without hand-written offsets. The version itself isn't needed and nothing falls back to it: whether properties are UObjects or FFields is read from the objects, the FName field order and flags from the names, and whether the game is Unreal Engine 4 or 5 from `FVector` (doubles mean 5). A member that can't be found is left unknown and reported, and a name pool or object array layout that can't be detected stops the setup with an error. `[MemberOffsets]` overrides single members and always wins; overridden members, and members the decryption script hooks, aren't searched for.
@@ -157,3 +160,15 @@ With `AutoDetect` on, the name and object array layouts are read from the game i
 
 - **Name pool:** the FNamePool (blocks offset, entry header, length shift, stride, block bits). Without one, it falls back to the older name arrays: chunks stored inline (stock 4.0 to 4.22), a pointer to a chunk table or a flat array, with the name at any offset from +0x0C.
 - **Object array:** a `TArray<UObject*>` (4.0 to 4.7), chunks stored inline (4.8 to 4.10), a flat array with the counts after the array pointer (4.11 to 4.19) or in front of it, and chunked arrays (4.20 and later, with the counts reordered in 5.8). Also detected: the `FUObjectItem` stride (8 for bare `UObject*` arrays, 16 in 4.11 and 4.12), where the `UObject*` sits, and packed items.
+
+## Obfuscated names
+Some games replace the names of properties, functions and parameters in the name pool with hashes; FragPunk turns `PlayerState` into `24516F6F1`. Class, struct and enum names stay readable. `[Names] Map` points to a TOML file of `"obfuscated" = "real"` pairs, and every name read from the name pool is replaced with its real name, so dumps, generated files, the live editor and member detection all see the real names.
+
+`map-names` on the [command line](CommandLine.md) builds that file from an older dump of the same game that still has the real names, given as its Dumpspace files:
+
+- **Members** are matched type by type in the order the game declares them, which stays the same even when the game shuffles field offsets, using their types and sizes. Members added or removed since the old dump are skipped over.
+- **Functions** are matched in the order the engine registers them (by real name, last to first) using their signatures, and their parameters by position. UnLua's runtime copies (`__LuaFunction`) are left out of the matching and get the real name of the function they copy, with the suffix.
+- **Votes:** each pairing is a vote. An obfuscated name stands for the same real name everywhere, so a name found in one type is used in all of them, and each round takes the names found so far as fixed points. A name is kept when one real name has the most votes, and each real name goes to one obfuscated name only.
+- **What is mapped:** only names that aren't valid identifiers, which is what the hashes look like, so real names added or renamed since the old dump stay as they are.
+
+Running it again with the map in place keeps the names it has and adds what they help find. Members and functions of types the old dump doesn't have are restored only where their names also appear in older types.

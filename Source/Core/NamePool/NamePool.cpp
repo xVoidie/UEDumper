@@ -63,7 +63,9 @@ namespace
 	}
 }
 
-NamePool::NamePool(const Process& process, const uint64_t address, const NamePoolLayout& layout, const bool casePreservingName, const Decryption* decryption) : process(process), address(address), layout(layout), casePreservingName(casePreservingName), decryption(decryption)
+NamePool::NamePool(
+    const Process& process, const uint64_t address, const NamePoolLayout& layout, const bool casePreservingName, const Decryption* decryption,
+    std::shared_ptr<const NameMap> nameMap) : process(process), address(address), layout(layout), casePreservingName(casePreservingName), decryption(decryption), nameMap(std::move(nameMap))
 {
 }
 
@@ -72,13 +74,16 @@ const std::string& NamePool::Resolve(const uint32_t index)
 	if (const auto cached = cache.find(index); cached != cache.end())
 		return cached->second;
 
-	if (decryption)
-	{
-		if (auto resolvedName = decryption->Resolve(index))
-			return cache.emplace(index, std::move(*resolvedName)).first->second;
-	}
+	std::optional<std::string> resolvedName = decryption ? decryption->Resolve(index) : std::nullopt;
 
-	auto name = layout.IsLegacy() ? ReadLegacyEntry(index) : ReadPoolEntry(index);
+	auto name = resolvedName ? std::move(*resolvedName) : layout.IsLegacy() ? ReadLegacyEntry(index)
+	                                                                        : ReadPoolEntry(index);
+
+	if (nameMap)
+	{
+		if (const auto mapped = nameMap->find(name); mapped != nameMap->end())
+			name = mapped->second;
+	}
 
 	return cache.emplace(index, std::move(name)).first->second;
 }
