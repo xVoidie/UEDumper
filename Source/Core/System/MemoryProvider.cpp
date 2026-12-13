@@ -197,6 +197,21 @@ namespace
 		default: return AttachError::NotFound;
 		}
 	}
+
+	const char* OpcodeName(const uint8_t opcode)
+	{
+		switch (opcode)
+		{
+		case helloOpcode: return "Hello";
+		case listProcessesOpcode: return "List processes";
+		case attachOpcode: return "Attach";
+		case modulesOpcode: return "Modules";
+		case regionsOpcode: return "Regions";
+		case readOpcode: return "Read";
+		case writeOpcode: return "Write";
+		default: return "an unknown request";
+		}
+	}
 }
 
 bool MemoryProvider::Configure(const std::string& endpoint)
@@ -353,15 +368,23 @@ std::optional<MemoryProvider::Response> MemoryProvider::Exchange(const uint8_t o
 
 	if (!SendAll(socketHandle, request.bytes.data(), request.bytes.size()))
 	{
+		Logger::Log(LogLevel::Error, "MEMORY", "The memory provider at %s:%u closed the connection before receiving %s", host.c_str(), port, OpcodeName(opcode));
 		Disconnect();
 		return std::nullopt;
 	}
 
 	uint32_t responseLength = 0;
 
-	if (!ReceiveAll(socketHandle, reinterpret_cast<std::byte*>(&responseLength), sizeof(responseLength)) || responseLength == 0 ||
-	    responseLength > maximumResponseSize)
+	if (!ReceiveAll(socketHandle, reinterpret_cast<std::byte*>(&responseLength), sizeof(responseLength)))
 	{
+		Logger::Log(LogLevel::Error, "MEMORY", "The memory provider at %s:%u closed the connection while handling %s", host.c_str(), port, OpcodeName(opcode));
+		Disconnect();
+		return std::nullopt;
+	}
+
+	if (responseLength == 0 || responseLength > maximumResponseSize)
+	{
+		Logger::Log(LogLevel::Error, "MEMORY", "The memory provider at %s:%u answered %s with an invalid length of %u bytes", host.c_str(), port, OpcodeName(opcode), responseLength);
 		Disconnect();
 		return std::nullopt;
 	}
@@ -370,6 +393,7 @@ std::optional<MemoryProvider::Response> MemoryProvider::Exchange(const uint8_t o
 
 	if (!ReceiveAll(socketHandle, payload.data(), payload.size()))
 	{
+		Logger::Log(LogLevel::Error, "MEMORY", "The memory provider at %s:%u closed the connection in the middle of its %s response", host.c_str(), port, OpcodeName(opcode));
 		Disconnect();
 		return std::nullopt;
 	}
