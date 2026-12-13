@@ -7,7 +7,7 @@
 			</div>
 			<div class="dialog-body">
 				<p class="faint small mono">{{config_path}}</p>
-				<p class="muted">Offsets are RVAs from the game's main module, such as <code>0x4B08490</code>, or byte signatures, such as <code>48 8B 05 ? ? ? ?</code>, which are followed as RIP-relative. Empty offsets are searched for when dumping, and Find offsets searches for GNames, GObjects, GWorld, ProcessEvent and DrawTransition now.</p>
+				<p class="muted">Offsets are RVAs from the game's main module, such as <code>0x4B08490</code>, or byte signatures, such as <code>48 8B 05 ? ? ? ?</code>, which are followed as RIP-relative. Empty offsets are searched for when dumping, and Find offsets searches for GNames, GObjects, GWorld, WorldSignificanceManagers, ProcessEvent and DrawTransition now.</p>
 
 				<div class="settings-section">
 					<div class="settings-row">
@@ -27,6 +27,10 @@
 					<div class="settings-row">
 						<span class="settings-label">GWorld</span>
 						<input type="text" class="input mono" data-attr-placeholder="config_GWorld_placeholder" data-value="config_gworld"/>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">WorldSignificanceManagers</span>
+						<input type="text" class="input mono" data-attr-placeholder="config_WorldSignificanceManagers_placeholder" data-value="config_world_significance_managers"/>
 					</div>
 					<div class="settings-row">
 						<span class="settings-label">ProcessEvent</span>
@@ -71,7 +75,7 @@
 				<div class="status-line error" data-if="config_error != ''"><span>{{config_error}}</span></div>
 			</div>
 			<div class="dialog-foot">
-				<button class="button" title="Search the game for GNames, GObjects, GWorld, ProcessEvent and DrawTransition" data-attrif-disabled="config_finding" data-event-click="engine_config('find')"><span class="icon">&#xf002;</span><span>Find offsets</span></button>
+				<button class="button" title="Search the game for GNames, GObjects, GWorld, WorldSignificanceManagers, ProcessEvent and DrawTransition" data-attrif-disabled="config_finding" data-event-click="engine_config('find')"><span class="icon">&#xf002;</span><span>Find offsets</span></button>
 				<span class="spacer"></span>
 				<button class="button" data-event-click="close_dialog"><span>Cancel</span></button>
 				<button class="button button-primary" data-event-click="engine_config('save')"><span class="icon">&#xf0c7;</span><span>Save</span></button>
