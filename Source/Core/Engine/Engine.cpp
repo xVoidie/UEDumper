@@ -490,13 +490,31 @@ void Engine::ForEachObject(const std::function<void(const UObject& object)>& vis
 	}
 }
 
-std::optional<UObject> Engine::FindObject(const std::string_view fullName)
+std::vector<UObject> Engine::FindObjectsNamed(const std::string_view name)
 {
+	const EngineSnapshot snapshot(*this);
+
+	std::vector<UObject> found;
+
 	for (const auto objectAddress : objects.ReadAllObjectAddresses())
 	{
 		const UObject object(this, objectAddress);
 
-		if (objectAddress && object.FullName() == fullName)
+		if (objectAddress && object.NameString() == name)
+			found.push_back(object);
+	}
+
+	return found;
+}
+
+std::optional<UObject> Engine::FindObject(const std::string_view fullName)
+{
+	const auto lastDot = fullName.rfind('.');
+	const auto name = lastDot != std::string_view::npos ? fullName.substr(lastDot + 1) : fullName.substr(fullName.find(' ') + 1);
+
+	for (const auto& object : FindObjectsNamed(name))
+	{
+		if (object.FullName() == fullName)
 			return object;
 	}
 

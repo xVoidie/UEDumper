@@ -82,6 +82,8 @@ public:
 
 	void ForEachObject(const std::function<void(const UObject& object)>& visit);
 
+	[[nodiscard]] std::vector<UObject> FindObjectsNamed(std::string_view name);
+
 	[[nodiscard]] std::optional<UObject> FindObject(std::string_view fullName);
 
 	[[nodiscard]] std::optional<UClass> FindClass(std::string_view className);
