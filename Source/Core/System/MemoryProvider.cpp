@@ -47,6 +47,12 @@ namespace
 	constexpr uint32_t maximumResponseSize = 0x40000000;
 	constexpr auto pageLifetime = std::chrono::milliseconds(100);
 
+#if UEDUMPER_WINDOWS
+	constexpr int sendFlags = 0;
+#else
+	constexpr int sendFlags = MSG_NOSIGNAL;
+#endif
+
 	std::mutex activeMutex;
 	std::shared_ptr<MemoryProvider> activeProvider;
 
@@ -128,7 +134,7 @@ namespace
 		while (size > 0)
 		{
 			const auto chunk = static_cast<int>(std::min<size_t>(size, 0x100000));
-			const auto sent = send(static_cast<decltype(socket(0, 0, 0))>(socketHandle), reinterpret_cast<const char*>(bytes), chunk, 0);
+			const auto sent = send(static_cast<decltype(socket(0, 0, 0))>(socketHandle), reinterpret_cast<const char*>(bytes), chunk, sendFlags);
 
 			if (sent <= 0)
 				return false;
