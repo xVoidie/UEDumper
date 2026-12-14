@@ -15,6 +15,7 @@
 namespace
 {
 	constexpr size_t maximumReadLength = 1 << 20;
+	constexpr size_t maximumBlockLength = 256 << 20;
 
 	void AppendUtf8(std::string& text, const uint32_t codePoint)
 	{
@@ -285,7 +286,7 @@ void ProcessBindings::Register(sol::state& lua, const ScriptEngine::ProcessProvi
 			    return matches;
 		    }
 
-		    std::vector<uint8_t> bytes(std::min<uint64_t>(*size, maximumReadLength));
+		    std::vector<uint8_t> bytes(std::min<uint64_t>(*size, maximumBlockLength));
 
 		    if (bytes.size() < pattern->Size() || !attachedProcess().Read(*start, bytes.data(), bytes.size()))
 			    return matches;
@@ -303,7 +304,7 @@ void ProcessBindings::Register(sol::state& lua, const ScriptEngine::ProcessProvi
 	    "ReadBytes",
 	    [attachedProcess](const uint64_t address, const size_t count)
 	    {
-		    std::string bytes(std::min(count, maximumReadLength), '\0');
+		    std::string bytes(std::min(count, maximumBlockLength), '\0');
 		    attachedProcess().Read(address, bytes.data(), bytes.size());
 
 		    return bytes;

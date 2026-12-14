@@ -9,7 +9,7 @@
 | `Process.Regions()` | Every mapped memory region as a table with `Base`, `Size`, `Protection` (`rwx` style) and `Path` (empty for anonymous memory) |
 | `Process.ReadU8/U16/U32/U64/I8/I16/I32/I64/Float/Double/Pointer(address)` | Read a value; unreadable memory reads as 0. `U64` and `Pointer` values with the top bit set come back as negative Lua integers with the same bits |
 | `Process.WriteU8/.../Double(address, value)` | Write a value, returns whether it was written |
-| `Process.ReadBytes(address, count)`, `Process.WriteBytes(address, bytes)` | Raw bytes as a Lua string |
+| `Process.ReadBytes(address, count)`, `Process.WriteBytes(address, bytes)` | Raw bytes as a Lua string, up to 256 MB per read |
 | `Process.ReadString(address, maxLength)`, `Process.ReadWideString(address, maxLength)` | Null-terminated text, UTF-16 converted to UTF-8 |
 | `Hex(value, width)` | Formats a number as `0x…` |
 | `Bits.Rol8/16/32/64(value, count)`, `Bits.Ror8/16/32/64(value, count)` | Rotate within the width; the result is zero-extended |

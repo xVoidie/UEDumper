@@ -112,7 +112,7 @@ namespace
 				return std::nullopt;
 			}
 
-			if (result.get_type() == sol::type::lua_nil)
+			if (result.return_count() == 0 || result.get_type() == sol::type::lua_nil)
 				return std::nullopt;
 
 			const auto integer = ResultInteger(result);
