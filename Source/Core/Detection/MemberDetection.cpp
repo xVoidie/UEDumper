@@ -325,6 +325,8 @@ namespace
 			return -std::get<2>(*best);
 		}
 
+		[[nodiscard]] bool HasNamePrivate() const { return result.measured.contains("UObject.NamePrivate") || skipped.contains("UObject.NamePrivate"); }
+
 		void MeasureNameOrder()
 		{
 			auto& object = offsets.object;
@@ -383,7 +385,7 @@ namespace
 			const bool hasBothFields = name.displayIndex >= 0 && name.number >= 0;
 			const bool canSwap = !skipped.contains("FName.Number") && !skipped.contains("FName.DisplayIndex");
 
-			if (!hasBothFields || !canSwap || !result.measured.contains("UObject.NamePrivate"))
+			if (!hasBothFields || !canSwap || !HasNamePrivate())
 				return;
 
 			const size_t sampled = std::min(sample.size(), nameSampleCount);
@@ -422,7 +424,7 @@ namespace
 		{
 			auto& name = offsets.name;
 
-			if (!result.measured.contains("UObject.NamePrivate"))
+			if (!HasNamePrivate())
 				return;
 
 			Measure("FName.ComparisonIndex", name.comparisonIndex, name.comparisonIndex);

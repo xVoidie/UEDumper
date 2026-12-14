@@ -321,11 +321,16 @@ namespace
 		config.measuredMemberOffsets = autoVersion ? measuredMembers : std::map<std::string, int>();
 		config.drawTransitionIndex = *drawTransitionIndex;
 		config.decryptionScript = Rml::StringUtilities::StripWhitespace(decryptionScriptText);
+
+		const bool casePreservingChanged = config.features.casePreservingName != casePreservingName;
+
 		config.detectObjectArray = detectObjectArray;
 		config.detectNamePool = detectNamePool;
 		config.features.casePreservingName = casePreservingName;
 		config.features.outlineNumber = outlineNumber;
-		config.namePool = NamePoolLayout::Default(config.version, casePreservingName);
+
+		if (detectNamePool || casePreservingChanged)
+			config.namePool = NamePoolLayout::Default(config.version, casePreservingName);
 
 		return config;
 	}
