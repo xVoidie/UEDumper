@@ -369,6 +369,7 @@ namespace IdaMappingGenerator
 		WriteGlobal(globals, strings, config, "GObjects", "TUObjectArray", "GObjects", imageSize);
 		WriteGlobal(globals, strings, config, "GNames", namesType, "GNames", imageSize);
 		WriteGlobal(globals, strings, config, "GWorld", "UWorld*", "GWorld", imageSize);
+		WriteGlobal(globals, strings, config, "GEngine", "UEngine*", "GEngine", imageSize);
 		WriteGlobal(globals, strings, config, "WorldSignificanceManagers", "FScriptMap", "FSignificanceManagerModule::WorldSignificanceManagers", imageSize);
 		WriteGlobal(globals, strings, config, "ProcessEvent", std::string(processEventType), "UObject::ProcessEvent", imageSize);
 

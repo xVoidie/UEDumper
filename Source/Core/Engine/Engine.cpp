@@ -393,12 +393,13 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 	}
 
 	const bool findGWorld = !reuseDetection && !IsOffsetSet(engineConfig, "GWorld") && !engineConfig.IsOffsetIgnored("GWorld");
+	const bool findGEngine = !reuseDetection && !IsOffsetSet(engineConfig, "GEngine") && !engineConfig.IsOffsetIgnored("GEngine");
 	const bool findDrawTransition = !reuseDetection && !engineConfig.IsOffsetIgnored("DrawTransition") && (!IsOffsetSet(engineConfig, "DrawTransition") || engineConfig.drawTransitionIndex < 0);
 
 	const bool findWorldSignificanceManagers =
 	    !reuseDetection && !IsOffsetSet(engineConfig, "WorldSignificanceManagers") && !engineConfig.IsOffsetIgnored("WorldSignificanceManagers");
 
-	auto offsetsSearch = OffsetFinder::FindEngineOffsets(*engine, findGWorld, findDrawTransition, findWorldSignificanceManagers);
+	auto offsetsSearch = OffsetFinder::FindEngineOffsets(*engine, findGWorld, findGEngine, findDrawTransition, findWorldSignificanceManagers);
 
 	std::ranges::move(offsetsSearch.found, std::back_inserter(engineSearch.found));
 	std::ranges::move(offsetsSearch.failures, std::back_inserter(engineSearch.failures));

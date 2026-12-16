@@ -35,6 +35,12 @@
 						<span class="settings-port"></span>
 					</div>
 					<div class="settings-row">
+						<span class="settings-label">GEngine</span>
+						<input type="text" class="input mono" data-attr-placeholder="config_GEngine_placeholder" data-value="config_gengine"/>
+						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_gengine_module"/>
+						<span class="settings-port"></span>
+					</div>
+					<div class="settings-row">
 						<span class="settings-label">WorldSignificanceManagers</span>
 						<input type="text" class="input mono" data-attr-placeholder="config_WorldSignificanceManagers_placeholder" data-value="config_world_significance_managers"/>
 						<input type="text" class="input mono" placeholder="Main module" title="Module the offset is relative to" data-value="config_world_significance_managers_module"/>

@@ -97,7 +97,7 @@
 								<div class="fact"><span class="fact-label">GObjects</span><span class="mono">{{config_gobjects_text}}</span></div>
 								<div class="fact"><span class="fact-label">GNames</span><span class="mono">{{config_gnames_text}}</span></div>
 							</div>
-							<div class="status-line" data-if="!config_ready"><span>No config for this game yet. Get one from Dumpspace, or set up the engine version; GObjects, GNames and GWorld are searched for when they're left empty.</span></div>
+							<div class="status-line" data-if="!config_ready"><span>No config for this game yet. Get one from Dumpspace, or set up the engine version; GObjects, GNames, GWorld and GEngine are searched for when they're left empty.</span></div>
 						</div>
 					</div>
 				</div>

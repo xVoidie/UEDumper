@@ -54,7 +54,7 @@ Commands:
   run-lua                   Run a Lua script against the game with the dumped types
   export-lua                Translate a Lua script into C++ for the MDK and the internal SDK
   download-config           List the engine configs on Dumpspace, or save one into Configs
-  find-offsets              Search the game for GNames, GObjects, GWorld, ProcessEvent and DrawTransition
+  find-offsets              Search the game for GNames, GObjects, GWorld, GEngine, ProcessEvent and DrawTransition
   map-names                 Restore obfuscated names by matching the dump against an older dump with real names
 
 Common options:
@@ -87,9 +87,10 @@ dump:
   --gobjects RVA            GObjects RVA, overrides the config
   --gnames RVA              GNames RVA, overrides the config
   --gworld RVA              GWorld RVA, overrides the config
+  --gengine RVA             GEngine RVA, overrides the config
   --save-config             Write the config with the overrides and the found offsets back to the config file
   --no-save                 Don't write <name>.uedproj
-  GNames, GObjects, GWorld, ProcessEvent and DrawTransition that neither the config nor an option sets are searched for in the game.
+  GNames, GObjects, GWorld, GEngine, ProcessEvent and DrawTransition that neither the config nor an option sets are searched for in the game.
 
 generate:
   --project FILE            Saved project file (.uedproj) (required)
@@ -98,7 +99,7 @@ run-lua:
   --process NAME|PID        Game to run against (required)
   --script FILE             Lua script (required)
   --project FILE            Use the types of a saved project instead of dumping first
-  --config, --engine-version, --gobjects, --gnames, --gworld as for dump
+  --config, --engine-version, --gobjects, --gnames, --gworld, --gengine as for dump
 
 export-lua:
   --project FILE            Saved project file (.uedproj) (required)
@@ -117,7 +118,7 @@ map-names:
                             StructsInfo.json, FunctionsInfo.json), or the folder holding their Dumpspace folder (required)
   --output FILE             Name map to write (default: Configs/Names/<executable>.toml)
   --save-config             Point the config's [Names] Map at the written name map
-  --config, --engine-version, --gobjects, --gnames, --gworld as for dump
+  --config, --engine-version, --gobjects, --gnames, --gworld, --gengine as for dump
 
 download-config:
   --game NAME               Game to download the config of; without it, the configs are listed
@@ -160,6 +161,7 @@ download-config:
 		std::optional<uint64_t> gObjectsRva;
 		std::optional<uint64_t> gNamesRva;
 		std::optional<uint64_t> gWorldRva;
+		std::optional<uint64_t> gEngineRva;
 		bool saveConfig = false;
 		bool saveProject = true;
 		bool verbose = false;
@@ -336,7 +338,7 @@ download-config:
 					}
 				}
 			}
-			else if (argument == "--gobjects" || argument == "--gnames" || argument == "--gworld")
+			else if (argument == "--gobjects" || argument == "--gnames" || argument == "--gworld" || argument == "--gengine")
 			{
 				const auto rva = nextRva();
 				if (!rva)
@@ -346,8 +348,10 @@ download-config:
 					options.gObjectsRva = rva;
 				else if (argument == "--gnames")
 					options.gNamesRva = rva;
-				else
+				else if (argument == "--gworld")
 					options.gWorldRva = rva;
+				else
+					options.gEngineRva = rva;
 			}
 			else
 			{
@@ -552,6 +556,9 @@ download-config:
 
 		if (options.gWorldRva)
 			config.SetOffsetRva("GWorld", *options.gWorldRva);
+
+		if (options.gEngineRva)
+			config.SetOffsetRva("GEngine", *options.gEngineRva);
 
 		if (options.saveConfig)
 		{

@@ -914,8 +914,8 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 
 	server.AddTool({
 	    "find_offsets",
-	    "Searches the attached game for GNames, GObjects, GWorld, ProcessEvent and DrawTransition, the way a dump does when the config leaves them empty, and compares "
-	    "them with the engine config. GWorld needs the engine set up, so it takes a few seconds. With save true the found offsets are "
+	    "Searches the attached game for GNames, GObjects, GWorld, GEngine, ProcessEvent and DrawTransition, the way a dump does when the config leaves them empty, and "
+	    "compares them with the engine config. GWorld and GEngine need the engine set up, so they take a few seconds. With save true the found offsets are "
 	    "written into Configs/<executable>.toml and UEDumper loads it.",
 	    {
 	        { "type", "object" },

@@ -1245,6 +1245,78 @@ namespace
 		return std::unexpected(std::format("{} globals hold the World object and string references didn't single one out", holders.size()));
 	}
 
+	std::expected<OffsetFinder::FoundOffset, std::string> SearchGameEngine(Engine& engine, const ModuleImage& image)
+	{
+		const auto& process = engine.GetProcess();
+
+		const auto engineClass = engine.FindClass("Engine");
+		if (!engineClass)
+			return std::unexpected("there's no Engine class among the objects");
+
+		std::unordered_set<uint64_t> engines;
+
+		engine.ForEachObject([&](const UObject& object)
+		                     {
+			                     if (object.IsA(*engineClass) && !object.NameString().starts_with("Default__"))
+				                     engines.insert(object.Address()); });
+
+		if (engines.empty())
+			return std::unexpected("no Engine object exists yet");
+
+		std::unordered_set<uint64_t> holders;
+
+		for (const auto& region : image.DataRegions())
+		{
+			if (!region.writable)
+				continue;
+
+			for (size_t offset = 0; offset + sizeof(uint64_t) <= region.bytes.size(); offset += sizeof(uint64_t))
+			{
+				uint64_t value = 0;
+				std::memcpy(&value, region.bytes.data() + offset, sizeof(value));
+
+				if (engines.contains(value))
+					holders.insert(region.start + offset);
+			}
+		}
+
+		if (holders.empty())
+			return std::unexpected("no global holds the Engine object");
+
+		if (holders.size() == 1)
+			return OffsetFinder::FoundAt(process, "GEngine", *holders.begin(), "the only global holding the Engine");
+
+		std::unordered_map<uint64_t, size_t> referenceCounts;
+
+		for (const auto& [instruction, target] : image.ReferencesTo(holders))
+			referenceCounts[target]++;
+
+		uint64_t mostReferenced = 0;
+		size_t mostReferences = 0;
+		size_t secondReferences = 0;
+
+		for (const auto& [holder, references] : referenceCounts)
+		{
+			if (references > mostReferences)
+			{
+				secondReferences = mostReferences;
+				mostReferences = references;
+				mostReferenced = holder;
+			}
+			else if (references > secondReferences)
+				secondReferences = references;
+		}
+
+		if (mostReferences > 0 && mostReferences > secondReferences * 2)
+		{
+			const auto method = std::format("the most referenced of {} globals holding the Engine ({} references)", holders.size(), mostReferences);
+
+			return OffsetFinder::FoundAt(process, "GEngine", mostReferenced, method);
+		}
+
+		return std::unexpected(std::format("{} globals hold the Engine object and code references didn't single one out", holders.size()));
+	}
+
 	std::expected<OffsetFinder::FoundOffset, std::string> SearchWorldSignificanceManagers(Engine& engine, const ModuleImage& image)
 	{
 		constexpr std::array<std::string_view, 2> anchors{ "SignificanceManager", "/Script/SignificanceManager" };
@@ -1532,11 +1604,11 @@ std::vector<std::pair<uint64_t, uint64_t>> OffsetFinder::SignificanceMapWorlds(E
 	return {};
 }
 
-OffsetFinder::GlobalsSearch OffsetFinder::FindEngineOffsets(Engine& engine, const bool findGWorld, const bool findDrawTransition, const bool findWorldSignificanceManagers)
+OffsetFinder::GlobalsSearch OffsetFinder::FindEngineOffsets(Engine& engine, const bool findGWorld, const bool findGEngine, const bool findDrawTransition, const bool findWorldSignificanceManagers)
 {
 	GlobalsSearch search;
 
-	if (!findGWorld && !findDrawTransition && !findWorldSignificanceManagers)
+	if (!findGWorld && !findGEngine && !findDrawTransition && !findWorldSignificanceManagers)
 		return search;
 
 	const auto& process = engine.GetProcess();
@@ -1571,6 +1643,10 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindEngineOffsets(Engine& engine, cons
 	if (findGWorld)
 		record("GWorld", "Engine", [&](const ModuleImage& image)
 		       { return SearchWorld(engine, image); });
+
+	if (findGEngine)
+		record("GEngine", "Engine", [&](const ModuleImage& image)
+		       { return SearchGameEngine(engine, image); });
 
 	if (findDrawTransition)
 		record("DrawTransition", "Engine", [&](const ModuleImage& image)
@@ -1608,7 +1684,7 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 		Logger::Log(LogLevel::Warning, "FINDER", "Not found: %s", failure.c_str());
 
 	std::erase_if(engineConfig.offsets, [](const OffsetLocation& offset)
-	              { return !offset.ignored && (offset.name == "GWorld" || offset.name == "ProcessEvent" || offset.name == "DrawTransition" || offset.name == "WorldSignificanceManagers"); });
+	              { return !offset.ignored && (offset.name == "GWorld" || offset.name == "GEngine" || offset.name == "ProcessEvent" || offset.name == "DrawTransition" || offset.name == "WorldSignificanceManagers"); });
 
 	engineConfig.detectionDone = false;
 
@@ -1622,7 +1698,7 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 
 	if (!engine)
 	{
-		search.failures.push_back("GWorld, ProcessEvent and DrawTransition: the engine couldn't be set up to look for them: " + engine.error());
+		search.failures.push_back("GWorld, GEngine, ProcessEvent and DrawTransition: the engine couldn't be set up to look for them: " + engine.error());
 		return search;
 	}
 

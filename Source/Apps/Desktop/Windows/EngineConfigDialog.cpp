@@ -36,6 +36,7 @@ namespace
 	Rml::String gObjectsText;
 	Rml::String gNamesText;
 	Rml::String gWorldText;
+	Rml::String gEngineText;
 	Rml::String worldSignificanceManagersText;
 	Rml::String processEventText;
 	Rml::String processEventIndexText;
@@ -44,6 +45,7 @@ namespace
 	Rml::String gObjectsModuleText;
 	Rml::String gNamesModuleText;
 	Rml::String gWorldModuleText;
+	Rml::String gEngineModuleText;
 	Rml::String worldSignificanceManagersModuleText;
 	Rml::String processEventModuleText;
 	Rml::String drawTransitionModuleText;
@@ -203,6 +205,9 @@ namespace
 		if (name == "GWorld")
 			return &gWorldText;
 
+		if (name == "GEngine")
+			return &gEngineText;
+
 		if (name == "WorldSignificanceManagers")
 			return &worldSignificanceManagersText;
 
@@ -225,6 +230,9 @@ namespace
 
 		if (name == "GWorld")
 			return &gWorldModuleText;
+
+		if (name == "GEngine")
+			return &gEngineModuleText;
 
 		if (name == "WorldSignificanceManagers")
 			return &worldSignificanceManagersModuleText;
@@ -259,7 +267,7 @@ namespace
 		std::vector<OffsetLocation> offsets;
 		std::string error;
 
-		for (const std::string name : { "GObjects", "GNames", "GWorld", "WorldSignificanceManagers", "ProcessEvent", "DrawTransition" })
+		for (const std::string name : { "GObjects", "GNames", "GWorld", "GEngine", "WorldSignificanceManagers", "ProcessEvent", "DrawTransition" })
 		{
 			const auto& text = *OffsetField(name);
 			auto module = Rml::StringUtilities::StripWhitespace(*ModuleField(name));
@@ -355,7 +363,7 @@ namespace
 
 	void DirtyOffsetFields()
 	{
-		for (const char* name : { "config_gobjects", "config_gobjects_module", "config_gnames", "config_gnames_module", "config_gworld", "config_gworld_module", "config_world_significance_managers", "config_world_significance_managers_module", "config_process_event", "config_process_event_module", "config_process_event_index", "config_draw_transition", "config_draw_transition_module", "config_draw_transition_index" })
+		for (const char* name : { "config_gobjects", "config_gobjects_module", "config_gnames", "config_gnames_module", "config_gworld", "config_gworld_module", "config_gengine", "config_gengine_module", "config_world_significance_managers", "config_world_significance_managers_module", "config_process_event", "config_process_event_module", "config_process_event_index", "config_draw_transition", "config_draw_transition_module", "config_draw_transition_index" })
 			State::Dirty(name);
 	}
 
@@ -389,7 +397,7 @@ namespace
 		searchedConfig = *config;
 		finding = true;
 		findFailed = false;
-		findStatus = "Searching the game for GNames, GObjects, GWorld, WorldSignificanceManagers, ProcessEvent and DrawTransition…";
+		findStatus = "Searching the game for GNames, GObjects, GWorld, GEngine, WorldSignificanceManagers, ProcessEvent and DrawTransition…";
 		DirtyFind();
 
 		findJob = std::async(std::launch::async, [config = std::move(*config), configDirectory = Session::ConfigDirectory(), process = &*State::process]() -> OffsetFinder::GlobalsSearch
@@ -446,6 +454,8 @@ void EngineConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("config_gnames_module", &gNamesModuleText);
 	constructor.Bind("config_gworld", &gWorldText);
 	constructor.Bind("config_gworld_module", &gWorldModuleText);
+	constructor.Bind("config_gengine", &gEngineText);
+	constructor.Bind("config_gengine_module", &gEngineModuleText);
 	constructor.Bind("config_world_significance_managers", &worldSignificanceManagersText);
 	constructor.Bind("config_world_significance_managers_module", &worldSignificanceManagersModuleText);
 	constructor.Bind("config_process_event", &processEventText);
@@ -496,7 +506,7 @@ void EngineConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 		                     const auto text = OffsetText(Session::Config().FindOffset("GNames"));
 		                     value = text.empty() ? OffsetPlaceholder("GNames") : text; });
 
-	for (const std::string name : { "GObjects", "GNames", "GWorld", "WorldSignificanceManagers", "ProcessEvent", "DrawTransition" })
+	for (const std::string name : { "GObjects", "GNames", "GWorld", "GEngine", "WorldSignificanceManagers", "ProcessEvent", "DrawTransition" })
 	{
 		constructor.BindFunc(std::format("config_{}_placeholder", name), [name](Rml::Variant& value)
 		                     { value = OffsetPlaceholder(name); });
@@ -516,6 +526,8 @@ void EngineConfigDialog::Open()
 	gNamesModuleText = ModuleText(config.FindOffset("GNames"));
 	gWorldText = OffsetText(config.FindOffset("GWorld"));
 	gWorldModuleText = ModuleText(config.FindOffset("GWorld"));
+	gEngineText = OffsetText(config.FindOffset("GEngine"));
+	gEngineModuleText = ModuleText(config.FindOffset("GEngine"));
 	worldSignificanceManagersText = OffsetText(config.FindOffset("WorldSignificanceManagers"));
 	worldSignificanceManagersModuleText = ModuleText(config.FindOffset("WorldSignificanceManagers"));
 	processEventText = OffsetText(config.FindOffset("ProcessEvent"));
