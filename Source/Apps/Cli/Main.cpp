@@ -910,12 +910,42 @@ download-config:
 		for (const auto& failure : search.failures)
 			std::printf("%s\n", failure.c_str());
 
+		for (const auto& [memberPath, value] : search.memberOffsets)
+		{
+			const auto pinned = config->memberOffsetOverrides.find(memberPath);
+			const std::string comparison = pinned == config->memberOffsetOverrides.end() ? "not pinned in the config"
+			                               : pinned->second == value                     ? "matches the config"
+			                                                                             : std::format("the config has 0x{:X}", pinned->second);
+
+			std::printf("%-45s 0x%-8X %s\n", memberPath.c_str(), value, comparison.c_str());
+		}
+
+		if (!search.notFoundMembers.empty())
+		{
+			std::string notFound;
+
+			for (const auto& memberPath : search.notFoundMembers)
+				notFound += (notFound.empty() ? "" : ", ") + memberPath;
+
+			std::printf("Members not found: %s\n", notFound.c_str());
+		}
+
 		std::printf("Searched in %s\n", Seconds(searchStart).c_str());
 
-		if (options.saveConfig && !search.found.empty())
+		const bool foundMembers = config->autoVersion && !search.memberOffsets.empty();
+
+		if (options.saveConfig && (!search.found.empty() || foundMembers))
 		{
 			for (const auto& found : search.found)
 				OffsetFinder::Apply(*config, found);
+
+			if (foundMembers)
+			{
+				for (const auto& [memberPath, value] : search.memberOffsets)
+					config->memberOffsetOverrides.erase(memberPath);
+
+				config->measuredMemberOffsets = search.changedMemberOffsets;
+			}
 
 			std::error_code errorCode;
 			std::filesystem::create_directories(configPath.parent_path(), errorCode);

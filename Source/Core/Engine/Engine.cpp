@@ -243,22 +243,16 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 	if (decryption)
 		std::ranges::copy(decryption->HookNames(), std::inserter(hookedMembers, hookedMembers.end()));
 
-	const bool hasEncryptedHeader = hookedMembers.contains("UObject.ClassPrivate") || hookedMembers.contains("UObject.NamePrivate") || hookedMembers.contains("UObject.OuterPrivate");
-
-	if (config.autoVersion && hasEncryptedHeader)
-	{
-		const std::string summary = "Member offsets: not searched for, the decryption script decrypts the UObject header.";
-
-		Logger::Log(LogLevel::Info, "DETECTION", "%s", summary.c_str());
-		detectionSummary += " " + summary;
-	}
-	else if (config.autoVersion && !reuseDetection)
+	if (config.autoVersion && !reuseDetection)
 	{
 		skippedMembers.merge(hookedMembers);
 
+		if (decryption)
+			static_cast<void>(decryption->Bind(offsets));
+
 		const auto objectAddresses = objects->ReadAllObjectAddresses();
 
-		auto detection = MemberDetection::Run(process, objectAddresses, *names, config.features.fieldProperties, skippedMembers, offsets);
+		auto detection = MemberDetection::Run(process, objectAddresses, *names, config.features.fieldProperties, skippedMembers, offsets, decryption.get());
 
 		const auto detectedMajor = detection.doubleVectors ? std::optional(*detection.doubleVectors ? EngineVersion::UE5_00 : EngineVersion::UE4_27) : std::nullopt;
 		const bool majorDiffers = !config.versionFound && detectedMajor && (*detectedMajor >= EngineVersion::UE5_00) != (config.version >= EngineVersion::UE5_00);
@@ -274,7 +268,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 			offsets = MemberOffsets::Compute(config);
 			offsets.ApplyOverrides(config.memberOffsetOverrides);
 
-			detection = MemberDetection::Run(process, objectAddresses, *names, config.features.fieldProperties, skippedMembers, offsets);
+			detection = MemberDetection::Run(process, objectAddresses, *names, config.features.fieldProperties, skippedMembers, offsets, decryption.get());
 		}
 
 		const auto measuredName = detection.measured.find("UObject.NamePrivate");
@@ -296,7 +290,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 				names.emplace(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get(), config.nameMapEntries);
 
-				detection = MemberDetection::Run(process, objectAddresses, *names, config.features.fieldProperties, skippedMembers, offsets);
+				detection = MemberDetection::Run(process, objectAddresses, *names, config.features.fieldProperties, skippedMembers, offsets, decryption.get());
 
 				const auto flagsSummary = std::format("FName rechecked at UObject +0x{:X}: case preserving {}, outline number {}.", measuredName->second,
 				                                      config.features.casePreservingName ? "on" : "off", config.features.outlineNumber ? "on" : "off");

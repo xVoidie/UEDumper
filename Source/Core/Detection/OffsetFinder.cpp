@@ -1589,6 +1589,14 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 
 	auto engineConfig = config;
 
+	if (config.autoVersion)
+	{
+		const auto hookNames = decryption ? decryption->HookNames() : std::vector<std::string>();
+
+		std::erase_if(engineConfig.memberOffsetOverrides, [&hookNames](const auto& entry)
+		              { return !std::ranges::contains(hookNames, entry.first); });
+	}
+
 	for (const auto& found : search.found)
 	{
 		Logger::Log(LogLevel::Info, "FINDER", "Found %s at RVA 0x%llX (%s)", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str());

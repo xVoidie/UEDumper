@@ -30,6 +30,10 @@ namespace
 	constexpr size_t propertySampleCount = 96;
 	constexpr size_t propertyOwnerScanLimit = 120000;
 	constexpr int subclassSearchRange = 0x30;
+	constexpr int structLayoutReach = 0x200;
+	constexpr int fieldLayoutReach = 0x100;
+	constexpr int fieldClassNameReach = 0x40;
+	constexpr int subclassReach = 0x80;
 	constexpr size_t ownerGroupCount = 24;
 	constexpr size_t ownerGroupSampleCount = 64;
 	constexpr size_t minimumOwnerGroupSize = 8;
@@ -101,8 +105,14 @@ namespace
 	{
 	public:
 		Detector(const Process& process, const std::vector<uint64_t>& objects, NamePool& names, const bool fieldBased, const std::set<std::string>& skipped, MemberOffsets& offsets,
-		         MemberDetection::Result& result) : process(process), objects(objects), names(names), fieldBased(fieldBased), skipped(skipped), offsets(offsets), result(result)
+		         const Decryption* decryption, MemberDetection::Result& result) : process(process), objects(objects), names(names), fieldBased(fieldBased), skipped(skipped), offsets(offsets), decryption(decryption), result(result)
 		{
+			if (decryption)
+			{
+				for (const auto& hookName : decryption->HookNames())
+					hookedMembers.insert(hookName);
+			}
+
 			for (size_t index = 0; index < objects.size(); index++)
 			{
 				if (!PointerValidation::IsPlausiblePointer(objects[index]))
@@ -119,7 +129,7 @@ namespace
 		{
 			auto& object = offsets.object;
 
-			const auto classPrivate = FindClassPrivate();
+			const auto classPrivate = Hooked("UObject.ClassPrivate") ? VerifyClassPrivate() : FindClassPrivate();
 			if (!classPrivate)
 			{
 				result.objectsRecognized = false;
@@ -132,8 +142,12 @@ namespace
 			Measure("UObject.OuterPrivate", object.outerPrivate, FindOuterPrivate());
 
 			MeasureNameOrder();
-			MeasureDisplayIndex();
-			MeasureNameFields();
+
+			if (!Hooked("UObject.NamePrivate"))
+			{
+				MeasureDisplayIndex();
+				MeasureNameFields();
+			}
 
 			Measure("UObject.ObjectFlags", object.objectFlags, FindObjectFlags());
 
@@ -194,6 +208,28 @@ namespace
 
 		[[nodiscard]] std::string NameAt(const uint64_t address) const { return NameOfIndex(ReadUInt32(address + std::max(offsets.name.comparisonIndex, 0))); }
 
+		[[nodiscard]] bool Hooked(const std::string& path) const { return hookedMembers.contains(path); }
+
+		[[nodiscard]] uint64_t DecodedPointer(const int& offsetField, const uint64_t base) const
+		{
+			const uint64_t address = base + offsetField;
+			const uint64_t value = ReadPointer(address);
+
+			return decryption ? decryption->ApplyMember(offsetField, value, address) : value;
+		}
+
+		[[nodiscard]] uint32_t DecodedNameIndex(const int& offsetField, const uint64_t base) const
+		{
+			const uint64_t address = base + offsetField;
+			const uint64_t value = ReadPointer(address);
+			const uint64_t decoded = decryption ? decryption->ApplyMember(offsetField, value, address) : value;
+			const int indexOffset = std::clamp(offsets.name.comparisonIndex, 0, 4);
+
+			return static_cast<uint32_t>(decoded >> (indexOffset * 8));
+		}
+
+		[[nodiscard]] std::string MemberName(const int& offsetField, const uint64_t base) const { return NameOfIndex(DecodedNameIndex(offsetField, base)); }
+
 		[[nodiscard]] const ObjectHeader* CachedHeader(const uint64_t objectAddress) const
 		{
 			const auto header = headers.find(objectAddress);
@@ -206,7 +242,7 @@ namespace
 			if (const auto* header = CachedHeader(objectAddress))
 				return NameOfIndex(header->comparisonIndex);
 
-			return NameAt(objectAddress + offsets.object.namePrivate);
+			return MemberName(offsets.object.namePrivate, objectAddress);
 		}
 
 		[[nodiscard]] uint64_t ClassOf(const uint64_t objectAddress) const
@@ -214,7 +250,7 @@ namespace
 			if (const auto* header = CachedHeader(objectAddress))
 				return header->classAddress;
 
-			return ReadPointer(objectAddress + offsets.object.classPrivate);
+			return DecodedPointer(offsets.object.classPrivate, objectAddress);
 		}
 
 		[[nodiscard]] uint64_t OuterOf(const uint64_t objectAddress) const
@@ -222,7 +258,7 @@ namespace
 			if (const auto* header = CachedHeader(objectAddress))
 				return header->outerAddress;
 
-			return ReadPointer(objectAddress + offsets.object.outerPrivate);
+			return DecodedPointer(offsets.object.outerPrivate, objectAddress);
 		}
 
 		[[nodiscard]] bool IsClassCycle(const uint64_t objectAddress, const int classOffset) const
@@ -262,6 +298,17 @@ namespace
 				return std::nullopt;
 
 			return best->second;
+		}
+
+		[[nodiscard]] std::optional<int> VerifyClassPrivate() const
+		{
+			const auto classed = std::ranges::count_if(sample, [&](const uint64_t objectAddress)
+			                                           { return IsObject(ClassOf(objectAddress)); });
+
+			if (classed < Required(sample.size()))
+				return std::nullopt;
+
+			return offsets.object.classPrivate;
 		}
 
 		[[nodiscard]] std::optional<int> FindInternalIndex() const
@@ -538,6 +585,8 @@ namespace
 			std::vector<uint8_t> headerBytes(static_cast<size_t>(headerSize));
 			headers.reserve(objects.size());
 
+			const bool nameHooked = Hooked("UObject.NamePrivate");
+
 			for (const auto objectAddress : objects)
 			{
 				if (!PointerValidation::IsPlausiblePointer(objectAddress))
@@ -550,6 +599,15 @@ namespace
 				std::memcpy(&header.classAddress, headerBytes.data() + object.classPrivate, sizeof(header.classAddress));
 				std::memcpy(&header.outerAddress, headerBytes.data() + object.outerPrivate, sizeof(header.outerAddress));
 				std::memcpy(&header.comparisonIndex, headerBytes.data() + nameField, sizeof(header.comparisonIndex));
+
+				if (decryption)
+				{
+					header.classAddress = decryption->ApplyMember(object.classPrivate, header.classAddress, objectAddress + object.classPrivate);
+					header.outerAddress = decryption->ApplyMember(object.outerPrivate, header.outerAddress, objectAddress + object.outerPrivate);
+
+					if (nameHooked)
+						header.comparisonIndex = DecodedNameIndex(object.namePrivate, objectAddress);
+				}
 
 				headers.emplace(objectAddress, header);
 
@@ -671,7 +729,7 @@ namespace
 
 				const std::unordered_set<uint64_t> ownedSet(owned.begin(), owned.end());
 
-				for (int candidate = HeaderEnd(); candidate < 0x100; candidate += pointerSize)
+				for (int candidate = HeaderEnd(); candidate < structLayoutReach; candidate += pointerSize)
 				{
 					if (ownedSet.contains(ReadPointer(owner + candidate)))
 						votes[candidate]++;
@@ -756,7 +814,9 @@ namespace
 
 			const int start = std::max(offsets.structure.children + pointerSize, HeaderEnd());
 
-			for (int candidate = start; candidate < 0x100; candidate += pointerSize)
+			std::vector<int> candidates;
+
+			for (int candidate = start; candidate < structLayoutReach; candidate += pointerSize)
 			{
 				const bool allFields = std::ranges::all_of(anchors, [&](const uint64_t anchor)
 				                                           {
@@ -764,10 +824,34 @@ namespace
 					                                           return PointerValidation::IsPlausiblePointer(field) && !IsObject(field) && process.IsInsideGameModule(ReadPointer(field)); });
 
 				if (allFields)
-					return candidate;
+					candidates.push_back(candidate);
 			}
 
-			return std::nullopt;
+			if (candidates.size() < 2)
+				return candidates.empty() ? std::nullopt : std::optional(candidates.front());
+
+			std::vector<uint64_t> classes;
+
+			for (const auto objectAddress : objects)
+			{
+				if (classes.size() >= structSampleCount)
+					break;
+
+				if (PointerValidation::IsPlausiblePointer(objectAddress) && ClassNameOf(objectAddress) == "Class")
+					classes.push_back(objectAddress);
+			}
+
+			const auto filledCount = [&](const int candidate)
+			{ return std::ranges::count_if(classes, [&](const uint64_t classAddress)
+				                           { return ReadPointer(classAddress + candidate) != 0; }); };
+
+			std::erase_if(candidates, [&](const int candidate)
+			              { return filledCount(candidate) == 0; });
+
+			if (candidates.empty())
+				return std::nullopt;
+
+			return *std::ranges::min_element(candidates, {}, filledCount);
 		}
 
 		[[nodiscard]] std::string FieldClassName(const uint64_t field, const int classOffset, const int nameOffset) const
@@ -777,7 +861,7 @@ namespace
 			if (!PointerValidation::IsPlausiblePointer(fieldClass) || IsObject(fieldClass))
 				return {};
 
-			return NameAt(fieldClass + nameOffset);
+			return nameOffset == offsets.fieldClass.name ? MemberName(offsets.fieldClass.name, fieldClass) : NameAt(fieldClass + nameOffset);
 		}
 
 		void MeasureFieldLayout()
@@ -789,16 +873,31 @@ namespace
 
 			std::optional<std::pair<int, int>> classLayout;
 
-			for (int classOffset = pointerSize; hasFields && !classLayout && classOffset < 0x30; classOffset += pointerSize)
-			{
-				for (int nameOffset = 0; nameOffset <= 0x18; nameOffset += 4)
-				{
-					const bool namesProperty = FieldClassName(guidField, classOffset, nameOffset).ends_with("Property") && FieldClassName(vectorField, classOffset, nameOffset).ends_with("Property");
+			const auto namesProperty = [&](const int classOffset, const int nameOffset)
+			{ return FieldClassName(guidField, classOffset, nameOffset).ends_with("Property") && FieldClassName(vectorField, classOffset, nameOffset).ends_with("Property"); };
 
-					if (namesProperty)
+			if (Hooked("FFieldClass.Name"))
+			{
+				for (int classOffset = pointerSize; hasFields && classOffset < fieldLayoutReach; classOffset += pointerSize)
+				{
+					if (namesProperty(classOffset, offsets.fieldClass.name))
 					{
-						classLayout = std::pair(classOffset, nameOffset);
+						classLayout = std::pair(classOffset, offsets.fieldClass.name);
 						break;
+					}
+				}
+			}
+			else
+			{
+				for (int classOffset = pointerSize; hasFields && !classLayout && classOffset < fieldLayoutReach; classOffset += pointerSize)
+				{
+					for (int nameOffset = 0; nameOffset <= fieldClassNameReach; nameOffset += 4)
+					{
+						if (namesProperty(classOffset, nameOffset))
+						{
+							classLayout = std::pair(classOffset, nameOffset);
+							break;
+						}
 					}
 				}
 			}
@@ -808,30 +907,42 @@ namespace
 
 			std::optional<int> nameOffset;
 
-			for (int candidate = pointerSize; hasFields && candidate < 0x48; candidate += 4)
+			if (Hooked("FField.NamePrivate"))
 			{
-				if (NameAt(guidField + candidate) == "A" && NameAt(vectorField + candidate) == "X")
+				if (hasFields && MemberName(offsets.ffield.namePrivate, guidField) == "A" && MemberName(offsets.ffield.namePrivate, vectorField) == "X")
+					nameOffset = offsets.ffield.namePrivate;
+			}
+			else
+			{
+				for (int candidate = pointerSize; hasFields && candidate < fieldLayoutReach; candidate += 4)
 				{
-					nameOffset = candidate;
-					break;
+					if (NameAt(guidField + candidate) == "A" && NameAt(vectorField + candidate) == "X")
+					{
+						nameOffset = candidate;
+						break;
+					}
 				}
 			}
 
+			Measure("FField.NamePrivate", offsets.ffield.namePrivate, nameOffset);
+
 			std::optional<int> nextOffset;
 
-			for (int candidate = pointerSize; nameOffset && candidate < 0x48; candidate += pointerSize)
+			for (int candidate = pointerSize; nameOffset && candidate < fieldLayoutReach; candidate += pointerSize)
 			{
 				const auto guidNext = ReadPointer(guidField + candidate);
 				const auto vectorNext = ReadPointer(vectorField + candidate);
 
-				if (NameAt(guidNext + *nameOffset) == "B" && NameAt(vectorNext + *nameOffset) == "Y")
+				if (!PointerValidation::IsPlausiblePointer(guidNext) || !PointerValidation::IsPlausiblePointer(vectorNext))
+					continue;
+
+				if (MemberName(offsets.ffield.namePrivate, guidNext) == "B" && MemberName(offsets.ffield.namePrivate, vectorNext) == "Y")
 				{
 					nextOffset = candidate;
 					break;
 				}
 			}
 
-			Measure("FField.NamePrivate", offsets.ffield.namePrivate, nameOffset);
 			Measure("FField.Next", offsets.ffield.next, nextOffset);
 		}
 
@@ -842,7 +953,7 @@ namespace
 
 		[[nodiscard]] uint64_t NextChild(const uint64_t field) const { return ReadPointer(field + (fieldBased ? offsets.ffield.next : offsets.field.next)); }
 
-		[[nodiscard]] std::string ChildName(const uint64_t field) const { return NameAt(field + (fieldBased ? offsets.ffield.namePrivate : offsets.object.namePrivate)); }
+		[[nodiscard]] std::string ChildName(const uint64_t field) const { return MemberName(fieldBased ? offsets.ffield.namePrivate : offsets.object.namePrivate, field); }
 
 		[[nodiscard]] uint64_t FindChild(const uint64_t owner, const std::string_view childName) const
 		{
@@ -906,7 +1017,7 @@ namespace
 			if (structures.size() < 16)
 				return std::nullopt;
 
-			for (int candidate = offsets.structure.propertiesSize + 4; candidate < 0x120; candidate += 4)
+			const auto isAlignment = [&](const int candidate)
 			{
 				std::set<uint32_t> alignments;
 				int matches = 0;
@@ -923,7 +1034,23 @@ namespace
 					matches++;
 				}
 
-				if (matches >= Required(structures.size()) && alignments.size() >= 2)
+				return matches >= Required(structures.size()) && alignments.size() >= 2;
+			};
+
+			const int propertiesSizeOffset = offsets.structure.propertiesSize;
+
+			for (int distance = 4; distance <= 0x10; distance += 4)
+			{
+				for (const int candidate : { propertiesSizeOffset + distance, propertiesSizeOffset - distance })
+				{
+					if (candidate >= HeaderEnd() && isAlignment(candidate))
+						return candidate;
+				}
+			}
+
+			for (int candidate = propertiesSizeOffset + 0x14; candidate < 0x120; candidate += 4)
+			{
+				if (isAlignment(candidate))
 					return candidate;
 			}
 
@@ -947,11 +1074,13 @@ namespace
 
 			std::optional<int> namesOffset;
 
-			for (int candidate = offsets.field.next + pointerSize; enums.size() >= 3 && candidate < 0x80; candidate += pointerSize)
+			const uint64_t pointerMask = enumeration.valuesPointerOffset >= 0 ? ~uint64_t{ 1 } : ~uint64_t{ 0 };
+
+			for (int candidate = offsets.field.next + pointerSize; enums.size() >= 3 && candidate < offsets.field.next + 0x80; candidate += pointerSize)
 			{
 				const auto namedEnums = std::ranges::count_if(enums, [&](const uint64_t enumAddress)
 				                                              {
-					                                              const auto entries = ReadPointer(enumAddress + candidate);
+					                                              const auto entries = ReadPointer(enumAddress + candidate) & pointerMask;
 					                                              const auto count = process.Read<int32_t>(enumAddress + candidate + enumeration.namesCountOffset);
 
 					                                              return PointerValidation::IsPlausiblePointer(entries) && count > 0 && count <= maximumEnumCount && IsPrintableName(NameAt(entries)); });
@@ -1075,7 +1204,7 @@ namespace
 			Measure("UClass.ClassCastFlags", classOffsets.classCastFlags, FindCastFlags());
 
 			const auto defaultObject = FindPointerPair(
-			    { { { FindClass("Actor"), FindObject("Default__Actor") }, { FindClass("Object"), FindObject("Default__Object") } } }, classOffsets.classCastFlags + pointerSize, 0x200);
+			    { { { FindClass("Actor"), FindObject("Default__Actor") }, { FindClass("Object"), FindObject("Default__Object") } } }, HeaderEnd(), structLayoutReach);
 
 			Measure("UClass.ClassDefaultObject", classOffsets.classDefaultObject, defaultObject);
 		}
@@ -1102,7 +1231,9 @@ namespace
 			const auto colorG = FindChild(color, "G");
 			const auto colorR = FindChild(color, "R");
 
-			const int fieldEnd = fieldBased ? offsets.ffield.namePrivate : offsets.field.next;
+			const int fieldEnd =
+			    fieldBased ? std::max({ offsets.ffield.namePrivate, offsets.ffield.next + pointerSize, offsets.ffield.classPrivate + pointerSize }) : offsets.field.next;
+			const int propertyEnd = fieldEnd + 0x80;
 
 			struct SizeFields
 			{
@@ -1115,17 +1246,20 @@ namespace
 				const auto readSize = [&](const uint64_t field, const int offset) -> uint32_t
 				{ return width == 2 ? process.Read<uint16_t>(field + offset) : ReadUInt32(field + offset); };
 
-				for (int candidate = fieldEnd; guidA && guidC && guidD && candidate < 0x80; candidate += width)
+				for (int candidate = fieldEnd; guidA && guidC && guidD && candidate < propertyEnd; candidate += width)
 				{
 					const bool allFour = readSize(guidA, candidate) == 4 && readSize(guidC, candidate) == 4 && readSize(guidD, candidate) == 4;
 
 					if (!allFour)
 						continue;
 
-					for (int arrayDim = candidate - width; arrayDim >= candidate - 8 && arrayDim >= fieldEnd; arrayDim -= width)
+					for (int distance = width; distance <= 8; distance += width)
 					{
-						if (readSize(guidA, arrayDim) == 1 && readSize(guidD, arrayDim) == 1)
-							return SizeFields{ arrayDim, candidate };
+						for (const int arrayDim : { candidate - distance, candidate + distance })
+						{
+							if (arrayDim >= fieldEnd && readSize(guidA, arrayDim) == 1 && readSize(guidD, arrayDim) == 1)
+								return SizeFields{ arrayDim, candidate };
+						}
 					}
 				}
 
@@ -1164,11 +1298,11 @@ namespace
 					result.doubleVectors = vectorComponentSize == 8;
 			}
 
-			Measure(FamilyPath("Property", "Offset_Internal"), property.offset, FindUInt32({ { colorB, 0 }, { colorG, 1 }, { guidC, 8 } }, fieldEnd, 0x80, 4));
+			Measure(FamilyPath("Property", "Offset_Internal"), property.offset, FindUInt32({ { colorB, 0 }, { colorG, 1 }, { guidC, 8 } }, fieldEnd, propertyEnd, 4));
 
 			std::optional<int> flagsOffset;
 
-			for (int candidate = fieldEnd & ~(pointerSize - 1); guidA && colorR && candidate < 0x80; candidate += pointerSize)
+			for (int candidate = fieldEnd & ~(pointerSize - 1); guidA && colorR && candidate < propertyEnd; candidate += pointerSize)
 			{
 				const bool overlapsKnown = (property.offset >= candidate && property.offset < candidate + pointerSize) || (property.elementSize >= candidate && property.elementSize < candidate + pointerSize);
 
@@ -1195,9 +1329,10 @@ namespace
 			auto& family = Family();
 
 			const int searchStart = family.property.offset & ~(pointerSize - 1);
+			const int searchEnd = searchStart + subclassReach;
 
 			const auto controller = FindClass("Controller");
-			const auto objectClass = FindPointerPair({ { { FindChild(controller, "PlayerState"), FindClass("PlayerState") }, { FindChild(controller, "Pawn"), FindClass("Pawn") } } }, searchStart, 0xA0);
+			const auto objectClass = FindPointerPair({ { { FindChild(controller, "PlayerState"), FindClass("PlayerState") }, { FindChild(controller, "Pawn"), FindClass("Pawn") } } }, searchStart, searchEnd);
 
 			Measure(FamilyPath("ObjectPropertyBase", "PropertyClass"), family.objectProperty.propertyClass, objectClass);
 
@@ -1205,17 +1340,17 @@ namespace
 			const auto vector = FindStruct("Vector");
 
 			Measure(FamilyPath("StructProperty", "Struct"), family.structProperty.structObject,
-			        FindPointerPair({ { { FindChild(twoVectors, "v1"), vector }, { FindChild(twoVectors, "v2"), vector } } }, searchStart, 0xA0));
+			        FindPointerPair({ { { FindChild(twoVectors, "v1"), vector }, { FindChild(twoVectors, "v2"), vector } } }, searchStart, searchEnd));
 
 			const auto responses = FindStruct("CollisionResponseContainer");
 			const auto response = FindEnum("ECollisionResponse");
 
 			Measure(FamilyPath("ByteProperty", "Enum"), family.byteProperty.enumObject,
-			        FindPointerPair({ { { FindChild(responses, "GameTraceChannel1"), response }, { FindChild(responses, "GameTraceChannel2"), response } } }, searchStart, 0xA0));
+			        FindPointerPair({ { { FindChild(responses, "GameTraceChannel1"), response }, { FindChild(responses, "GameTraceChannel2"), response } } }, searchStart, searchEnd));
 
 			const auto enumObject = FindPointerPair(
 			    { { { FindChild(FindClass("ActorComponent"), "CreationMethod"), FindEnum("EComponentCreationMethod") }, { FindChild(FindClass("Pawn"), "AutoPossessAI"), FindEnum("EAutoPossessAI") } } },
-			    searchStart + pointerSize, 0xA0);
+			    searchStart + pointerSize, searchEnd);
 
 			Measure(FamilyPath("EnumProperty", "Enum"), family.enumProperty.enumObject, enumObject);
 			Measure(FamilyPath("EnumProperty", "UnderlyingProp"), family.enumProperty.underlyingProperty, enumObject ? std::optional(*enumObject - pointerSize) : std::nullopt);
@@ -1330,7 +1465,7 @@ namespace
 
 		[[nodiscard]] bool IsFieldClass(const uint64_t address) const
 		{
-			return PointerValidation::IsPlausiblePointer(address) && !IsObject(address) && NameAt(address + offsets.fieldClass.name).ends_with("Property");
+			return PointerValidation::IsPlausiblePointer(address) && !IsObject(address) && MemberName(offsets.fieldClass.name, address).ends_with("Property");
 		}
 
 		void MeasureReferenceMembers(PropertyFamilyOffsets& family)
@@ -1405,7 +1540,9 @@ namespace
 
 				for (int depth = 0; depth < maximumFieldChain && PointerValidation::IsPlausiblePointer(field); depth++)
 				{
-					const auto offset = ReadUInt32(field + property.offset);
+					const uint64_t offsetAddress = field + property.offset;
+					const auto rawOffset = ReadUInt32(offsetAddress);
+					const auto offset = decryption ? decryption->ApplyMember(property.offset, rawOffset, offsetAddress) : rawOffset;
 					const auto elementSize = ReadPropertySize(field, property.elementSize, property.sizeFieldBytes);
 					const auto arrayDim = ReadPropertySize(field, property.arrayDim, property.sizeFieldBytes);
 
@@ -1444,7 +1581,7 @@ namespace
 
 			std::optional<int> boolBase;
 
-			for (int candidate = family.property.offset + 4; nativeBool && candidate < family.property.offset + 0x40; candidate++)
+			for (int candidate = family.property.offset + 4; nativeBool && candidate < family.property.offset + subclassReach; candidate++)
 			{
 				std::array<uint8_t, 4> bytes{};
 				process.Read(nativeBool + candidate, bytes.data(), bytes.size());
@@ -1472,6 +1609,7 @@ namespace
 		bool fieldBased = false;
 		const std::set<std::string>& skipped;
 		MemberOffsets& offsets;
+		const Decryption* decryption = nullptr;
 		MemberDetection::Result& result;
 		std::vector<uint64_t> sample;
 		std::unordered_map<uint64_t, int32_t> objectIndices;
@@ -1479,6 +1617,7 @@ namespace
 		std::unordered_map<std::string, std::vector<uint64_t>> objectsByName;
 		std::unordered_map<std::string, std::vector<uint64_t>> propertiesByClass;
 		std::unordered_map<uint64_t, ObjectHeader> headers;
+		std::set<std::string> hookedMembers;
 	};
 
 	std::map<std::string, int> MemberValues(MemberOffsets offsets)
@@ -1515,16 +1654,27 @@ namespace
 	}
 }
 
-MemberDetection::Result MemberDetection::Run(const Process& process, const std::vector<uint64_t>& objects, NamePool& names, const bool fieldBased, const std::set<std::string>& skipped, MemberOffsets& offsets)
+MemberDetection::Result MemberDetection::Run(const Process& process, const std::vector<uint64_t>& objects, NamePool& names, const bool fieldBased, const std::set<std::string>& skipped, MemberOffsets& offsets,
+                                             const Decryption* decryption)
 {
 	Result result;
 
 	const auto tableValues = MemberValues(offsets);
 
-	Detector(process, objects, names, fieldBased, skipped, offsets, result).Run();
+	auto kept = skipped;
+
+	if (kept.contains("UObject.NamePrivate") && decryption)
+	{
+		const auto hookNames = decryption->HookNames();
+
+		if (std::ranges::contains(hookNames, "UObject.NamePrivate"))
+			kept.insert({ "FName.ComparisonIndex", "FName.Number", "FName.DisplayIndex" });
+	}
+
+	Detector(process, objects, names, fieldBased, kept, offsets, decryption, result).Run();
 
 	if (result.objectsRecognized)
-		ForgetUnmeasured(offsets, result, skipped, fieldBased);
+		ForgetUnmeasured(offsets, result, kept, fieldBased);
 
 	for (const auto& [path, value] : MemberValues(offsets))
 	{

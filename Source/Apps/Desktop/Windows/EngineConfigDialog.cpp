@@ -59,6 +59,7 @@ namespace
 	std::future<OffsetFinder::GlobalsSearch> findJob;
 	std::optional<EngineConfig> searchedConfig;
 	std::map<std::string, int> measuredMembers;
+	std::set<std::string> foundMembers;
 	std::vector<MemberRow> memberRows;
 	Rml::String memberCaption;
 
@@ -332,6 +333,12 @@ namespace
 		if (detectNamePool || casePreservingChanged)
 			config.namePool = NamePoolLayout::Default(config.version, casePreservingName);
 
+		if (autoVersion)
+		{
+			for (const auto& memberPath : foundMembers)
+				config.memberOffsetOverrides.erase(memberPath);
+		}
+
 		return config;
 	}
 
@@ -519,6 +526,7 @@ void EngineConfigDialog::Open()
 	drawTransitionIndexText = IndexText(config.drawTransitionIndex);
 
 	measuredMembers = config.autoVersion ? config.measuredMemberOffsets : std::map<std::string, int>();
+	foundMembers.clear();
 	memberRows.clear();
 
 	if (!config.autoVersion)
@@ -602,6 +610,11 @@ void EngineConfigDialog::Update()
 	else if (!search.memberOffsets.empty())
 	{
 		measuredMembers = search.changedMemberOffsets;
+
+		foundMembers.clear();
+
+		for (const auto& [memberPath, value] : search.memberOffsets)
+			foundMembers.insert(memberPath);
 
 		auto gameValues = search.memberOffsets;
 		gameValues.insert(search.changedMemberOffsets.begin(), search.changedMemberOffsets.end());
