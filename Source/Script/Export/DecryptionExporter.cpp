@@ -310,7 +310,20 @@ namespace DecryptionExporter
 
 		bool EndsWithReturn(const Block& block)
 		{
-			return !block.empty() && block.back()->kind == StatementKind::Return;
+			if (block.empty())
+				return false;
+
+			const auto& last = *block.back();
+
+			if (last.kind == StatementKind::Return)
+				return true;
+
+			if (last.kind != StatementKind::Call || last.values.empty() || last.values.front()->kind != ExpressionKind::Call)
+				return false;
+
+			const auto& callee = *last.values.front()->operands.front();
+
+			return callee.kind == ExpressionKind::Name && callee.text == "error";
 		}
 
 		std::string Parameter(const std::string& type, const std::string& name, const bool used)
@@ -484,7 +497,7 @@ namespace DecryptionExporter
 					if (symbol && symbol->kind == Symbol::Kind::Builtin)
 						return symbol->builtin;
 
-					if (!symbol && (expression.text == "Log" || expression.text == "print"))
+					if (!symbol && (expression.text == "Log" || expression.text == "print" || expression.text == "error"))
 						return expression.text;
 
 					return {};
@@ -575,7 +588,7 @@ namespace DecryptionExporter
 			{
 				if (statement.values.size() == 1 && statement.names.size() > 1)
 				{
-					const auto value = TranslateExpression(*statement.values.front());
+					const auto value = TranslateValues(*statement.values.front());
 
 					if (value.types.size() < statement.names.size())
 						throw TranslationError(statement.line, "the call doesn't return enough values for these names");
@@ -886,9 +899,15 @@ namespace DecryptionExporter
 
 						if (builtin == "Log" || builtin == "print")
 							return;
+
+						if (builtin == "error")
+						{
+							output << indent << "return {};\n";
+							return;
+						}
 					}
 
-					const auto value = TranslateExpression(call);
+					const auto value = TranslateValues(call);
 					output << indent << value.code << ";\n";
 					return;
 				}
@@ -957,7 +976,7 @@ namespace DecryptionExporter
 
 				if (statement.values.size() == 1 && statement.names.size() > 1)
 				{
-					const auto value = TranslateExpression(*statement.values.front());
+					const auto value = TranslateValues(*statement.values.front());
 
 					if (value.types.size() < statement.names.size())
 						throw TranslationError(statement.line, "the call doesn't return enough values for these names");
@@ -1054,7 +1073,7 @@ namespace DecryptionExporter
 					if (statement.values.size() != 1)
 						throw TranslationError(statement.line, "assign several names from one function call");
 
-					const auto value = TranslateExpression(*statement.values.front());
+					const auto value = TranslateValues(*statement.values.front());
 
 					if (value.types.size() < statement.targets.size())
 						throw TranslationError(statement.line, "the call doesn't return enough values for these names");
@@ -1212,7 +1231,7 @@ namespace DecryptionExporter
 
 				if (statement.values.size() == 1)
 				{
-					const auto value = TranslateExpression(*statement.values.front());
+					const auto value = TranslateValues(*statement.values.front());
 
 					if (value.Single() == Type::Nil)
 						throw TranslationError(statement.line, "C++ decryption can't return nil");
@@ -1280,6 +1299,21 @@ namespace DecryptionExporter
 			}
 
 			Value TranslateExpression(const Expression& expression)
+			{
+				auto value = TranslateValues(expression);
+
+				if (value.types.size() > 1)
+				{
+					value.code = std::format("std::get<0>({})", Plain(value));
+					value.types.resize(1);
+					value.literal.clear();
+					value.isConstant = false;
+				}
+
+				return value;
+			}
+
+			Value TranslateValues(const Expression& expression)
 			{
 				switch (expression.kind)
 				{
