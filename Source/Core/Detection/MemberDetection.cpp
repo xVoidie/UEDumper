@@ -1170,11 +1170,24 @@ namespace
 				if (candidate % pointerSize)
 					continue;
 
-				const auto codePointers = std::ranges::count_if(functions, [&](const uint64_t functionAddress)
-				                                                { return process.IsInsideGameModule(ReadPointer(functionAddress + candidate)); });
+				std::set<uint64_t> distinctPointers;
+				int64_t codePointers = 0;
 
-				if (codePointers >= Required(functions.size()) && (!best || codePointers > best->first))
-					best = std::pair(codePointers, candidate);
+				for (const auto functionAddress : functions)
+				{
+					const auto pointer = ReadPointer(functionAddress + candidate);
+
+					if (!process.IsInsideGameModule(pointer))
+						continue;
+
+					codePointers++;
+					distinctPointers.insert(pointer);
+				}
+
+				const auto distinctCount = static_cast<int64_t>(distinctPointers.size());
+
+				if (codePointers >= Required(functions.size()) && (!best || distinctCount > best->first))
+					best = std::pair(distinctCount, candidate);
 			}
 
 			Measure("UFunction.Func", function.func, best ? std::optional(best->second) : std::nullopt);
