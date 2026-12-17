@@ -110,6 +110,12 @@ namespace
 				return;
 			}
 
+			if (LogWindow::HandleKey(event))
+			{
+				event.StopPropagation();
+				return;
+			}
+
 			if (key != Rml::Input::KI_ESCAPE)
 				return;
 

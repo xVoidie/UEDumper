@@ -13,14 +13,15 @@
 					<button data-class-pressed="!log_show_all" data-event-click="set_log_level(false)"><span>Info+</span></button>
 				</div>
 				<label class="checkbox"><input type="checkbox" data-checked="auto_scroll"/><span>Auto-scroll</span></label>
+				<button class="button button-small" data-attrif-disabled="log_count == 0" tip="Copy the selected lines, or everything when nothing is selected (Ctrl+C)" data-event-click="log_select('copy')"><span>Copy</span></button>
 				<button class="icon-button icon-button-small" data-event-click="export_log">
 					<span class="icon icon-13">&#xf019;</span>
 				</button>
 			</div>
 		</div>
-		<div id="log" class="log" data-if="!dock_collapsed">
+		<div id="log" class="log" data-if="!dock_collapsed" data-event-mouseup="log_select('release')">
 			<div class="virtual-spacer" data-style-height="log_top"></div>
-			<div class="log-line" data-for="entry : log_entries" data-class-warning="entry.level == 'warning'" data-class-error="entry.level == 'error'" data-class-debug="entry.level == 'debug'">
+			<div class="log-line" data-for="entry : log_entries" data-class-warning="entry.level == 'warning'" data-class-error="entry.level == 'error'" data-class-debug="entry.level == 'debug'" data-class-selected="entry.selected" data-event-mousedown="log_select('press', entry.row)" data-event-mousemove="log_select('drag', entry.row)">
 				<span class="index">{{entry.index}}</span>
 				<span class="time">{{entry.time}}</span>
 				<span class="origin">{{entry.origin}}</span>

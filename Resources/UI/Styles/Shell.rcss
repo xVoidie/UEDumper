@@ -334,6 +334,10 @@
 	min-width: 0;
 }
 
+.log-line.selected {
+	background-color: var(--accent-soft);
+}
+
 .log-line.warning .message {
 	color: var(--warn);
 }
