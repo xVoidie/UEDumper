@@ -816,12 +816,23 @@ namespace
 
 			std::vector<int> candidates;
 
+			const auto pointsBack = [&](const uint64_t field, const uint64_t owner)
+			{
+				for (int offset = pointerSize; offset < fieldLayoutReach; offset += pointerSize)
+				{
+					if ((ReadPointer(field + offset) & ~1ull) == owner)
+						return true;
+				}
+
+				return false;
+			};
+
 			for (int candidate = start; candidate < structLayoutReach; candidate += pointerSize)
 			{
 				const bool allFields = std::ranges::all_of(anchors, [&](const uint64_t anchor)
 				                                           {
 					                                           const auto field = ReadPointer(anchor + candidate);
-					                                           return PointerValidation::IsPlausiblePointer(field) && !IsObject(field) && process.IsInsideGameModule(ReadPointer(field)); });
+					                                           return PointerValidation::IsPlausiblePointer(field) && !IsObject(field) && process.IsInsideGameModule(ReadPointer(field)) && pointsBack(field, anchor); });
 
 				if (allFields)
 					candidates.push_back(candidate);
@@ -901,6 +912,9 @@ namespace
 					}
 				}
 			}
+
+			result.fieldClassVtable = classLayout && classLayout->second == pointerSize && PointerValidation::IsPlausiblePointer(ReadPointer(guidField + classLayout->first)) &&
+			                          process.IsInsideGameModule(ReadPointer(ReadPointer(guidField + classLayout->first)));
 
 			Measure("FField.ClassPrivate", offsets.ffield.classPrivate, classLayout ? std::optional(classLayout->first) : std::nullopt);
 			Measure("FFieldClass.Name", offsets.fieldClass.name, classLayout ? std::optional(classLayout->second) : std::nullopt);
@@ -1024,7 +1038,7 @@ namespace
 
 				for (const auto structure : structures)
 				{
-					const auto alignment = ReadUInt32(structure + candidate);
+					const auto alignment = static_cast<uint32_t>(process.Read<uint16_t>(structure + candidate));
 					const auto propertiesSize = ReadUInt32(structure + offsets.structure.propertiesSize);
 
 					if (alignment == 0 || alignment > 16 || !std::has_single_bit(alignment) || propertiesSize % alignment != 0)
@@ -1072,24 +1086,44 @@ namespace
 					enums.push_back(objectAddress);
 			}
 
-			std::optional<int> namesOffset;
-
-			const uint64_t pointerMask = enumeration.valuesPointerOffset >= 0 ? ~uint64_t{ 1 } : ~uint64_t{ 0 };
-
-			for (int candidate = offsets.field.next + pointerSize; enums.size() >= 3 && candidate < offsets.field.next + 0x80; candidate += pointerSize)
+			const auto findNames = [&](const bool separateValues) -> std::optional<int>
 			{
-				const auto namedEnums = std::ranges::count_if(enums, [&](const uint64_t enumAddress)
-				                                              {
-					                                              const auto entries = ReadPointer(enumAddress + candidate) & pointerMask;
-					                                              const auto count = process.Read<int32_t>(enumAddress + candidate + enumeration.namesCountOffset);
+				const uint64_t pointerMask = separateValues ? ~uint64_t{ 1 } : ~uint64_t{ 0 };
+				const int countOffset = separateValues ? 2 * pointerSize : pointerSize;
 
-					                                              return PointerValidation::IsPlausiblePointer(entries) && count > 0 && count <= maximumEnumCount && IsPrintableName(NameAt(entries)); });
-
-				if (namedEnums >= static_cast<int64_t>(enums.size() * 3 / 4))
+				for (int candidate = offsets.field.next + pointerSize; enums.size() >= 3 && candidate < offsets.field.next + 0x80; candidate += pointerSize)
 				{
-					namesOffset = candidate;
-					break;
+					const auto namedEnums = std::ranges::count_if(enums, [&](const uint64_t enumAddress)
+					                                              {
+						                                              const auto entries = ReadPointer(enumAddress + candidate) & pointerMask;
+						                                              const auto values = ReadPointer(enumAddress + candidate + pointerSize) & pointerMask;
+						                                              const auto count = process.Read<int32_t>(enumAddress + candidate + countOffset);
+
+						                                              if (separateValues && !PointerValidation::IsPlausiblePointer(values))
+							                                              return false;
+
+						                                              return PointerValidation::IsPlausiblePointer(entries) && count > 0 && count <= maximumEnumCount && IsPrintableName(NameAt(entries)); });
+
+					if (namedEnums >= static_cast<int64_t>(enums.size() * 3 / 4))
+						return candidate;
 				}
+
+				return std::nullopt;
+			};
+
+			const bool layoutSeparate = enumeration.valuesPointerOffset >= 0;
+
+			auto namesOffset = findNames(layoutSeparate);
+
+			if (namesOffset)
+				result.separateEnumValues = layoutSeparate;
+
+			if (!namesOffset && !Hooked("UEnum.Names"))
+			{
+				namesOffset = findNames(!layoutSeparate);
+
+				if (namesOffset)
+					result.separateEnumValues = !layoutSeparate;
 			}
 
 			Measure("UEnum.Names", enumeration.names, namesOffset);

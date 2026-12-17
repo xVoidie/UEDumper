@@ -254,8 +254,15 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 		auto detection = MemberDetection::Run(process, objectAddresses, *names, config.features.fieldProperties, skippedMembers, offsets, decryption.get());
 
-		const auto detectedMajor = detection.doubleVectors ? std::optional(*detection.doubleVectors ? EngineVersion::UE5_00 : EngineVersion::UE4_27) : std::nullopt;
-		const bool majorDiffers = !config.versionFound && detectedMajor && (*detectedMajor >= EngineVersion::UE5_00) != (config.version >= EngineVersion::UE5_00);
+		auto detectedMajor = detection.doubleVectors ? std::optional(*detection.doubleVectors ? EngineVersion::UE5_00 : EngineVersion::UE4_27) : std::nullopt;
+
+		if (detection.fieldClassVtable)
+			detectedMajor = EngineVersion::UE5_08;
+		else if (detection.separateEnumValues && *detection.separateEnumValues)
+			detectedMajor = EngineVersion::UE5_07;
+
+		const bool layoutAhead = detectedMajor && *detectedMajor >= EngineVersion::UE5_07 && config.version < *detectedMajor;
+		const bool majorDiffers = !config.versionFound && detectedMajor && ((*detectedMajor >= EngineVersion::UE5_00) != (config.version >= EngineVersion::UE5_00) || layoutAhead);
 		const bool familyDiffers = detection.objectsRecognized && detection.usesFieldProperties != config.features.fieldProperties;
 
 		if (majorDiffers || familyDiffers)
@@ -304,7 +311,11 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		{
 			auto familySummary = std::format("Properties are {}.", detection.usesFieldProperties ? "FFields" : "UObjects");
 
-			if (!config.versionFound && detection.doubleVectors)
+			if (!config.versionFound && detection.fieldClassVtable)
+				familySummary += " FFieldClass starts with a vtable, so the game is Unreal Engine 5.8 or newer.";
+			else if (!config.versionFound && detection.separateEnumValues && *detection.separateEnumValues)
+				familySummary += " UEnum keeps its names and values apart, so the game is Unreal Engine 5.7 or newer.";
+			else if (!config.versionFound && detection.doubleVectors)
 				familySummary += *detection.doubleVectors ? " FVector uses doubles, so the game is Unreal Engine 5." : " FVector uses floats, so the game is Unreal Engine 4.";
 
 			Logger::Log(LogLevel::Info, "DETECTION", "%s", familySummary.c_str());

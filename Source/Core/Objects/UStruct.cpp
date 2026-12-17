@@ -33,7 +33,7 @@ int32_t UStruct::PropertiesSize() const
 
 int32_t UStruct::MinAlignment() const
 {
-	return ReadMember<int32_t>(engine->Offsets().structure.minAlignment);
+	return ReadMember<uint16_t>(engine->Offsets().structure.minAlignment);
 }
 
 bool UStruct::IsChildOf(const UStruct& baseStruct) const
