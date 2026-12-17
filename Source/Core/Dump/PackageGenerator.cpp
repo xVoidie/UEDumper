@@ -474,6 +474,21 @@ namespace
 		return { start & ~7, end + ownedComponentsWindowTail };
 	}
 
+	bool HasFieldSpace(const Reflection::Struct& owner, const int offset, const int size)
+	{
+		if (offset <= 0 || offset > owner.size || owner.size - offset < size)
+			return false;
+
+		return std::ranges::none_of(owner.definedMembers, [&](const Reflection::Member& member)
+		                            {
+			                            if (member.missed)
+				                            return false;
+
+			                            const int end = member.offset + member.size * std::max(member.arrayDim, 1);
+
+			                            return member.offset < offset + size && end > offset; });
+	}
+
 	OwnedComponentsLayout FindOwnedComponentsLayout(Engine& engine, const Reflection::Struct& actor, const UClass& actorClass, const UClass& componentClass, const std::vector<uint64_t>& objectAddresses)
 	{
 		const auto& process = engine.GetProcess();
@@ -539,6 +554,9 @@ namespace
 
 				for (const int stride : { ownedComponentsSetStride, ownedComponentsArrayStride })
 				{
+					if (!HasFieldSpace(actor, offset, stride == ownedComponentsSetStride ? ownedComponentsSetSize : actorsArraySize))
+						continue;
+
 					std::vector<uint8_t> elements(static_cast<size_t>(sampleCount) * stride);
 					process.Read(header.data, elements.data(), elements.size());
 
