@@ -4,16 +4,21 @@
 #include "Core/Engine/Engine.hpp"
 #include "Core/Objects/UFunction.hpp"
 #include "Core/Objects/UObject.hpp"
+#include "Core/System/PatternScanner.hpp"
 
 #include <capstone/capstone.h>
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstdint>
 #include <cstring>
 #include <deque>
+#include <functional>
+#include <map>
 #include <set>
 #include <span>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -28,6 +33,10 @@ namespace
 	constexpr int maximumCallDepth = 10;
 	constexpr size_t calleeScanRange = 0x600;
 	constexpr size_t maximumCalleeInstructions = 400;
+	constexpr std::u16string_view badPropertyText = u"BadProperty";
+	constexpr uint32_t execFlag = 0x200;
+	constexpr uint64_t unlistedFunctionRange = 0x1000;
+	constexpr size_t processEventScanRange = 0x1000;
 
 	enum class RegisterValue
 	{
@@ -336,6 +345,313 @@ namespace
 		return false;
 	}
 
+	std::vector<uint64_t> FindWideText(const Process& process, const std::u16string_view text)
+	{
+		std::vector<uint8_t> pattern;
+
+		for (const char16_t character : text)
+		{
+			pattern.push_back(static_cast<uint8_t>(character));
+			pattern.push_back(static_cast<uint8_t>(character >> 8));
+		}
+
+		pattern.push_back(0);
+		pattern.push_back(0);
+
+		const Module& mainModule = process.MainModule();
+		const uint64_t moduleEnd = mainModule.baseAddress + mainModule.size;
+		const std::boyer_moore_horspool_searcher searcher(pattern.begin(), pattern.end());
+
+		std::vector<uint64_t> addresses;
+		std::vector<uint8_t> bytes;
+
+		for (const auto& region : process.Regions())
+		{
+			const uint64_t regionStart = std::max(region.baseAddress, mainModule.baseAddress);
+			const uint64_t regionEnd = std::min(region.baseAddress + region.size, moduleEnd);
+			const bool readable = !region.protection.empty() && region.protection[0] == 'r';
+
+			if (regionStart >= regionEnd || !readable)
+				continue;
+
+			bytes.resize(regionEnd - regionStart);
+
+			if (!process.Read(regionStart, bytes.data(), bytes.size()))
+				continue;
+
+			for (auto found = std::search(bytes.begin(), bytes.end(), searcher); found != bytes.end(); found = std::search(found + 1, bytes.end(), searcher))
+				addresses.push_back(regionStart + static_cast<uint64_t>(found - bytes.begin()));
+		}
+
+		return addresses;
+	}
+
+	std::vector<uint64_t> FindAddressLoads(const PatternScanner& scanner, const std::vector<uint64_t>& targets)
+	{
+		std::vector<uint64_t> loads;
+
+		for (const auto& region : scanner.CodeRegions())
+		{
+			const auto& code = region.bytes;
+
+			for (size_t offset = 0; offset + 7 <= code.size(); offset++)
+			{
+				const bool addressLoad = (code[offset] == 0x48 || code[offset] == 0x4C) && code[offset + 1] == 0x8D && (code[offset + 2] & 0xC7) == 0x05;
+
+				if (!addressLoad)
+					continue;
+
+				int32_t displacement = 0;
+				std::memcpy(&displacement, code.data() + offset + 3, sizeof(displacement));
+
+				const uint64_t target = region.start + offset + 7 + static_cast<int64_t>(displacement);
+
+				if (std::ranges::contains(targets, target))
+					loads.push_back(region.start + offset);
+			}
+		}
+
+		return loads;
+	}
+
+	template <typename Visit>
+	void DisassembleRange(csh disassembler, const Process& process, const uint64_t start, const uint64_t end, Visit&& visit)
+	{
+		std::vector<uint8_t> code(end - start);
+
+		if (!process.Read(start, code.data(), code.size()))
+			return;
+
+		cs_insn* instruction = cs_malloc(disassembler);
+		const uint8_t* cursor = code.data();
+		size_t remaining = code.size();
+		uint64_t address = start;
+
+		while (cs_disasm_iter(disassembler, &cursor, &remaining, &address, instruction))
+			visit(*instruction);
+
+		cs_free(instruction, 1);
+	}
+
+	std::optional<int> VirtualSlot(const cs_x86_op& operand)
+	{
+		const bool throughRegister = operand.type == X86_OP_MEM && operand.mem.index == X86_REG_INVALID && operand.mem.base != X86_REG_INVALID &&
+		                             operand.mem.base != X86_REG_RIP && operand.mem.base != X86_REG_RSP && operand.mem.base != X86_REG_RBP;
+
+		if (!throughRegister || operand.mem.disp < 0 || operand.mem.disp % sizeof(uint64_t) != 0)
+			return std::nullopt;
+
+		const auto slot = static_cast<int>(operand.mem.disp / sizeof(uint64_t));
+
+		return slot < maximumVtableEntries ? std::optional(slot) : std::nullopt;
+	}
+
+	bool TestsExecFlag(const cs_insn& instruction, const int flagsOffset)
+	{
+		const auto& details = instruction.detail->x86;
+		const auto id = static_cast<x86_insn>(instruction.id);
+
+		if ((id != X86_INS_TEST && id != X86_INS_BT) || details.op_count != 2 || details.operands[0].type != X86_OP_MEM || details.operands[1].type != X86_OP_IMM)
+			return false;
+
+		const auto& memory = details.operands[0].mem;
+		const auto immediate = static_cast<uint64_t>(details.operands[1].imm);
+		const uint64_t mask = id == X86_INS_BT ? uint64_t{ 1 } << (immediate & 31) : immediate;
+
+		if (memory.index != X86_REG_INVALID || memory.base == X86_REG_INVALID)
+			return false;
+
+		if (memory.disp == flagsOffset)
+			return (mask & execFlag) != 0;
+
+		return memory.disp == flagsOffset + 1 && details.operands[0].size == 1 && (mask & (execFlag >> 8)) != 0;
+	}
+
+	std::vector<int> ExecutorCallSlots(csh disassembler, const Process& process, const uint64_t start, const uint64_t end, const int flagsOffset)
+	{
+		std::unordered_map<x86_reg, uint64_t> registerValues;
+		std::map<std::pair<x86_reg, int64_t>, uint64_t> stackValues;
+		std::set<uint64_t> functionValues;
+		uint64_t nextValue = 1;
+		std::vector<int> slots;
+
+		const auto valueOf = [&](const x86_reg reg)
+		{
+			auto [found, inserted] = registerValues.try_emplace(FullRegister(reg), nextValue);
+
+			if (inserted)
+				nextValue++;
+
+			return found->second;
+		};
+
+		const auto overwrite = [&](const x86_reg reg)
+		{
+			registerValues[FullRegister(reg)] = nextValue++;
+		};
+
+		DisassembleRange(disassembler, process, start, end, [&](const cs_insn& instruction)
+		                 {
+			const auto& details = instruction.detail->x86;
+			const auto id = static_cast<x86_insn>(instruction.id);
+
+			if (TestsExecFlag(instruction, flagsOffset))
+			{
+				functionValues.insert(valueOf(details.operands[0].mem.base));
+				return;
+			}
+
+			if (id == X86_INS_CALL)
+			{
+				const auto slot = VirtualSlot(details.operands[0]);
+
+				if (slot && functionValues.contains(valueOf(X86_REG_RDX)))
+					slots.push_back(*slot);
+
+				for (const x86_reg reg : { X86_REG_RAX, X86_REG_RCX, X86_REG_RDX, X86_REG_R8, X86_REG_R9, X86_REG_R10, X86_REG_R11 })
+					overwrite(reg);
+
+				return;
+			}
+
+			const bool move = id == X86_INS_MOV && details.op_count == 2 && details.operands[0].size == sizeof(uint64_t);
+
+			if (move && details.operands[0].type == X86_OP_MEM)
+			{
+				const auto& memory = details.operands[0].mem;
+				const std::pair slot{ static_cast<x86_reg>(memory.base), memory.disp };
+
+				if (details.operands[1].type == X86_OP_REG)
+					stackValues[slot] = valueOf(details.operands[1].reg);
+				else
+					stackValues.erase(slot);
+
+				return;
+			}
+
+			if (move && details.operands[0].type == X86_OP_REG)
+			{
+				const x86_reg destination = FullRegister(details.operands[0].reg);
+				const cs_x86_op& source = details.operands[1];
+
+				if (source.type == X86_OP_REG)
+				{
+					registerValues[destination] = valueOf(source.reg);
+					return;
+				}
+
+				if (source.type == X86_OP_MEM)
+				{
+					if (const auto stored = stackValues.find({ static_cast<x86_reg>(source.mem.base), source.mem.disp }); stored != stackValues.end())
+					{
+						registerValues[destination] = stored->second;
+						return;
+					}
+				}
+
+				overwrite(destination);
+				return;
+			}
+
+			cs_regs readRegisters{};
+			cs_regs writtenRegisters{};
+			uint8_t readCount = 0;
+			uint8_t writtenCount = 0;
+
+			if (cs_regs_access(disassembler, &instruction, readRegisters, &readCount, writtenRegisters, &writtenCount) != CS_ERR_OK)
+				return;
+
+			for (uint8_t written = 0; written < writtenCount; written++)
+				overwrite(static_cast<x86_reg>(writtenRegisters[written])); });
+
+		return slots;
+	}
+
+	bool CallsFollowingSlots(csh disassembler, const Process& process, const uint64_t function, const int index)
+	{
+		const int64_t callspaceOffset = static_cast<int64_t>(index + 1) * sizeof(uint64_t);
+		const int64_t remoteCallOffset = static_cast<int64_t>(index + 2) * sizeof(uint64_t);
+
+		bool callsCallspace = false;
+		bool callsRemote = false;
+
+		DisassembleRange(disassembler, process, function, function + processEventScanRange, [&](const cs_insn& instruction)
+		                 {
+			const auto id = static_cast<x86_insn>(instruction.id);
+			const auto& operand = instruction.detail->x86.operands[0];
+
+			if ((id != X86_INS_CALL && id != X86_INS_JMP) || !VirtualSlot(operand))
+				return;
+
+			callsCallspace = callsCallspace || operand.mem.disp == callspaceOffset;
+			callsRemote = callsRemote || operand.mem.disp == remoteCallOffset; });
+
+		return callsCallspace && callsRemote;
+	}
+
+	std::optional<int> FindIndexThroughCallByName(Engine& engine, const std::function<std::optional<uint64_t>(int)>& functionAt, const bool requireConfirmation)
+	{
+		const auto& process = engine.GetProcess();
+		const int flagsOffset = engine.Offsets().function.functionFlags;
+
+		const PatternScanner scanner(process, process.MainModule());
+
+		const auto texts = FindWideText(process, badPropertyText);
+		if (texts.empty())
+			return std::nullopt;
+
+		const auto loads = FindAddressLoads(scanner, texts);
+		if (loads.empty())
+			return std::nullopt;
+
+		const auto ranges = scanner.ReadFunctionRanges();
+
+		csh disassembler = 0;
+		if (cs_open(CS_ARCH_X86, CS_MODE_64, &disassembler) != CS_ERR_OK)
+			return std::nullopt;
+
+		cs_option(disassembler, CS_OPT_DETAIL, CS_OPT_ON);
+
+		std::optional<int> index;
+
+		for (const uint64_t load : loads)
+		{
+			const auto range = std::ranges::find_if(ranges, [load](const PatternScanner::FunctionRange& candidate)
+			                                        { return load >= candidate.start && load < candidate.end; });
+
+			const uint64_t start = range != ranges.end() ? range->start : load;
+			const uint64_t end = std::max(range != ranges.end() ? range->end : load, load + unlistedFunctionRange);
+
+			const auto executorSlots = flagsOffset >= 0 ? ExecutorCallSlots(disassembler, process, start, end, flagsOffset) : std::vector<int>{};
+
+			const auto confirmed = [&](const int slot)
+			{
+				const auto function = functionAt(slot);
+				return function && CallsFollowingSlots(disassembler, process, *function, slot);
+			};
+
+			const auto confirmedExecutor = std::ranges::find_if(executorSlots, confirmed);
+			const auto listedExecutor = std::ranges::find_if(executorSlots, [&](const int slot)
+			                                                 { return functionAt(slot).has_value(); });
+
+			if (confirmedExecutor != executorSlots.end())
+				index = *confirmedExecutor;
+			else if (!requireConfirmation && listedExecutor != executorSlots.end())
+				index = *listedExecutor;
+
+			if (index)
+			{
+				Logger::Log(LogLevel::Info, "DETECTION", "ProcessEvent is at vtable index 0x%X, found through UObject::CallFunctionByNameWithArguments at 0x%llX", *index,
+				            static_cast<unsigned long long>(start));
+				break;
+			}
+		}
+
+		cs_close(&disassembler);
+
+		return index;
+	}
+
 	uint64_t ResolveJumpThunk(const Process& process, const uint64_t function)
 	{
 		std::array<uint8_t, 5> jump{};
@@ -385,7 +701,18 @@ std::optional<int> ProcessEventDetection::FindIndex(Engine& engine)
 		}
 	}
 
+	const auto functionAt = [&engine](const int slot)
+	{
+		return FunctionAt(engine, slot);
+	};
+
+	if (const auto index = FindIndexThroughCallByName(engine, functionAt, true))
+		return index;
+
 	if (const auto index = FindIndexThroughCanJump(engine); index && FunctionAt(engine, *index))
+		return index;
+
+	if (const auto index = FindIndexThroughCallByName(engine, functionAt, false))
 		return index;
 
 	Logger::Log(LogLevel::Warning, "DETECTION", "Could not find the ProcessEvent vtable index. Set Engine.ProcessEventIndex in the engine config.");
