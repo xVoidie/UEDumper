@@ -651,21 +651,28 @@ namespace
 		                                                                                      { return character >= 0x20 && character < 0x7F; });
 	}
 
-	std::string ObjectName(const Process& process, NamePool& names, const uint64_t objectAddress, const std::span<const int> nameOffsets)
+	std::string ObjectNameAt(const Process& process, NamePool& names, const uint64_t objectAddress, const int nameOffset)
 	{
 		if (!PointerValidation::IsPlausiblePointer(objectAddress))
 			return {};
 
+		const auto comparisonIndex = process.Read<uint32_t>(objectAddress + nameOffset);
+
+		if (comparisonIndex == 0 || comparisonIndex > 0x3FFFFFFF)
+			return {};
+
+		const auto& name = names.Resolve(comparisonIndex);
+
+		return IsPlausibleName(name) ? name : std::string();
+	}
+
+	std::string ObjectName(const Process& process, NamePool& names, const uint64_t objectAddress, const std::span<const int> nameOffsets)
+	{
 		for (const int nameOffset : nameOffsets)
 		{
-			const auto comparisonIndex = process.Read<uint32_t>(objectAddress + nameOffset);
+			auto name = ObjectNameAt(process, names, objectAddress, nameOffset);
 
-			if (comparisonIndex == 0 || comparisonIndex > 0x3FFFFFFF)
-				continue;
-
-			const auto& name = names.Resolve(comparisonIndex);
-
-			if (IsPlausibleName(name))
+			if (!name.empty())
 				return name;
 		}
 
@@ -677,13 +684,27 @@ namespace
 		return name == "CoreUObject" || name == "/Script/CoreUObject";
 	}
 
+	bool IsNamedCoreUObject(const Process& process, NamePool& names, const uint64_t objectAddress)
+	{
+		return std::ranges::any_of(firstObjectNameOffsets, [&](const int nameOffset)
+		                           { return IsCoreUObjectName(ObjectNameAt(process, names, objectAddress, nameOffset)); });
+	}
+
 	bool IsCoreUObjectPackage(const Process& process, NamePool& names, const uint64_t objectAddress)
 	{
-		if (!IsCoreUObjectName(ObjectName(process, names, objectAddress, firstObjectNameOffsets)))
-			return false;
+		for (const int nameOffset : firstObjectNameOffsets)
+		{
+			if (!IsCoreUObjectName(ObjectNameAt(process, names, objectAddress, nameOffset)))
+				continue;
 
-		return std::ranges::any_of(objectClassOffsets, [&](const int classOffset)
-		                           { return ObjectName(process, names, process.Read<uint64_t>(objectAddress + classOffset), firstObjectNameOffsets) == "Package"; });
+			const bool packageClass = std::ranges::any_of(objectClassOffsets, [&](const int classOffset)
+			                                              { return ObjectNameAt(process, names, process.Read<uint64_t>(objectAddress + classOffset), nameOffset) == "Package"; });
+
+			if (packageClass)
+				return true;
+		}
+
+		return false;
 	}
 
 	bool HasCountHeader(const ModuleImage& image, const uint64_t address)
@@ -1027,7 +1048,7 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(
 		const auto confirmed = std::ranges::find_if(nameCandidates, [&](const NamePoolCandidate& candidate)
 		                                            {
 			                                            NamePool names(process, candidate.address, candidate.layout, false);
-			                                            return IsCoreUObjectName(ObjectName(process, names, firstObject, firstObjectNameOffsets)); });
+			                                            return IsNamedCoreUObject(process, names, firstObject); });
 
 		if (confirmed != nameCandidates.end())
 			gNames = confirmed->address;
