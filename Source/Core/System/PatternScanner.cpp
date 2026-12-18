@@ -125,6 +125,7 @@ namespace
 	constexpr uint32_t elfLoadableSegment = 1;
 	constexpr uint32_t elfExecutableFlag = 1;
 	constexpr uint32_t elfUnwindSegment = 0x6474E550;
+	constexpr uint32_t peExecutableSection = 0x20000000;
 
 	constexpr uint8_t unwindHeaderVersion = 1;
 	constexpr uint8_t relativeSigned4Encoding = 0x1B;
@@ -235,9 +236,14 @@ void PatternScanner::ReadPeCodeRegions(const uint64_t imageBase)
 		return;
 	}
 
+	const bool hasTextSection = std::ranges::any_of(sections, [](const PeSectionHeader& section)
+	                                                { return SectionName(section) == ".text"; });
+
 	for (const auto& section : sections)
 	{
-		if (SectionName(section) != ".text")
+		const bool isCode = hasTextSection ? SectionName(section) == ".text" : (section.characteristics & peExecutableSection) != 0;
+
+		if (!isCode)
 			continue;
 
 		CodeRegion region{ imageBase + section.virtualAddress, std::vector<uint8_t>(section.virtualSize) };
