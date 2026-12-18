@@ -18,10 +18,13 @@ namespace
 	constexpr uint64_t chunkOverlap = 0x100;
 	constexpr size_t maximumVersionLength = 8;
 
-	constexpr std::array<std::string_view, 2> branchPrefixes{
+	constexpr std::array<std::string_view, 3> branchPrefixes{
 		"++UE4+Release-",
 		"++UE5+Release-",
+		"++depot+UE4-Releases+",
 	};
+
+	constexpr std::string_view fullVersionSuffix = "+++";
 
 	std::string WidePattern(const std::string_view text)
 	{
@@ -82,6 +85,59 @@ namespace
 
 		return std::nullopt;
 	}
+
+	std::optional<std::string> FindFullVersion(const std::string_view bytes)
+	{
+		const auto characterAt = [&bytes](const size_t position, const size_t stride)
+		{
+			if (stride == 1 || bytes[position + 1] == '\0')
+				return bytes[position];
+
+			return '\0';
+		};
+
+		const auto isDigit = [](const char character)
+		{
+			return std::isdigit(static_cast<unsigned char>(character)) != 0;
+		};
+
+		for (const auto& [pattern, stride] : { std::pair(std::string(fullVersionSuffix), size_t{ 1 }), std::pair(WidePattern(fullVersionSuffix), size_t{ 2 }) })
+		{
+			const std::boyer_moore_horspool_searcher searcher(pattern.begin(), pattern.end());
+
+			for (auto found = std::search(bytes.begin(), bytes.end(), searcher); found != bytes.end(); found = std::search(found + 1, bytes.end(), searcher))
+			{
+				size_t position = static_cast<size_t>(found - bytes.begin());
+
+				while (position >= stride && isDigit(characterAt(position - stride, stride)))
+					position -= stride;
+
+				if (position < stride || characterAt(position - stride, stride) != '-')
+					continue;
+
+				position -= stride;
+
+				const size_t versionEnd = position;
+
+				while (position >= stride && (isDigit(characterAt(position - stride, stride)) || characterAt(position - stride, stride) == '.'))
+					position -= stride;
+
+				std::string version;
+
+				for (size_t character = position; character < versionEnd; character += stride)
+					version += bytes[character];
+
+				const bool knownMajor = version.starts_with("4.") || version.starts_with("5.");
+
+				if (!knownMajor || std::ranges::count(version, '.') != 2)
+					continue;
+
+				return version.substr(0, version.find('.', 2));
+			}
+		}
+
+		return std::nullopt;
+	}
 }
 
 std::expected<EngineVersion, std::string> VersionDetection::Run(const Process& process)
@@ -125,7 +181,11 @@ std::expected<EngineVersion, std::string> VersionDetection::Run(const Process& p
 				if (!process.Read(chunkStart, buffer.data(), buffer.size()))
 					continue;
 
-				const auto versionText = FindBranchVersion(std::string_view(buffer.data(), buffer.size()));
+				const std::string_view bytes(buffer.data(), buffer.size());
+				auto versionText = FindBranchVersion(bytes);
+
+				if (!versionText)
+					versionText = FindFullVersion(bytes);
 
 				if (!versionText)
 					continue;
@@ -140,5 +200,5 @@ std::expected<EngineVersion, std::string> VersionDetection::Run(const Process& p
 		}
 	}
 
-	return std::unexpected("The engine version wasn't found in the game (no \"++UE4+Release-\" or \"++UE5+Release-\" branch string).");
+	return std::unexpected("The engine version wasn't found in the game (no \"++UE4+Release-\", \"++UE5+Release-\" or \"++depot+UE4-Releases+\" branch string, and no \"X.Y.Z-CL+++\" engine version).");
 }
