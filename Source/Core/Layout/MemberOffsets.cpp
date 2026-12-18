@@ -422,9 +422,9 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 	if (version < EngineVersion::UE4_18)
 		offsets.function.repOffset = function.Add(2, 2);
 
-	offsets.function.numParms = function.Add(1, 1);
+	function.Add(1, 1);
 	offsets.function.parmsSize = function.Add(2, 2);
-	offsets.function.returnValueOffset = function.Add(2, 2);
+	function.Add(2, 2);
 	offsets.function.rpcId = function.Add(2, 2);
 	offsets.function.rpcResponseId = function.Add(2, 2);
 	offsets.function.firstPropertyToInit = function.AddPointer();

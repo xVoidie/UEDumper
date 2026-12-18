@@ -6,9 +6,7 @@ struct FunctionOffsets
 {
 	int functionFlags = -1;
 	int repOffset = -1;
-	int numParms = -1;
 	int parmsSize = -1;
-	int returnValueOffset = -1;
 	int rpcId = -1;
 	int rpcResponseId = -1;
 	int firstPropertyToInit = -1;
