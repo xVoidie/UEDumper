@@ -25,8 +25,8 @@ namespace
 	std::vector<RunningProcess> runningProcesses;
 	std::vector<ProcessRow> processRows;
 	Rml::String processFilter;
-	Rml::String sortColumn = "name";
-	bool sortAscending = true;
+	Rml::String sortColumn = "threads";
+	bool sortAscending = false;
 	bool showThreadNames = UEDUMPER_LINUX;
 
 	std::weak_ordering CompareIgnoreCase(const std::string_view left, const std::string_view right)
@@ -73,6 +73,33 @@ namespace
 		return StartsWithIgnoreCase(platform, "win") || StartsWithIgnoreCase(platform, "linux");
 	}
 
+	bool ThreadNamedLikeBinary(const RunningProcess& process)
+	{
+		constexpr size_t threadNameLimit = 15;
+		constexpr std::string_view executableSuffix = ".exe";
+
+		const std::string_view threadName = process.mainThreadName;
+		std::string_view binaryName = process.name;
+
+		const bool windowsBinary = binaryName.size() > executableSuffix.size() &&
+		                           CompareIgnoreCase(binaryName.substr(binaryName.size() - executableSuffix.size()), executableSuffix) == 0;
+
+		if (threadName.empty() || !windowsBinary)
+			return false;
+
+		binaryName.remove_suffix(executableSuffix.size());
+
+		if (CompareIgnoreCase(threadName, process.name) == 0 || CompareIgnoreCase(threadName, binaryName) == 0)
+			return true;
+
+		return threadName.size() == threadNameLimit && StartsWithIgnoreCase(process.name, threadName);
+	}
+
+	bool IsLikelyGame(const RunningProcess& process)
+	{
+		return IsShippingBinary(process.name) || CompareIgnoreCase(process.mainThreadName, "GameThread") == 0 || ThreadNamedLikeBinary(process);
+	}
+
 	bool MatchesFilter(const RunningProcess& process, const std::string_view filter)
 	{
 		if (filter.empty())
@@ -104,11 +131,11 @@ namespace
 		    runningProcesses,
 		    [](const RunningProcess& left, const RunningProcess& right)
 		    {
-			    const bool leftShipping = IsShippingBinary(left.name);
-			    const bool rightShipping = IsShippingBinary(right.name);
+			    const bool leftGame = IsLikelyGame(left);
+			    const bool rightGame = IsLikelyGame(right);
 
-			    if (leftShipping != rightShipping)
-				    return leftShipping;
+			    if (leftGame != rightGame)
+				    return leftGame;
 
 			    const auto ordering = CompareProcesses(left, right);
 
@@ -157,7 +184,7 @@ namespace
 		{
 			const auto column = arguments[1].Get<Rml::String>();
 
-			sortAscending = column == sortColumn ? !sortAscending : true;
+			sortAscending = column == sortColumn ? !sortAscending : column != "threads";
 			sortColumn = column;
 
 			model.DirtyVariable("picker_sort");
