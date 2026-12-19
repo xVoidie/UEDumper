@@ -520,7 +520,7 @@ namespace Reflection
 				for (const auto& superName : structure->superNames)
 				{
 					const auto* info = FindType(superName);
-					if (!info || (info->kind != TypeKind::Class && info->kind != TypeKind::Struct))
+					if (!info || (info->kind != TypeKind::Class && info->kind != TypeKind::Struct) || info->structure == structure)
 						continue;
 
 					auto* superStruct = info->structure;
