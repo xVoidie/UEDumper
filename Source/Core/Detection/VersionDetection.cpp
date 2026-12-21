@@ -18,13 +18,19 @@ namespace
 	constexpr uint64_t chunkOverlap = 0x100;
 	constexpr size_t maximumVersionLength = 8;
 
-	constexpr std::array<std::string_view, 3> branchPrefixes{
+	constexpr std::array<std::string_view, 6> branchPrefixes{
 		"++UE4+Release-",
 		"++UE5+Release-",
 		"++depot+UE4-Releases+",
+		"++UE4+",
+		"++UE5+",
+		"++unreal+",
 	};
 
-	constexpr std::string_view fullVersionSuffix = "+++";
+	constexpr std::array<std::string_view, 2> stockBranches{ "UE4", "UE5" };
+	constexpr std::array<std::string_view, 2> unstampedBuildVersions{ "UE4-CL-", "UE5-CL-" };
+
+	constexpr uint64_t sessionFieldStride = 0x80;
 
 	std::string WidePattern(const std::string_view text)
 	{
@@ -70,66 +76,150 @@ namespace
 
 			for (const auto& [pattern, stride] : { std::pair(std::string(prefix), size_t{ 1 }), std::pair(widePrefix, size_t{ 2 }) })
 			{
-				const auto found = std::search(bytes.begin(), bytes.end(), std::boyer_moore_horspool_searcher(pattern.begin(), pattern.end()));
+				const std::boyer_moore_horspool_searcher searcher(pattern.begin(), pattern.end());
 
-				if (found == bytes.end())
-					continue;
+				for (auto found = std::search(bytes.begin(), bytes.end(), searcher); found != bytes.end(); found = std::search(found + 1, bytes.end(), searcher))
+				{
+					const auto start = static_cast<size_t>(found - bytes.begin()) + pattern.size();
+					auto version = ReadVersionText(bytes, start, stride);
 
-				const auto start = static_cast<size_t>(found - bytes.begin()) + pattern.size();
-				auto version = ReadVersionText(bytes, start, stride);
-
-				if (!version.empty())
-					return version;
+					if (!version.empty())
+						return version;
+				}
 			}
 		}
 
 		return std::nullopt;
 	}
 
+	class VersionStringReader
+	{
+	public:
+		VersionStringReader(const std::string_view bytes, const size_t stride) : m_Bytes(bytes), m_Stride(stride) {}
+
+		[[nodiscard]] char At(const size_t position) const
+		{
+			if (position + m_Stride > m_Bytes.size())
+				return '\0';
+
+			if (m_Stride == 2 && m_Bytes[position + 1] != '\0')
+				return '\0';
+
+			return m_Bytes[position];
+		}
+
+		[[nodiscard]] bool IsDigit(const size_t position) const
+		{
+			return std::isdigit(static_cast<unsigned char>(At(position))) != 0;
+		}
+
+		[[nodiscard]] bool Matches(const size_t position, const std::string_view text) const
+		{
+			for (size_t index = 0; index < text.size(); index++)
+			{
+				if (At(position + index * m_Stride) != text[index])
+					return false;
+			}
+
+			return true;
+		}
+
+		[[nodiscard]] size_t SkipDigits(size_t position) const
+		{
+			while (IsDigit(position))
+				position += m_Stride;
+
+			return position;
+		}
+
+		[[nodiscard]] bool EndsWord(const size_t position) const
+		{
+			const char character = At(position);
+
+			return !std::isalnum(static_cast<unsigned char>(character)) && character != '_';
+		}
+
+		[[nodiscard]] bool RepeatsAsSessionField(const size_t start) const
+		{
+			size_t end = start;
+
+			while (end < m_Bytes.size() && At(end) != '\0')
+				end += m_Stride;
+
+			const size_t length = end - start;
+
+			if (length == 0 || length >= sessionFieldStride || end + m_Stride + sessionFieldStride > m_Bytes.size())
+				return false;
+
+			return m_Bytes.substr(start, length + m_Stride) == m_Bytes.substr(start + sessionFieldStride, length + m_Stride);
+		}
+
+		[[nodiscard]] size_t Stride() const { return m_Stride; }
+
+	private:
+		std::string_view m_Bytes;
+		size_t m_Stride;
+	};
+
+	bool IsEngineVersionTail(const VersionStringReader& reader, const size_t versionStart, const size_t tail)
+	{
+		const size_t stride = reader.Stride();
+
+		if (reader.Matches(tail, "++"))
+			return true;
+
+		for (const auto buildVersion : unstampedBuildVersions)
+		{
+			if (reader.Matches(tail, buildVersion))
+				return true;
+		}
+
+		const size_t changelistEnd = reader.SkipDigits(tail);
+
+		if (changelistEnd == tail || !reader.Matches(changelistEnd, "+"))
+			return false;
+
+		const size_t branch = changelistEnd + stride;
+
+		if (reader.Matches(branch, "++"))
+			return true;
+
+		for (const auto stockBranch : stockBranches)
+		{
+			if (reader.Matches(branch, stockBranch) && reader.EndsWord(branch + stockBranch.size() * stride))
+				return true;
+		}
+
+		return stride == 2 && reader.RepeatsAsSessionField(versionStart);
+	}
+
 	std::optional<std::string> FindFullVersion(const std::string_view bytes)
 	{
-		const auto characterAt = [&bytes](const size_t position, const size_t stride)
+		for (const size_t stride : { size_t{ 1 }, size_t{ 2 } })
 		{
-			if (stride == 1 || bytes[position + 1] == '\0')
-				return bytes[position];
+			const VersionStringReader reader(bytes, stride);
 
-			return '\0';
-		};
-
-		const auto isDigit = [](const char character)
-		{
-			return std::isdigit(static_cast<unsigned char>(character)) != 0;
-		};
-
-		for (const auto& [pattern, stride] : { std::pair(std::string(fullVersionSuffix), size_t{ 1 }), std::pair(WidePattern(fullVersionSuffix), size_t{ 2 }) })
-		{
-			const std::boyer_moore_horspool_searcher searcher(pattern.begin(), pattern.end());
-
-			for (auto found = std::search(bytes.begin(), bytes.end(), searcher); found != bytes.end(); found = std::search(found + 1, bytes.end(), searcher))
+			for (size_t separator = bytes.find('-'); separator != std::string_view::npos; separator = bytes.find('-', separator + 1))
 			{
-				size_t position = static_cast<size_t>(found - bytes.begin());
-
-				while (position >= stride && isDigit(characterAt(position - stride, stride)))
-					position -= stride;
-
-				if (position < stride || characterAt(position - stride, stride) != '-')
+				if (separator < stride || reader.At(separator) != '-' || !reader.IsDigit(separator - stride))
 					continue;
 
-				position -= stride;
+				size_t position = separator;
 
-				const size_t versionEnd = position;
-
-				while (position >= stride && (isDigit(characterAt(position - stride, stride)) || characterAt(position - stride, stride) == '.'))
+				while (position >= stride && (reader.IsDigit(position - stride) || reader.At(position - stride) == '.'))
 					position -= stride;
 
 				std::string version;
 
-				for (size_t character = position; character < versionEnd; character += stride)
+				for (size_t character = position; character < separator; character += stride)
 					version += bytes[character];
 
 				const bool knownMajor = version.starts_with("4.") || version.starts_with("5.");
 
-				if (!knownMajor || std::ranges::count(version, '.') != 2)
+				if (!knownMajor || std::ranges::count(version, '.') != 2 || version.contains("..") || version.ends_with('.'))
+					continue;
+
+				if (!IsEngineVersionTail(reader, position, separator + stride))
 					continue;
 
 				return version.substr(0, version.find('.', 2));
@@ -200,5 +290,5 @@ std::expected<EngineVersion, std::string> VersionDetection::Run(const Process& p
 		}
 	}
 
-	return std::unexpected("The engine version wasn't found in the game (no \"++UE4+Release-\", \"++UE5+Release-\" or \"++depot+UE4-Releases+\" branch string, and no \"X.Y.Z-CL+++\" engine version).");
+	return std::unexpected("The engine version wasn't found in the game (no \"++UE4+Release-\", \"++UE5+Release-\", \"++depot+UE4-Releases+\" or \"++UE4+4.x\" branch string, and no \"X.Y.Z-CL+UE5\", \"X.Y.Z-CL+++Branch\", \"X.Y.Z-UE5-CL-N\" or crash session engine version).");
 }
