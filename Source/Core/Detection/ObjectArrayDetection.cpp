@@ -191,7 +191,8 @@ bool ObjectArrayDetection::DetectFlatHeader(const Process& process, const uint64
 
 bool ObjectArrayDetection::DetectItemLayout(const Process& process, const uint64_t firstItems, ObjectArrayLayout& layout)
 {
-	constexpr int largestStride = 32;
+	constexpr int packedStride = 32;
+	constexpr int largestStride = 40;
 
 	std::vector<uint8_t> items(static_cast<size_t>(itemSampleCount) * largestStride);
 	process.Read(firstItems, items.data(), items.size());
@@ -214,7 +215,7 @@ bool ObjectArrayDetection::DetectItemLayout(const Process& process, const uint64
 
 	std::optional<Candidate> best;
 
-	for (const int stride : { 8, 16, 20, 24, 32 })
+	for (const int stride : { 8, 16, 20, 24, 32, 40 })
 	{
 		for (const int objectOffset : { 0, 8, 16 })
 		{
@@ -243,7 +244,7 @@ bool ObjectArrayDetection::DetectItemLayout(const Process& process, const uint64
 	}
 
 	auto packedLayout = layout;
-	packedLayout.itemStride = largestStride;
+	packedLayout.itemStride = packedStride;
 	packedLayout.packedItems = true;
 
 	int packedHits = 0;
@@ -251,7 +252,7 @@ bool ObjectArrayDetection::DetectItemLayout(const Process& process, const uint64
 
 	for (int index = 0; index < itemSampleCount; index++)
 	{
-		const size_t itemOffset = static_cast<size_t>(index) * largestStride;
+		const size_t itemOffset = static_cast<size_t>(index) * packedStride;
 
 		if (HasImageVtable(process, ObjectArray::DecodeItem(items.data() + itemOffset, packedLayout)))
 			packedHits++;
@@ -261,14 +262,14 @@ bool ObjectArrayDetection::DetectItemLayout(const Process& process, const uint64
 	}
 
 	if (packedHits >= 4 && (!best || packedHits > best->vtableHits))
-		best = Candidate{ packedHits, itemSampleCount, largestStride, 8 };
+		best = Candidate{ packedHits, itemSampleCount, packedStride, 8 };
 
 	if (!best || best->validRun < 4)
 		return false;
 
 	layout.itemStride = best->stride;
 	layout.objectPointerOffset = best->objectOffset;
-	layout.packedItems = best->stride == largestStride && best->objectOffset == 8 && packedHits >= 4 && packedHits > rawHits;
+	layout.packedItems = best->stride == packedStride && best->objectOffset == 8 && packedHits >= 4 && packedHits > rawHits;
 
 	return true;
 }
