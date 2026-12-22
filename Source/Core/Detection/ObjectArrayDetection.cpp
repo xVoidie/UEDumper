@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <functional>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <tuple>
@@ -18,6 +20,171 @@ namespace
 	constexpr int objectSampleCount = 2048;
 	constexpr int maxObjectCount = 5000000;
 	constexpr int flatSampleCount = 24;
+	constexpr int maxChunkCount = 2048;
+	constexpr int minimumObjectCount = 100;
+	constexpr int minimumObjectHits = 4;
+	constexpr int shiftedHeaderSize = 0x80;
+
+	bool IsChunkSize(const int32_t elementsPerChunk)
+	{
+		return elementsPerChunk >= 0x400 && elementsPerChunk <= 0x100000 && elementsPerChunk % 0x400 == 0;
+	}
+
+	int32_t ChunksFor(const int32_t numElements, const int32_t elementsPerChunk)
+	{
+		return static_cast<int32_t>((static_cast<int64_t>(numElements) + elementsPerChunk - 1) / elementsPerChunk);
+	}
+
+	int32_t ReadCount(const Process& process, const uint64_t address)
+	{
+		return process.Read<int32_t>(address);
+	}
+
+	uint64_t ReadObjectList(const Process& process, const uint64_t gObjects, const ObjectArrayLayout& layout)
+	{
+		return ObjectArray::ListAddress(process, gObjects, layout);
+	}
+
+	uint64_t ReadFirstChunk(const Process& process, const uint64_t objectsAddress)
+	{
+		if (!PointerValidation::IsPlausiblePointer(objectsAddress))
+			return 0;
+
+		return process.Read<uint64_t>(objectsAddress);
+	}
+
+	bool HoldsObjects(const Process& process, const uint64_t gObjects, const ObjectArrayLayout& layout)
+	{
+		const auto objects = ObjectArrayDetection::SampleObjects(process, gObjects, layout);
+
+		const auto objectHits = std::ranges::count_if(objects, [&process](const uint64_t objectAddress)
+		                                              { return ObjectArrayDetection::HasImageVtable(process, objectAddress); });
+
+		return objectHits >= minimumObjectHits && objectHits * 2 >= std::ssize(objects);
+	}
+
+	struct CountOffsets
+	{
+		int32_t numElements = 0;
+		int numElementsOffset = 0;
+		int maxElementsOffset = 0;
+		int numChunksOffset = 0;
+		int maxChunksOffset = 0;
+		int elementsPerChunk = 0;
+
+		[[nodiscard]] bool Overlaps(const int objectsOffset) const
+		{
+			const std::array<int, 4> offsets{ numElementsOffset, maxElementsOffset, numChunksOffset, maxChunksOffset };
+
+			return std::ranges::any_of(offsets, [objectsOffset](const int offset)
+			                           { return offset >= objectsOffset && offset < objectsOffset + 8; });
+		}
+	};
+
+	std::vector<CountOffsets> FindCountOffsets(const Process& process, const uint64_t gObjects)
+	{
+		constexpr int countSize = sizeof(int32_t);
+
+		std::vector<CountOffsets> found;
+
+		for (int maxChunksOffset = 0; maxChunksOffset < shiftedHeaderSize; maxChunksOffset += countSize)
+		{
+			const auto maxChunks = process.Read<int32_t>(gObjects + maxChunksOffset);
+
+			if (maxChunks <= 0 || maxChunks > maxChunkCount)
+				continue;
+
+			for (int maxElementsOffset = 0; maxElementsOffset < shiftedHeaderSize; maxElementsOffset += countSize)
+			{
+				const auto maxElements = ReadCount(process, gObjects + maxElementsOffset);
+
+				if (maxElementsOffset == maxChunksOffset || maxElements <= 0 || maxElements % maxChunks != 0)
+					continue;
+
+				const int32_t elementsPerChunk = maxElements / maxChunks;
+
+				if (!IsChunkSize(elementsPerChunk))
+					continue;
+
+				for (int numElementsOffset = 0; numElementsOffset < shiftedHeaderSize; numElementsOffset += countSize)
+				{
+					const auto numElements = ReadCount(process, gObjects + numElementsOffset);
+
+					if (numElementsOffset == maxElementsOffset || numElements < minimumObjectCount || numElements > std::min(maxElements, maxObjectCount))
+						continue;
+
+					for (int numChunksOffset = 0; numChunksOffset < shiftedHeaderSize; numChunksOffset += countSize)
+					{
+						const auto numChunks = ReadCount(process, gObjects + numChunksOffset);
+
+						if (numChunksOffset != maxChunksOffset && numChunks == ChunksFor(numElements, elementsPerChunk))
+							found.push_back({ numElements, numElementsOffset, maxElementsOffset, numChunksOffset, maxChunksOffset, elementsPerChunk });
+					}
+				}
+			}
+		}
+
+		std::ranges::stable_sort(found, std::ranges::greater{}, &CountOffsets::numElements);
+
+		return found;
+	}
+
+	bool AreChunksUsed(const Process& process, const uint64_t objectsAddress, const CountOffsets& counts)
+	{
+		const int32_t chunkCount = ChunksFor(counts.numElements, counts.elementsPerChunk);
+
+		for (int32_t chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++)
+		{
+			if (!PointerValidation::IsPlausiblePointer(ReadFirstChunk(process, objectsAddress + static_cast<uint64_t>(chunkIndex) * sizeof(uint64_t))))
+				return false;
+		}
+
+		return true;
+	}
+
+	std::optional<ObjectArrayLayout> DetectShiftedHeader(const Process& process, const uint64_t gObjects, const ObjectArrayLayout& layout)
+	{
+		const auto countOffsets = FindCountOffsets(process, gObjects);
+
+		if (countOffsets.empty())
+			return std::nullopt;
+
+		for (int objectsOffset = 0; objectsOffset < shiftedHeaderSize; objectsOffset += sizeof(uint64_t))
+		{
+			auto candidate = layout;
+			candidate.chunked = true;
+			candidate.inlineChunks = false;
+			candidate.objectsOffset = objectsOffset;
+
+			const auto objectsAddress = ReadObjectList(process, gObjects, candidate);
+			const auto firstChunk = ReadFirstChunk(process, objectsAddress);
+
+			if (!PointerValidation::IsPlausiblePointer(firstChunk) || !ObjectArrayDetection::DetectItemLayout(process, firstChunk + candidate.chunkPadding, candidate))
+				continue;
+
+			for (const auto& counts : countOffsets)
+			{
+				if (counts.Overlaps(objectsOffset) || !AreChunksUsed(process, objectsAddress, counts))
+					continue;
+
+				candidate.numElementsOffset = counts.numElementsOffset;
+				candidate.maxElementsOffset = counts.maxElementsOffset;
+				candidate.numChunksOffset = counts.numChunksOffset;
+				candidate.maxChunksOffset = counts.maxChunksOffset;
+				candidate.elementsPerChunk = counts.elementsPerChunk;
+
+				if (!HoldsObjects(process, gObjects, candidate))
+					continue;
+
+				Logger::Log(LogLevel::Info, "DETECTION", "The object array header is not the engine's: Objects +0x%X, NumElements +0x%X, MaxElements +0x%X, NumChunks +0x%X, MaxChunks +0x%X", candidate.objectsOffset,
+				            candidate.numElementsOffset, candidate.maxElementsOffset, candidate.numChunksOffset, candidate.maxChunksOffset);
+
+				return candidate;
+			}
+		}
+
+		return std::nullopt;
+	}
 }
 
 bool ObjectArrayDetection::HasImageVtable(const Process& process, const uint64_t objectAddress)
@@ -70,9 +237,8 @@ bool ObjectArrayDetection::DetectChunkedHeader(const Process& process, const uin
 					continue;
 
 				const int32_t elementsPerChunk = maxElements / maxChunks;
-				const bool isChunkSize = elementsPerChunk >= 0x400 && elementsPerChunk <= 0x100000 && elementsPerChunk % 0x400 == 0;
 
-				if (!isChunkSize || static_cast<int64_t>(numChunks) * elementsPerChunk < numElements)
+				if (!IsChunkSize(elementsPerChunk) || static_cast<int64_t>(numChunks) * elementsPerChunk < numElements)
 					continue;
 
 				layout.chunked = true;
@@ -296,10 +462,27 @@ bool ObjectArrayDetection::DetectObjectArray(const Process& process, const uint6
 	auto candidate = layout;
 
 	const auto firstItems = DetectArrayHeader(process, gObjects, candidate);
+	const bool itemsDetected = firstItems && DetectItemLayout(process, *firstItems, candidate);
+
+	if (itemsDetected && HoldsObjects(process, gObjects, candidate))
+	{
+		layout = candidate;
+		return true;
+	}
+
+	if (const auto shifted = DetectShiftedHeader(process, gObjects, layout))
+	{
+		layout = *shifted;
+		return true;
+	}
+
 	if (!firstItems)
 		return false;
 
-	if (!DetectItemLayout(process, *firstItems, candidate))
+	if (itemsDetected)
+		Logger::Log(LogLevel::Warning, "DETECTION", "The object array layout couldn't be confirmed: no real objects were read through it");
+
+	if (!itemsDetected)
 	{
 		Logger::Log(LogLevel::Warning, "DETECTION", "Could not detect the FUObjectItem layout; keeping stride 0x%X with UObject* at +0x%X", candidate.itemStride,
 		            candidate.objectPointerOffset);
