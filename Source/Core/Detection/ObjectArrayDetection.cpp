@@ -191,7 +191,6 @@ bool ObjectArrayDetection::DetectFlatHeader(const Process& process, const uint64
 
 bool ObjectArrayDetection::DetectItemLayout(const Process& process, const uint64_t firstItems, ObjectArrayLayout& layout)
 {
-	constexpr int packedStride = 32;
 	constexpr int largestStride = 40;
 
 	std::vector<uint8_t> items(static_cast<size_t>(itemSampleCount) * largestStride);
@@ -211,6 +210,7 @@ bool ObjectArrayDetection::DetectItemLayout(const Process& process, const uint64
 		int validRun = 0;
 		int stride = 0;
 		int objectOffset = 0;
+		bool packed = false;
 	};
 
 	std::optional<Candidate> best;
@@ -244,32 +244,32 @@ bool ObjectArrayDetection::DetectItemLayout(const Process& process, const uint64
 	}
 
 	auto packedLayout = layout;
-	packedLayout.itemStride = packedStride;
 	packedLayout.packedItems = true;
 
-	int packedHits = 0;
-	int rawHits = 0;
-
-	for (int index = 0; index < itemSampleCount; index++)
+	for (const int stride : { 24, 32, 40 })
 	{
-		const size_t itemOffset = static_cast<size_t>(index) * packedStride;
+		packedLayout.itemStride = stride;
 
-		if (HasImageVtable(process, ObjectArray::DecodeItem(items.data() + itemOffset, packedLayout)))
-			packedHits++;
+		int packedHits = 0;
 
-		if (HasImageVtable(process, pointerAt(itemOffset + 8)))
-			rawHits++;
+		for (int index = 0; index < itemSampleCount; index++)
+		{
+			const auto itemOffset = static_cast<size_t>(index) * stride;
+
+			if (HasImageVtable(process, ObjectArray::DecodeItem(items.data() + itemOffset, packedLayout)))
+				packedHits++;
+		}
+
+		if (packedHits >= 4 && (!best || packedHits > best->vtableHits))
+			best = Candidate{ packedHits, itemSampleCount, stride, 8, true };
 	}
-
-	if (packedHits >= 4 && (!best || packedHits > best->vtableHits))
-		best = Candidate{ packedHits, itemSampleCount, packedStride, 8 };
 
 	if (!best || best->validRun < 4)
 		return false;
 
 	layout.itemStride = best->stride;
 	layout.objectPointerOffset = best->objectOffset;
-	layout.packedItems = best->stride == packedStride && best->objectOffset == 8 && packedHits >= 4 && packedHits > rawHits;
+	layout.packedItems = best->packed;
 
 	return true;
 }
