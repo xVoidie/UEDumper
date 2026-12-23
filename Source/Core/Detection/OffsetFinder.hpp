@@ -37,6 +37,8 @@ namespace OffsetFinder
 
 	[[nodiscard]] GlobalsSearch FindGlobals(const Process& process, const Decryption* decryption, bool findGNames, bool findGObjects, uint64_t knownGNames, uint64_t knownGObjects);
 
+	[[nodiscard]] std::optional<GlobalsSearch> FindOnProvider(const Process& process, const EngineConfig& config, const Decryption* decryption);
+
 	[[nodiscard]] GlobalsSearch FindEngineOffsets(Engine& engine, bool findGWorld, bool findGEngine, bool findDrawTransition, bool findWorldSignificanceManagers);
 
 	[[nodiscard]] std::vector<std::pair<uint64_t, uint64_t>> SignificanceMapWorlds(Engine& engine, uint64_t mapAddress);

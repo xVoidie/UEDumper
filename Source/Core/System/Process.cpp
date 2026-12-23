@@ -198,6 +198,11 @@ void Process::Prefetch(const std::span<const uint64_t> addresses, const size_t s
 		provider->Prefetch(processId, addresses, size);
 }
 
+std::optional<ProviderOffsets> Process::FindOffsetsOnProvider() const
+{
+	return provider ? provider->FindOffsets(processId) : std::nullopt;
+}
+
 void Process::HoldProviderPages() const
 {
 	if (provider)

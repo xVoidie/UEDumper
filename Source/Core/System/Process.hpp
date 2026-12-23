@@ -29,6 +29,22 @@ struct MemoryRegion
 	std::string path;
 };
 
+struct ProviderOffset
+{
+	std::string name;
+	std::string module;
+	uint64_t rva = 0;
+	int vtableIndex = -1;
+	std::string method;
+};
+
+struct ProviderOffsets
+{
+	std::string engineVersion;
+	std::vector<ProviderOffset> found;
+	std::vector<std::string> failures;
+};
+
 struct RunningProcess
 {
 	uint32_t processId = 0;
@@ -97,6 +113,8 @@ public:
 	void BeginReadCache() const;
 
 	void EndReadCache() const;
+
+	std::optional<ProviderOffsets> FindOffsetsOnProvider() const;
 
 	void HoldProviderPages() const;
 

@@ -16,7 +16,7 @@ UEDumper connects when it first needs the process list or attaches. If the conne
 Run the provider on the machine that has the DMA card, next to UEDumper, and implement the requests with your DMA library (for example MemProcFS: `VMMDLL_PidList` for the process list, `VMMDLL_Map_GetModule` for modules, `VMMDLL_Map_GetVad` for regions, `VMMDLL_Scatter_*` for reads). The game runs on the other machine, and UEDumper never touches it directly.
 
 - Reads arrive in batches (see [Read](#0x06-read)), which map directly onto scatter reads.
-- UEDumper caches 4 KB pages for 100 ms, so most small reads never reach the provider.
+- UEDumper caches 4 KB pages for 100 ms, so most small reads never reach the provider. While it searches for offsets or dumps, it keeps the pages until it is done and reads the 64 KB block around a missing page.
 - If writing is unsafe or unwanted, leave the Write capability off: the live editor then shows values but can't change them.
 - If you can't get an image size, return `0` from Attach and UEDumper reads it from the PE header.
 
@@ -64,13 +64,14 @@ Response body:
 | Field | Type | Meaning |
 |---|---|---|
 | version | `u32` | the protocol version the provider speaks (`1`) |
-| capabilities | `u32` | bit 0: Modules, bit 1: Regions, bit 2: Write |
+| capabilities | `u32` | bit 0: Modules, bit 1: Regions, bit 2: Write, bit 3: Find offsets |
 
 Process listing, Attach and Read are required. For a missing capability UEDumper falls back as follows:
 
 - **No Modules:** the module list holds only the main module.
 - **No Regions:** the data scan for GObjects and GNames covers only the main module.
 - **No Write:** live editor edits fail.
+- **No Find offsets:** UEDumper searches for the offsets itself.
 
 ### 0x02 List processes
 
@@ -141,6 +142,34 @@ The response status is `0` even when some entries fail. Failures are reported pe
 Request body: `u64 address`, `u32 size`, then `size` bytes.
 
 Response body: empty. Status `0` when every byte was written, otherwise an error code.
+
+### 0x08 Find offsets
+
+Lets the provider search for the engine's offsets where the game runs, which is much faster than reading the game's module over a slow connection. UEDumper still detects the layouts and member offsets itself. It searches on its own when the request fails, when GNames or GObjects is missing from the response, or when the game uses a decryption script.
+
+Request body: empty.
+
+Response body:
+
+| Field | Type | Meaning |
+|---|---|---|
+| engine version | string | e.g. `4.27`, or empty if it isn't known |
+| found count | `u32` | followed by that many found offsets |
+| failure count | `u32` | followed by that many strings, `<name>: <reason>` |
+
+Per found offset:
+
+| Field | Type | Meaning |
+|---|---|---|
+| name | string | `GNames`, `GObjects`, `ProcessEvent`, `GWorld`, `GEngine`, `DrawTransition` or `WorldSignificanceManagers`; others are ignored |
+| module | string | the module it is in, or empty for the main module |
+| RVA | `u64` | offset from the module's base |
+| vtable index | `i32` | for `ProcessEvent` and `DrawTransition`, otherwise `-1` |
+| method | string | how it was found, shown to the user |
+
+## Android games
+
+[Dumpspace-Gadget](https://github.com/Dumpspace-Remakes/Dumpspace-Gadget) is a provider that runs inside an Android game and supports every request above. Forward a port to it with `adb` and use that port as the provider.
 
 ## Example providers
 

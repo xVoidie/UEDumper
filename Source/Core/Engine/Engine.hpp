@@ -23,7 +23,7 @@ class UClass;
 class Engine
 {
 public:
-	static std::expected<std::unique_ptr<Engine>, std::string> Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption = nullptr);
+	static std::expected<std::unique_ptr<Engine>, std::string> Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption = nullptr, std::optional<OffsetFinder::GlobalsSearch> providerSearch = std::nullopt);
 
 	Engine(const Engine&) = delete;
 

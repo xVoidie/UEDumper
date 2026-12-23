@@ -1867,11 +1867,47 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindEngineOffsets(Engine& engine, cons
 	return search;
 }
 
+std::optional<OffsetFinder::GlobalsSearch> OffsetFinder::FindOnProvider(const Process& process, const EngineConfig& config, const Decryption* decryption)
+{
+	constexpr std::array<std::string_view, 7> usedOffsets{ "GNames", "GObjects", "ProcessEvent", "GWorld", "GEngine", "DrawTransition", "WorldSignificanceManagers" };
+
+	if (!config.autoVersion || (decryption && !decryption->HookNames().empty()))
+		return std::nullopt;
+
+	const auto offsets = process.FindOffsetsOnProvider();
+	if (!offsets)
+		return std::nullopt;
+
+	GlobalsSearch search;
+	search.version = ParseEngineVersion(offsets->engineVersion);
+
+	for (const auto& found : offsets->found)
+	{
+		if (std::ranges::contains(usedOffsets, found.name) && !config.IsOffsetIgnored(found.name))
+			search.found.push_back({ found.name, found.rva, found.method, found.vtableIndex, found.module });
+	}
+
+	for (const auto& failure : offsets->failures)
+	{
+		const auto name = failure.substr(0, failure.find(':'));
+
+		if (std::ranges::contains(usedOffsets, name) && !config.IsOffsetIgnored(name))
+			search.failures.push_back(failure);
+	}
+
+	const bool foundGlobals = std::ranges::contains(search.found, "GNames", &FoundOffset::name) && std::ranges::contains(search.found, "GObjects", &FoundOffset::name);
+
+	const bool unknownVersion = !offsets->engineVersion.empty() && !search.version;
+
+	if (!foundGlobals || unknownVersion)
+		return std::nullopt;
+
+	return search;
+}
+
 OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const EngineConfig& config, const std::shared_ptr<Decryption>& decryption)
 {
 	const ProviderPageHold pageHold(process);
-
-	auto search = FindGlobals(process, decryption.get(), !config.IsOffsetIgnored("GNames"), !config.IsOffsetIgnored("GObjects"), 0, 0);
 
 	auto engineConfig = config;
 
@@ -1883,6 +1919,10 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 		              { return !std::ranges::contains(hookNames, entry.first); });
 	}
 
+	const auto providerSearch = FindOnProvider(process, config, decryption.get());
+
+	auto search = providerSearch ? GlobalsSearch{} : FindGlobals(process, decryption.get(), !config.IsOffsetIgnored("GNames"), !config.IsOffsetIgnored("GObjects"), 0, 0);
+
 	for (const auto& found : search.found)
 	{
 		Logger::Log(LogLevel::Info, "FINDER", "Found %s at RVA 0x%llX (%s)", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str());
@@ -1893,8 +1933,12 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 	for (const auto& failure : search.failures)
 		Logger::Log(LogLevel::Warning, "FINDER", "Not found: %s", failure.c_str());
 
-	std::erase_if(engineConfig.offsets, [](const OffsetLocation& offset)
-	              { return !offset.ignored && (offset.name == "GWorld" || offset.name == "GEngine" || offset.name == "ProcessEvent" || offset.name == "DrawTransition" || offset.name == "WorldSignificanceManagers"); });
+	std::erase_if(engineConfig.offsets, [foundByProvider = providerSearch.has_value()](const OffsetLocation& offset)
+	              {
+		              const bool isProviderGlobal = foundByProvider && (offset.name == "GNames" || offset.name == "GObjects");
+		              const bool isEngineOffset = offset.name == "GWorld" || offset.name == "GEngine" || offset.name == "ProcessEvent" || offset.name == "DrawTransition" || offset.name == "WorldSignificanceManagers";
+
+		              return !offset.ignored && (isProviderGlobal || isEngineOffset); });
 
 	engineConfig.detectionDone = false;
 
@@ -1904,7 +1948,7 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 	if (!config.IsOffsetIgnored("DrawTransition"))
 		engineConfig.drawTransitionIndex = -1;
 
-	auto engine = Engine::Create(process, engineConfig, decryption);
+	auto engine = Engine::Create(process, engineConfig, decryption, providerSearch);
 
 	if (!engine)
 	{

@@ -25,6 +25,7 @@ namespace
 	constexpr uint32_t modulesCapability = 1 << 0;
 	constexpr uint32_t regionsCapability = 1 << 1;
 	constexpr uint32_t writeCapability = 1 << 2;
+	constexpr uint32_t findOffsetsCapability = 1 << 3;
 
 	constexpr uint8_t helloOpcode = 0x01;
 	constexpr uint8_t listProcessesOpcode = 0x02;
@@ -33,6 +34,7 @@ namespace
 	constexpr uint8_t regionsOpcode = 0x05;
 	constexpr uint8_t readOpcode = 0x06;
 	constexpr uint8_t writeOpcode = 0x07;
+	constexpr uint8_t findOffsetsOpcode = 0x08;
 
 	constexpr uint8_t okStatus = 0;
 	constexpr uint8_t notFoundStatus = 1;
@@ -42,6 +44,7 @@ namespace
 	constexpr uint64_t pageSize = 0x1000;
 	constexpr uint64_t pageMask = ~(pageSize - 1);
 	constexpr size_t maximumCachedPages = 32768;
+	constexpr uint64_t readAheadSize = 0x10000;
 	constexpr size_t uncachedReadSize = 0x10000;
 	constexpr size_t pagesPerBatch = 1024;
 	constexpr uint32_t maximumResponseSize = 0x40000000;
@@ -210,6 +213,7 @@ namespace
 		case regionsOpcode: return "Regions";
 		case readOpcode: return "Read";
 		case writeOpcode: return "Write";
+		case findOffsetsOpcode: return "Find offsets";
 		default: return "an unknown request";
 		}
 	}
@@ -340,8 +344,9 @@ bool MemoryProvider::Connect()
 	}
 
 	Logger::Log(
-	    LogLevel::Info, "MEMORY", "Connected to the memory provider at %s:%u (modules %s, regions %s, write %s)", host.c_str(), port,
-	    capabilities & modulesCapability ? "yes" : "no", capabilities & regionsCapability ? "yes" : "no", capabilities & writeCapability ? "yes" : "no");
+	    LogLevel::Info, "MEMORY", "Connected to the memory provider at %s:%u (modules %s, regions %s, write %s, finds offsets %s)", host.c_str(), port,
+	    capabilities & modulesCapability ? "yes" : "no", capabilities & regionsCapability ? "yes" : "no", capabilities & writeCapability ? "yes" : "no",
+	    capabilities & findOffsetsCapability ? "yes" : "no");
 
 	reportedFailure = false;
 	return true;
@@ -563,6 +568,47 @@ std::optional<std::vector<MemoryRegion>> MemoryProvider::Regions(const uint32_t 
 	return regions;
 }
 
+std::optional<ProviderOffsets> MemoryProvider::FindOffsets(const uint32_t processId)
+{
+	std::lock_guard lock(mutex);
+
+	if (!Connect() || !(capabilities & findOffsetsCapability))
+		return std::nullopt;
+
+	const auto response = Call(findOffsetsOpcode, {}, processId);
+	if (!response || response->status != okStatus)
+		return std::nullopt;
+
+	ByteReader reader(response->body);
+
+	ProviderOffsets offsets;
+	offsets.engineVersion = reader.String();
+
+	const auto foundCount = reader.Get<uint32_t>();
+
+	for (uint32_t index = 0; index < foundCount && !reader.Failed(); index++)
+	{
+		ProviderOffset found;
+		found.name = reader.String();
+		found.module = reader.String();
+		found.rva = reader.Get<uint64_t>();
+		found.vtableIndex = reader.Get<int32_t>();
+		found.method = reader.String();
+
+		offsets.found.push_back(std::move(found));
+	}
+
+	const auto failureCount = reader.Get<uint32_t>();
+
+	for (uint32_t index = 0; index < failureCount && !reader.Failed(); index++)
+		offsets.failures.push_back(reader.String());
+
+	if (reader.Failed())
+		return std::nullopt;
+
+	return offsets;
+}
+
 std::optional<std::vector<std::optional<std::vector<std::byte>>>> MemoryProvider::ReadEntries(const uint32_t processId, const std::vector<ReadEntry>& entries)
 {
 	ByteWriter request;
@@ -761,12 +807,23 @@ bool MemoryProvider::Read(const uint32_t processId, const uint64_t address, void
 
 	std::vector<ReadEntry> missingPages;
 
-	for (uint64_t page = firstPage; page <= lastPage; page += pageSize)
+	const auto addMissingPages = [&](const uint64_t first, const uint64_t last)
 	{
-		const auto cached = pages.find(page);
+		for (uint64_t page = first; page <= last; page += pageSize)
+		{
+			const auto cached = pages.find(page);
 
-		if (cached == pages.end() || !IsFresh(cached->second, now))
-			missingPages.push_back({ page, static_cast<uint32_t>(pageSize) });
+			if (cached == pages.end() || !IsFresh(cached->second, now))
+				missingPages.push_back({ page, static_cast<uint32_t>(pageSize) });
+		}
+	};
+
+	addMissingPages(firstPage, lastPage);
+
+	if (!missingPages.empty() && pageHoldDepth > 0)
+	{
+		missingPages.clear();
+		addMissingPages(firstPage & ~(readAheadSize - 1), lastPage | (readAheadSize - pageSize));
 	}
 
 	if (!missingPages.empty())

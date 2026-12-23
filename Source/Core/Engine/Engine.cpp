@@ -108,15 +108,21 @@ std::optional<uint64_t> Engine::ResolveGlobal(const Process& process, const Engi
 	return decryption ? decryption->Apply(point, *location, *location) : *location;
 }
 
-std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption)
+std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(
+    const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption, std::optional<OffsetFinder::GlobalsSearch> providerSearch)
 {
 	const ProviderPageHold pageHold(process);
+
+	const bool missesGlobals = !IsOffsetSet(config, "GNames") || !IsOffsetSet(config, "GObjects");
+
+	if (!providerSearch && missesGlobals && !(config.autoVersion && config.detectionDone))
+		providerSearch = OffsetFinder::FindOnProvider(process, config, decryption.get());
 
 	const bool reuseDetection = config.autoVersion && config.detectionDone;
 
 	if (config.autoVersion && !reuseDetection)
 	{
-		const auto version = VersionDetection::Run(process);
+		const auto version = providerSearch && providerSearch->version ? std::expected<EngineVersion, std::string>(*providerSearch->version) : VersionDetection::Run(process);
 
 		config.versionFound = version.has_value();
 
@@ -140,10 +146,24 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 			Logger::Log(LogLevel::Info, "DETECTION", "Detected Unreal Engine %s in the game", std::string(EngineVersionName(config.version)).c_str());
 	}
 
+	std::vector<OffsetFinder::FoundOffset> foundOffsets;
+
+	if (providerSearch)
+	{
+		for (const auto& found : providerSearch->found)
+		{
+			if (IsOffsetSet(config, found.name))
+				continue;
+
+			Logger::Log(LogLevel::Info, "FINDER", "Found %s at RVA 0x%llX (%s), searched by the memory provider", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str());
+
+			OffsetFinder::Apply(config, found);
+			foundOffsets.push_back(found);
+		}
+	}
+
 	const bool findGNames = !IsOffsetSet(config, "GNames") && !config.IsOffsetIgnored("GNames");
 	const bool findGObjects = !IsOffsetSet(config, "GObjects") && !config.IsOffsetIgnored("GObjects");
-
-	std::vector<OffsetFinder::FoundOffset> foundOffsets;
 
 	if (findGNames || findGObjects)
 	{
@@ -395,7 +415,16 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 	OffsetFinder::GlobalsSearch engineSearch;
 
-	if (!reuseDetection && !IsOffsetSet(engineConfig, "ProcessEvent") && !engineConfig.IsOffsetIgnored("ProcessEvent"))
+	const auto failedOnProvider = [&providerSearch](const std::string_view name)
+	{
+		return providerSearch && std::ranges::any_of(providerSearch->failures, [name](const std::string& failure)
+		                                             { return failure.starts_with(std::string(name) + ":"); });
+	};
+
+	if (providerSearch)
+		engineSearch.failures = providerSearch->failures;
+
+	if (!reuseDetection && !IsOffsetSet(engineConfig, "ProcessEvent") && !engineConfig.IsOffsetIgnored("ProcessEvent") && !failedOnProvider("ProcessEvent"))
 	{
 		const auto function = ProcessEventDetection::FunctionAt(*engine, engine->processEventIndex);
 
@@ -405,12 +434,12 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 			engineSearch.failures.emplace_back("ProcessEvent: its UObject vtable index wasn't found");
 	}
 
-	const bool findGWorld = !reuseDetection && !IsOffsetSet(engineConfig, "GWorld") && !engineConfig.IsOffsetIgnored("GWorld");
-	const bool findGEngine = !reuseDetection && !IsOffsetSet(engineConfig, "GEngine") && !engineConfig.IsOffsetIgnored("GEngine");
-	const bool findDrawTransition = !reuseDetection && !engineConfig.IsOffsetIgnored("DrawTransition") && (!IsOffsetSet(engineConfig, "DrawTransition") || engineConfig.drawTransitionIndex < 0);
+	const bool findGWorld = !reuseDetection && !IsOffsetSet(engineConfig, "GWorld") && !engineConfig.IsOffsetIgnored("GWorld") && !failedOnProvider("GWorld");
+	const bool findGEngine = !reuseDetection && !IsOffsetSet(engineConfig, "GEngine") && !engineConfig.IsOffsetIgnored("GEngine") && !failedOnProvider("GEngine");
+	const bool findDrawTransition = !reuseDetection && !engineConfig.IsOffsetIgnored("DrawTransition") && !failedOnProvider("DrawTransition") && (!IsOffsetSet(engineConfig, "DrawTransition") || engineConfig.drawTransitionIndex < 0);
 
 	const bool findWorldSignificanceManagers =
-	    !reuseDetection && !IsOffsetSet(engineConfig, "WorldSignificanceManagers") && !engineConfig.IsOffsetIgnored("WorldSignificanceManagers");
+	    !reuseDetection && !IsOffsetSet(engineConfig, "WorldSignificanceManagers") && !engineConfig.IsOffsetIgnored("WorldSignificanceManagers") && !failedOnProvider("WorldSignificanceManagers");
 
 	auto offsetsSearch = OffsetFinder::FindEngineOffsets(*engine, findGWorld, findGEngine, findDrawTransition, findWorldSignificanceManagers);
 

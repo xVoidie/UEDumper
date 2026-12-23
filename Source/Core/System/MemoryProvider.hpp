@@ -44,6 +44,8 @@ public:
 
 	[[nodiscard]] std::optional<std::vector<MemoryRegion>> Regions(uint32_t processId);
 
+	[[nodiscard]] std::optional<ProviderOffsets> FindOffsets(uint32_t processId);
+
 	bool Read(uint32_t processId, uint64_t address, void* buffer, size_t size);
 
 	void HoldPages();
