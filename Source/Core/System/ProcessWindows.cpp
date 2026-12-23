@@ -66,6 +66,21 @@ namespace
 		return ReadProcessMemory(process, reinterpret_cast<LPCVOID>(address), buffer, size, &bytesRead) &&
 		       bytesRead == size;
 	}
+
+	size_t ReadWorkingSet(const DWORD processId)
+	{
+		const HANDLE openedProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
+		if (!openedProcess)
+			return 0;
+
+		PROCESS_MEMORY_COUNTERS counters{};
+		counters.cb = sizeof(counters);
+
+		const bool measured = K32GetProcessMemoryInfo(openedProcess, &counters, sizeof(counters));
+		CloseHandle(openedProcess);
+
+		return measured ? counters.WorkingSetSize : 0;
+	}
 }
 
 std::vector<RunningProcess> Process::NativeList()
@@ -103,15 +118,26 @@ uint32_t Process::NativeFind(const std::string& processName)
 {
 	const auto wantedLower = ToLower(processName);
 
+	uint32_t foundProcessId = 0;
+	size_t foundWorkingSet = 0;
+
 	for (const auto& process : List())
 	{
 		const auto candidateLower = ToLower(process.name);
 
-		if (candidateLower == wantedLower || candidateLower == wantedLower + ".exe")
-			return process.processId;
+		if (candidateLower != wantedLower && candidateLower != wantedLower + ".exe")
+			continue;
+
+		const size_t workingSet = ReadWorkingSet(process.processId);
+
+		if (!foundProcessId || workingSet > foundWorkingSet)
+		{
+			foundProcessId = process.processId;
+			foundWorkingSet = workingSet;
+		}
 	}
 
-	return 0;
+	return foundProcessId;
 }
 
 std::expected<Process, AttachError> Process::NativeAttach(const uint32_t processId)
