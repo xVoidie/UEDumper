@@ -30,6 +30,7 @@ namespace
 	constexpr size_t propertySampleCount = 96;
 	constexpr size_t propertyOwnerScanLimit = 120000;
 	constexpr int subclassSearchRange = 0x30;
+	constexpr int objectIndexReach = 0x100;
 	constexpr int structLayoutReach = 0x200;
 	constexpr int fieldLayoutReach = 0x100;
 	constexpr int fieldClassNameReach = 0x40;
@@ -315,7 +316,7 @@ namespace
 		{
 			const int classOffset = offsets.object.classPrivate;
 
-			for (int candidate = pointerSize; candidate < 0x40; candidate += 4)
+			for (int candidate = pointerSize; candidate < objectIndexReach; candidate += 4)
 			{
 				if (candidate >= classOffset && candidate < classOffset + pointerSize)
 					continue;
