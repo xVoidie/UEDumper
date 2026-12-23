@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -45,6 +46,12 @@ public:
 
 	bool Read(uint32_t processId, uint64_t address, void* buffer, size_t size);
 
+	void HoldPages();
+
+	void ReleasePages();
+
+	void Prefetch(uint32_t processId, std::span<const uint64_t> addresses, size_t size);
+
 	bool Write(uint32_t processId, uint64_t address, const void* buffer, size_t size);
 
 private:
@@ -60,7 +67,7 @@ private:
 	{
 		std::array<std::byte, 0x1000> bytes{};
 		bool readable = false;
-		Clock::time_point readTime;
+		Clock::time_point expiryTime;
 	};
 
 	struct ReadEntry
@@ -81,6 +88,10 @@ private:
 
 	std::optional<std::vector<std::optional<std::vector<std::byte>>>> ReadEntries(uint32_t processId, const std::vector<ReadEntry>& entries);
 
+	[[nodiscard]] bool IsFresh(const CachedPage& page, Clock::time_point now) const;
+
+	void LoadPages(uint32_t processId, const std::vector<ReadEntry>& missingPages, Clock::duration lifetime);
+
 	bool ReadUncached(uint32_t processId, uint64_t address, std::byte* buffer, size_t size);
 
 	std::string host;
@@ -90,5 +101,6 @@ private:
 	uint32_t attachedProcessId = 0;
 	bool reportedFailure = false;
 	std::unordered_map<uint64_t, CachedPage> pages;
+	int pageHoldDepth = 0;
 	std::mutex mutex;
 };

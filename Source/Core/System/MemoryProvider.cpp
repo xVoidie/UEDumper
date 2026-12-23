@@ -41,11 +41,12 @@ namespace
 
 	constexpr uint64_t pageSize = 0x1000;
 	constexpr uint64_t pageMask = ~(pageSize - 1);
-	constexpr size_t maximumCachedPages = 16384;
+	constexpr size_t maximumCachedPages = 32768;
 	constexpr size_t uncachedReadSize = 0x10000;
 	constexpr size_t pagesPerBatch = 1024;
 	constexpr uint32_t maximumResponseSize = 0x40000000;
 	constexpr auto pageLifetime = std::chrono::milliseconds(100);
+	constexpr auto prefetchedPageLifetime = std::chrono::seconds(2);
 
 #if UEDUMPER_WINDOWS
 	constexpr int sendFlags = 0;
@@ -654,6 +655,94 @@ bool MemoryProvider::ReadUncached(const uint32_t processId, const uint64_t addre
 	return complete;
 }
 
+void MemoryProvider::LoadPages(const uint32_t processId, const std::vector<ReadEntry>& missingPages, const Clock::duration lifetime)
+{
+	const auto results = ReadEntries(processId, missingPages);
+	const auto expiryTime = Clock::now() + lifetime;
+
+	for (size_t index = 0; index < missingPages.size(); index++)
+	{
+		auto& page = pages[missingPages[index].address];
+		const auto& result = results ? (*results)[index] : std::nullopt;
+
+		page.readable = result.has_value();
+		page.expiryTime = expiryTime;
+
+		if (result)
+			std::memcpy(page.bytes.data(), result->data(), pageSize);
+	}
+}
+
+void MemoryProvider::HoldPages()
+{
+	std::lock_guard lock(mutex);
+
+	if (pageHoldDepth++ == 0)
+		pages.clear();
+}
+
+void MemoryProvider::ReleasePages()
+{
+	std::lock_guard lock(mutex);
+
+	pageHoldDepth--;
+}
+
+bool MemoryProvider::IsFresh(const CachedPage& page, const Clock::time_point now) const
+{
+	return pageHoldDepth > 0 || now <= page.expiryTime;
+}
+
+void MemoryProvider::Prefetch(const uint32_t processId, const std::span<const uint64_t> addresses, const size_t size)
+{
+	if (size == 0)
+		return;
+
+	std::lock_guard lock(mutex);
+
+	const auto now = Clock::now();
+
+	std::vector<uint64_t> wantedPages;
+
+	for (const uint64_t address : addresses)
+	{
+		if (address == 0 || address + size < address)
+			continue;
+
+		for (uint64_t page = address & pageMask; page < address + size; page += pageSize)
+			wantedPages.push_back(page);
+	}
+
+	std::ranges::sort(wantedPages);
+
+	const auto duplicates = std::ranges::unique(wantedPages);
+	wantedPages.erase(duplicates.begin(), duplicates.end());
+
+	std::vector<ReadEntry> missingPages;
+
+	for (const uint64_t page : wantedPages)
+	{
+		const auto cached = pages.find(page);
+
+		if (cached == pages.end() || !IsFresh(cached->second, now))
+			missingPages.push_back({ page, static_cast<uint32_t>(pageSize) });
+	}
+
+	if (missingPages.size() > maximumCachedPages)
+		missingPages.resize(maximumCachedPages);
+
+	if (pages.size() + missingPages.size() > maximumCachedPages)
+		pages.clear();
+
+	for (size_t first = 0; first < missingPages.size(); first += pagesPerBatch)
+	{
+		const auto batchBegin = missingPages.begin() + static_cast<std::ptrdiff_t>(first);
+		const auto batchSize = static_cast<std::ptrdiff_t>(std::min(pagesPerBatch, missingPages.size() - first));
+
+		LoadPages(processId, { batchBegin, batchBegin + batchSize }, prefetchedPageLifetime);
+	}
+}
+
 bool MemoryProvider::Read(const uint32_t processId, const uint64_t address, void* buffer, const size_t size)
 {
 	if (size == 0)
@@ -676,7 +765,7 @@ bool MemoryProvider::Read(const uint32_t processId, const uint64_t address, void
 	{
 		const auto cached = pages.find(page);
 
-		if (cached == pages.end() || now - cached->second.readTime > pageLifetime)
+		if (cached == pages.end() || !IsFresh(cached->second, now))
 			missingPages.push_back({ page, static_cast<uint32_t>(pageSize) });
 	}
 
@@ -685,19 +774,7 @@ bool MemoryProvider::Read(const uint32_t processId, const uint64_t address, void
 		if (pages.size() + missingPages.size() > maximumCachedPages)
 			pages.clear();
 
-		const auto results = ReadEntries(processId, missingPages);
-
-		for (size_t index = 0; index < missingPages.size(); index++)
-		{
-			auto& page = pages[missingPages[index].address];
-			const auto& result = results ? (*results)[index] : std::nullopt;
-
-			page.readable = result.has_value();
-			page.readTime = now;
-
-			if (result)
-				std::memcpy(page.bytes.data(), result->data(), pageSize);
-		}
+		LoadPages(processId, missingPages, pageLifetime);
 	}
 
 	bool complete = true;

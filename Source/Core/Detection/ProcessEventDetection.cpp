@@ -4,6 +4,7 @@
 #include "Core/Engine/Engine.hpp"
 #include "Core/Objects/UFunction.hpp"
 #include "Core/Objects/UObject.hpp"
+#include "Core/System/Arm64Code.hpp"
 #include "Core/System/PatternScanner.hpp"
 
 #include <capstone/capstone.h>
@@ -652,8 +653,22 @@ namespace
 		return index;
 	}
 
+	bool HasFlagTest(const Process& process, const std::span<const uint8_t> code, const int flagsOffset, const uint32_t mask)
+	{
+		return process.IsArm64() ? Arm64Code::TestsMemberFlag(code, flagsOffset, mask) : HasFlagTest(code, flagsOffset, mask);
+	}
+
 	uint64_t ResolveJumpThunk(const Process& process, const uint64_t function)
 	{
+		if (process.IsArm64())
+		{
+			std::array<uint8_t, 5 * Arm64Code::instructionSize> thunk{};
+			process.Read(function, thunk.data(), thunk.size());
+
+			return Arm64Code::ResolveThunk(thunk, function, [&process](const uint64_t address)
+			                               { return process.Read<uint64_t>(address); });
+		}
+
 		std::array<uint8_t, 5> jump{};
 		process.Read(function, jump.data(), jump.size());
 
@@ -694,7 +709,7 @@ std::optional<int> ProcessEventDetection::FindIndex(Engine& engine)
 
 		const std::span<const uint8_t> functionCode(code);
 
-		if (HasFlagTest(functionCode.first(nativeCheckRange), flagsOffset, nativeFlag) && HasFlagTest(functionCode, flagsOffset, hasOutParmsFlag))
+		if (HasFlagTest(process, functionCode.first(nativeCheckRange), flagsOffset, nativeFlag) && HasFlagTest(process, functionCode, flagsOffset, hasOutParmsFlag))
 		{
 			Logger::Log(LogLevel::Info, "DETECTION", "ProcessEvent is at vtable index 0x%X, function at 0x%llX", index, static_cast<unsigned long long>(function));
 			return index;
@@ -705,6 +720,12 @@ std::optional<int> ProcessEventDetection::FindIndex(Engine& engine)
 	{
 		return FunctionAt(engine, slot);
 	};
+
+	if (process.IsArm64())
+	{
+		Logger::Log(LogLevel::Warning, "DETECTION", "Could not find the ProcessEvent vtable index. Set Engine.ProcessEventIndex in the engine config.");
+		return std::nullopt;
+	}
 
 	if (const auto index = FindIndexThroughCallByName(engine, functionAt, true))
 		return index;

@@ -18,6 +18,7 @@ namespace
 {
 	constexpr int itemSampleCount = 128;
 	constexpr int objectSampleCount = 2048;
+	constexpr size_t sampledObjectSize = 0x40;
 	constexpr int maxObjectCount = 5000000;
 	constexpr int flatSampleCount = 24;
 	constexpr int maxChunkCount = 2048;
@@ -355,11 +356,22 @@ bool ObjectArrayDetection::DetectFlatHeader(const Process& process, const uint64
 	return true;
 }
 
+std::vector<uint64_t> ObjectArrayDetection::ReadItemPointers(const Process& process, const uint64_t firstItems)
+{
+	std::vector<uint64_t> values(itemSampleSize / sizeof(uint64_t));
+	process.Read(firstItems, values.data(), itemSampleSize);
+
+	std::erase_if(values, [&process](const uint64_t value)
+	              { return !PointerValidation::IsPlausiblePointer(value) || process.IsInsideGameModule(value); });
+
+	return values;
+}
+
 bool ObjectArrayDetection::DetectItemLayout(const Process& process, const uint64_t firstItems, ObjectArrayLayout& layout)
 {
-	constexpr int largestStride = 40;
+	process.Prefetch(ReadItemPointers(process, firstItems), sizeof(uint64_t));
 
-	std::vector<uint8_t> items(static_cast<size_t>(itemSampleCount) * largestStride);
+	std::vector<uint8_t> items(itemSampleSize);
 	process.Read(firstItems, items.data(), items.size());
 
 	const auto pointerAt = [&](const size_t byteOffset)
@@ -511,10 +523,8 @@ std::vector<uint64_t> ObjectArrayDetection::SampleObjects(const Process& process
 	const int sampleCount = std::min(numElements, objectSampleCount);
 	const size_t itemReadSize = std::max<size_t>({ static_cast<size_t>(layout.itemStride), static_cast<size_t>(layout.objectPointerOffset) + 8, 12 });
 
-	std::vector<uint8_t> item(itemReadSize);
-
-	std::vector<uint64_t> objects;
-	objects.reserve(static_cast<size_t>(sampleCount));
+	std::vector<uint64_t> itemAddresses;
+	itemAddresses.reserve(static_cast<size_t>(sampleCount));
 
 	for (int sample = 0; sample < sampleCount; sample++)
 	{
@@ -531,6 +541,18 @@ std::vector<uint64_t> ObjectArrayDetection::SampleObjects(const Process& process
 			itemAddress = chunk + layout.chunkPadding + static_cast<uint64_t>(index % layout.elementsPerChunk) * layout.itemStride;
 		}
 
+		itemAddresses.push_back(itemAddress);
+	}
+
+	process.Prefetch(itemAddresses, itemReadSize);
+
+	std::vector<uint8_t> item(itemReadSize);
+
+	std::vector<uint64_t> objects;
+	objects.reserve(itemAddresses.size());
+
+	for (const uint64_t itemAddress : itemAddresses)
+	{
 		process.Read(itemAddress, item.data(), item.size());
 
 		const auto objectAddress = ObjectArray::DecodeItem(item.data(), layout);
@@ -538,6 +560,8 @@ std::vector<uint64_t> ObjectArrayDetection::SampleObjects(const Process& process
 		if (PointerValidation::IsPlausiblePointer(objectAddress))
 			objects.push_back(objectAddress);
 	}
+
+	process.Prefetch(objects, sampledObjectSize);
 
 	return objects;
 }

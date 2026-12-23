@@ -44,6 +44,7 @@ namespace
 	constexpr uint32_t maximumComparisonIndex = 0x3FFFFFFF;
 	constexpr uint32_t maximumNameNumber = 0x100000;
 	constexpr uint32_t maximumFlagValue = 0x0FFFFFFF;
+	constexpr size_t prefetchedObjectSize = 0x100;
 	constexpr uint32_t commonObjectFlags = 0x43;
 	constexpr int minimumCommonFlagCount = 0xA0;
 
@@ -1718,6 +1719,8 @@ MemberDetection::Result MemberDetection::Run(const Process& process, const std::
 		if (std::ranges::contains(hookNames, "UObject.NamePrivate"))
 			kept.insert({ "FName.ComparisonIndex", "FName.Number", "FName.DisplayIndex" });
 	}
+
+	process.Prefetch(objects, prefetchedObjectSize);
 
 	Detector(process, objects, names, fieldBased, kept, offsets, decryption, result).Run();
 

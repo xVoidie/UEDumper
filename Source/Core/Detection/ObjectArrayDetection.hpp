@@ -9,6 +9,8 @@
 
 namespace ObjectArrayDetection
 {
+	constexpr size_t itemSampleSize = 128 * 40;
+
 	bool HasImageVtable(const Process& process, uint64_t objectAddress);
 
 	bool DetectChunkedHeader(const Process& process, uint64_t gObjects, ObjectArrayLayout& layout);
@@ -16,6 +18,8 @@ namespace ObjectArrayDetection
 	bool DetectInlineChunks(const Process& process, uint64_t gObjects, ObjectArrayLayout& layout);
 
 	bool DetectFlatHeader(const Process& process, uint64_t gObjects, ObjectArrayLayout& layout);
+
+	std::vector<uint64_t> ReadItemPointers(const Process& process, uint64_t firstItems);
 
 	bool DetectItemLayout(const Process& process, uint64_t firstItems, ObjectArrayLayout& layout);
 

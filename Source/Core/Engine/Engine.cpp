@@ -110,6 +110,8 @@ std::optional<uint64_t> Engine::ResolveGlobal(const Process& process, const Engi
 
 std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption)
 {
+	const ProviderPageHold pageHold(process);
+
 	const bool reuseDetection = config.autoVersion && config.detectionDone;
 
 	if (config.autoVersion && !reuseDetection)
@@ -482,6 +484,16 @@ FName Engine::DecodeName(const uint8_t* bytes, const uint64_t address) const
 	return name;
 }
 
+std::vector<uint64_t> Engine::ReadObjectAddresses() const
+{
+	constexpr size_t objectHeaderSize = 0x40;
+
+	auto objectAddresses = objects.ReadAllObjectAddresses();
+	process.Prefetch(objectAddresses, objectHeaderSize);
+
+	return objectAddresses;
+}
+
 UObject Engine::ObjectAt(const int32_t index)
 {
 	return UObject(this, objects.ObjectAddress(index));
@@ -489,7 +501,7 @@ UObject Engine::ObjectAt(const int32_t index)
 
 void Engine::ForEachObject(const std::function<void(const UObject& object)>& visit)
 {
-	for (const auto objectAddress : objects.ReadAllObjectAddresses())
+	for (const auto objectAddress : ReadObjectAddresses())
 	{
 		if (objectAddress)
 			visit(UObject(this, objectAddress));
@@ -502,7 +514,7 @@ std::vector<UObject> Engine::FindObjectsNamed(const std::string_view name)
 
 	std::vector<UObject> found;
 
-	for (const auto objectAddress : objects.ReadAllObjectAddresses())
+	for (const auto objectAddress : ReadObjectAddresses())
 	{
 		const UObject object(this, objectAddress);
 
@@ -529,7 +541,7 @@ std::optional<UObject> Engine::FindObject(const std::string_view fullName)
 
 std::optional<UClass> Engine::FindClass(const std::string_view className)
 {
-	for (const auto objectAddress : objects.ReadAllObjectAddresses())
+	for (const auto objectAddress : ReadObjectAddresses())
 	{
 		const UObject object(this, objectAddress);
 
@@ -546,6 +558,7 @@ std::optional<UClass> Engine::FindClass(const std::string_view className)
 EngineSnapshot::EngineSnapshot(const Engine& engine) : engine(engine)
 {
 	engine.GetProcess().BeginReadCache();
+	engine.GetProcess().HoldProviderPages();
 
 	if (const auto* decryption = engine.GetDecryption())
 		decryption->BeginMemoizing();
@@ -556,5 +569,6 @@ EngineSnapshot::~EngineSnapshot()
 	if (const auto* decryption = engine.GetDecryption())
 		decryption->EndMemoizing();
 
+	engine.GetProcess().ReleaseProviderPages();
 	engine.GetProcess().EndReadCache();
 }

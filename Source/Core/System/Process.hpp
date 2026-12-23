@@ -6,6 +6,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -71,6 +72,8 @@ public:
 
 	const Module& MainModule() const { return mainImage; }
 
+	bool IsArm64() const { return arm64; }
+
 	bool IsInsideMainModule(uint64_t address) const;
 
 	const std::vector<Module>& GameModules() const { return gameModules; }
@@ -89,9 +92,15 @@ public:
 
 	bool Write(uint64_t address, const void* buffer, size_t size) const;
 
+	void Prefetch(std::span<const uint64_t> addresses, size_t size) const;
+
 	void BeginReadCache() const;
 
 	void EndReadCache() const;
+
+	void HoldProviderPages() const;
+
+	void ReleaseProviderPages() const;
 
 	template <typename T>
 	T Read(const uint64_t address) const
@@ -135,12 +144,30 @@ private:
 
 	uint64_t ReadImageSize(uint64_t imageBase) const;
 
+	bool ReadIsArm64(uint64_t imageBase) const;
+
 	uint32_t processId = 0;
 	std::string processName;
 	Module mainImage;
 	std::vector<Module> gameModules;
+	bool arm64 = false;
 	intptr_t handle = -1;
 	std::shared_ptr<MemoryProvider> provider;
 	mutable std::atomic<std::shared_ptr<ReadCache>> readCache;
 	mutable std::atomic<int> readCacheDepth = 0;
+};
+
+class ProviderPageHold
+{
+public:
+	explicit ProviderPageHold(const Process& process) : process(process) { process.HoldProviderPages(); }
+
+	ProviderPageHold(const ProviderPageHold&) = delete;
+
+	ProviderPageHold& operator=(const ProviderPageHold&) = delete;
+
+	~ProviderPageHold() { process.ReleaseProviderPages(); }
+
+private:
+	const Process& process;
 };

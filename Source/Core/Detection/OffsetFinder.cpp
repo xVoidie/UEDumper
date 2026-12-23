@@ -8,6 +8,7 @@
 #include "Core/NamePool/NamePool.hpp"
 #include "Core/ObjectArray/ObjectArray.hpp"
 #include "Core/Objects/UClass.hpp"
+#include "Core/System/Arm64Code.hpp"
 #include "Core/System/BytePattern.hpp"
 #include "Core/System/PatternScanner.hpp"
 
@@ -263,7 +264,7 @@ namespace
 
 			for (const auto& region : scanner.CodeRegions())
 			{
-				ForEachAddressReference(region, 0, region.bytes.size(), absoluteAddresses, [&](uint64_t, const uint64_t target)
+				ForEachReference(region, 0, region.bytes.size(), [&](uint64_t, const uint64_t target)
 				                        {
 					                    if ((target & 7) == 0 && IsData(target))
 						                    references[target]++; });
@@ -310,7 +311,7 @@ namespace
 
 			for (const auto& region : scanner.CodeRegions())
 			{
-				ForEachAddressReference(region, 0, region.bytes.size(), absoluteAddresses, [&](const uint64_t instruction, const uint64_t target)
+				ForEachReference(region, 0, region.bytes.size(), [&](const uint64_t instruction, const uint64_t target)
 				                        {
 					                    if (targets.contains(target))
 						                    references.emplace_back(instruction, target); });
@@ -403,27 +404,65 @@ namespace
 			{
 				const auto function = FunctionContaining(reference);
 
-				for (const auto& region : scanner.CodeRegions())
-				{
-					const uint64_t regionEnd = region.start + region.bytes.size();
+				targets.merge(ReferencedAddresses(function.start, function.end));
+			}
 
-					if (function.end <= region.start || function.start >= regionEnd)
-						continue;
+			return targets;
+		}
 
-					const size_t beginOffset = function.start > region.start ? function.start - region.start : 0;
-					const size_t endOffset = std::min(function.end, regionEnd) - region.start;
+		[[nodiscard]] std::unordered_set<uint64_t> ReferencedAddresses(const uint64_t start, const uint64_t end) const
+		{
+			std::unordered_set<uint64_t> targets;
 
-					ForEachAddressReference(region, beginOffset, endOffset, absoluteAddresses, [&](uint64_t, const uint64_t target)
-					                        { targets.insert(target); });
-				}
+			for (const auto& region : scanner.CodeRegions())
+			{
+				const uint64_t regionEnd = region.start + region.bytes.size();
+
+				if (end <= region.start || start >= regionEnd)
+					continue;
+
+				const size_t beginOffset = start > region.start ? start - region.start : 0;
+				const size_t endOffset = std::min(end, regionEnd) - region.start;
+
+				ForEachReference(region, beginOffset, endOffset, [&](uint64_t, const uint64_t target)
+				                 { targets.insert(target); });
 			}
 
 			return targets;
 		}
 
 	private:
+		template <typename Visit>
+		void ForEachReference(const PatternScanner::CodeRegion& region, const size_t begin, const size_t end, Visit&& visit) const
+		{
+			if (!process.IsArm64())
+			{
+				ForEachAddressReference(region, begin, end, absoluteAddresses, visit);
+				return;
+			}
+
+			const auto readConstant = [this](const uint64_t address) -> uint64_t
+			{
+				const auto* data = DataRegionAt(address, sizeof(uint64_t));
+				if (!data || data->writable)
+					return 0;
+
+				const uint64_t value = ReadPointer(address);
+
+				return IsInside(value) ? value : 0;
+			};
+
+			Arm64Code::ForEachAddressReference(region.bytes, region.start, begin, end, readConstant, visit);
+		}
+
 		void CollectCallTargets()
 		{
+			if (process.IsArm64())
+			{
+				CollectArm64CallTargets();
+				return;
+			}
+
 			for (const auto& region : scanner.CodeRegions())
 			{
 				const auto& code = region.bytes;
@@ -443,6 +482,32 @@ namespace
 				}
 			}
 
+			SortCallTargets();
+		}
+
+		void CollectArm64CallTargets()
+		{
+			for (const auto& region : scanner.CodeRegions())
+			{
+				for (size_t offset = 0; offset + Arm64Code::instructionSize <= region.bytes.size(); offset += Arm64Code::instructionSize)
+				{
+					const uint32_t instruction = Arm64Code::InstructionAt(region.bytes, offset);
+
+					if (!Arm64Code::IsLinkedBranch(instruction))
+						continue;
+
+					const uint64_t target = *Arm64Code::BranchTarget(instruction, region.start + offset);
+
+					if (target >= region.start && target < region.start + region.bytes.size())
+						callTargets.push_back(target);
+				}
+			}
+
+			SortCallTargets();
+		}
+
+		void SortCallTargets()
+		{
 			std::ranges::sort(callTargets);
 
 			const auto duplicates = std::ranges::unique(callTargets);
@@ -470,6 +535,81 @@ namespace
 		std::vector<PatternScanner::FunctionRange> functions;
 		std::vector<uint64_t> callTargets;
 	};
+
+	void PrefetchPointerChains(const ModuleImage& image, const std::span<const uint64_t> candidates, const std::span<const int> pointerOffsets, const int depth)
+	{
+		constexpr size_t pointedSize = 0x100;
+
+		const auto& process = image.GetProcess();
+
+		std::vector<uint64_t> pointers;
+
+		for (const auto candidate : candidates)
+		{
+			for (const int offset : pointerOffsets)
+			{
+				const uint64_t pointer = image.ReadPointer(candidate + offset);
+
+				if (image.IsHeapPointer(pointer))
+					pointers.push_back(pointer);
+			}
+		}
+
+		for (int level = 0; level < depth && !pointers.empty(); level++)
+		{
+			process.Prefetch(pointers, pointedSize);
+
+			std::vector<uint64_t> nextPointers;
+
+			for (const auto pointer : pointers)
+			{
+				const auto next = process.Read<uint64_t>(pointer);
+
+				if (image.IsHeapPointer(next))
+					nextPointers.push_back(next);
+			}
+
+			pointers = std::move(nextPointers);
+		}
+	}
+
+	template <typename Visit>
+	void ForEachBatch(const std::span<const uint64_t> candidates, Visit&& visit)
+	{
+		constexpr size_t batchSize = 2048;
+
+		for (size_t first = 0; first < candidates.size(); first += batchSize)
+			visit(candidates.subspan(first, std::min(batchSize, candidates.size() - first)));
+	}
+
+	void PrefetchObjectArrays(const ModuleImage& image, const std::span<const uint64_t> candidates)
+	{
+		constexpr std::array objectListOffsets{ 0 };
+		constexpr int objectListDepth = 2;
+
+		const auto& process = image.GetProcess();
+
+		PrefetchPointerChains(image, candidates, objectListOffsets, objectListDepth);
+
+		std::vector<uint64_t> firstItems;
+
+		for (const auto candidate : candidates)
+		{
+			ObjectArrayLayout layout;
+
+			if (const auto items = ObjectArrayDetection::DetectArrayHeader(process, candidate, layout))
+				firstItems.push_back(*items);
+		}
+
+		process.Prefetch(firstItems, ObjectArrayDetection::itemSampleSize);
+
+		std::vector<uint64_t> objects;
+
+		for (const auto items : firstItems)
+			std::ranges::copy(ObjectArrayDetection::ReadItemPointers(process, items), std::back_inserter(objects));
+
+		process.Prefetch(objects, sizeof(uint64_t));
+	}
 
 	struct NamePoolCandidate
 	{
@@ -606,8 +746,17 @@ namespace
 	{
 		NamePoolCandidates candidates(image);
 
+		std::vector<uint64_t> targets;
+
 		for (const auto& [target, count] : references)
-			candidates.AddWithTarget(target, count);
+			targets.push_back(target);
+
+		ForEachBatch(targets, [&](const std::span<const uint64_t> batch)
+		             {
+			             PrefetchPointerChains(image, batch, poolBlockOffsets, nameWalkDepth);
+
+			             for (const auto target : batch)
+				             candidates.AddWithTarget(target, references.at(target)); });
 
 		if (!candidates.Empty())
 			return { candidates.Ranked(), "code references" };
@@ -790,11 +939,16 @@ namespace
 	{
 		std::optional<std::pair<std::pair<int, int32_t>, uint64_t>> best;
 
+		std::vector<uint64_t> candidates;
+
+		const auto collect = [&](const uint64_t address)
+		{
+			if (image.IsHeapPointer(image.ReadPointer(address)) && HasCountHeader(image, address))
+				candidates.push_back(address);
+		};
+
 		const auto consider = [&](const uint64_t address)
 		{
-			if (!image.IsHeapPointer(image.ReadPointer(address)) || !HasCountHeader(image, address))
-				return;
-
 			const auto score = ScoreObjectArray(image.GetProcess(), address, names);
 
 			if (score && (!best || *score > best->first))
@@ -807,7 +961,7 @@ namespace
 				continue;
 
 			for (uint64_t address = region.start; address + sizeof(uint64_t) <= region.End(); address += sizeof(uint64_t))
-				consider(address);
+				collect(address);
 		}
 
 		for (const auto& [target, count] : references)
@@ -816,8 +970,13 @@ namespace
 			                                                { return region.writable && target >= region.start && target < region.End(); });
 
 			if (!scannedAlready)
-				consider(target);
+				collect(target);
 		}
+
+		ForEachBatch(candidates, [&](const std::span<const uint64_t> batch)
+		             {
+			             PrefetchObjectArrays(image, batch);
+			             std::ranges::for_each(batch, consider); });
 
 		if (!best)
 			return std::nullopt;
@@ -1088,6 +1247,14 @@ namespace
 
 	uint64_t ResolveThunk(const ModuleImage& image, const uint64_t entry)
 	{
+		if (image.GetProcess().IsArm64())
+		{
+			const auto thunk = image.CodeAt(entry, 5 * Arm64Code::instructionSize);
+
+			return Arm64Code::ResolveThunk(thunk, entry, [&image](const uint64_t address)
+			                               { return image.ReadPointer(address); });
+		}
+
 		const auto code = image.CodeAt(entry, 6);
 
 		int32_t displacement = 0;
@@ -1117,6 +1284,23 @@ namespace
 		const auto code = image.CodeAt(function, std::min<uint64_t>(functionSize, branchScanSize));
 
 		std::vector<uint64_t> targets;
+
+		if (image.GetProcess().IsArm64())
+		{
+			for (size_t offset = 0; offset + Arm64Code::instructionSize <= code.size(); offset += Arm64Code::instructionSize)
+			{
+				const auto branch = Arm64Code::BranchTarget(Arm64Code::InstructionAt(code, offset), function + offset);
+				if (!branch)
+					continue;
+
+				const uint64_t target = ResolveThunk(image, *branch);
+
+				if (target != function && image.IsFunctionStart(target))
+					targets.push_back(target);
+			}
+
+			return targets;
+		}
 
 		for (size_t offset = 0; offset + 5 <= code.size(); offset++)
 		{
@@ -1377,6 +1561,24 @@ namespace
 		size_t bestWorldCount = 0;
 		std::string_view foundAnchor;
 
+		const auto consider = [&](const uint64_t candidate, const std::string_view anchor)
+		{
+			if (!image.IsData(candidate) || !inspected.insert(candidate).second)
+				return;
+
+			const auto entries = OffsetFinder::SignificanceMapWorlds(engine, candidate);
+
+			const bool valid = std::ranges::all_of(entries, [&](const auto& entry)
+			                                       { return worlds.contains(entry.first) && objects.contains(entry.second); });
+
+			if (valid && entries.size() > bestWorldCount)
+			{
+				bestCandidate = candidate;
+				bestWorldCount = entries.size();
+				foundAnchor = anchor;
+			}
+		};
+
 		for (const auto anchor : anchors)
 		{
 			if (bestCandidate != 0)
@@ -1385,7 +1587,17 @@ namespace
 			for (const auto& [reference, literal] : image.ReferencesTo(image.StringAddresses(anchor)))
 			{
 				const uint64_t windowStart = reference - std::min<uint64_t>(reference - image.Base(), scanWindow);
-				const auto window = image.CodeAt(windowStart, static_cast<size_t>(reference - windowStart + scanWindow));
+				const uint64_t windowEnd = reference + scanWindow;
+
+				if (process.IsArm64())
+				{
+					for (const auto candidate : image.ReferencedAddresses(windowStart, windowEnd))
+						consider(candidate, anchor);
+
+					continue;
+				}
+
+				const auto window = image.CodeAt(windowStart, static_cast<size_t>(windowEnd - windowStart));
 
 				for (size_t position = 0; position + instructionSize <= window.size(); position++)
 				{
@@ -1398,32 +1610,7 @@ namespace
 					int32_t displacement = 0;
 					std::memcpy(&displacement, window.data() + position + 3, sizeof(displacement));
 
-					const uint64_t candidate = windowStart + position + instructionSize + static_cast<int64_t>(displacement);
-
-					if (!image.IsData(candidate) || !inspected.insert(candidate).second)
-						continue;
-
-					const auto entries = OffsetFinder::SignificanceMapWorlds(engine, candidate);
-					size_t worldCount = 0;
-					bool valid = !entries.empty();
-
-					for (const auto& [world, manager] : entries)
-					{
-						if (!worlds.contains(world) || !objects.contains(manager))
-						{
-							valid = false;
-							break;
-						}
-
-						worldCount++;
-					}
-
-					if (valid && worldCount > bestWorldCount)
-					{
-						bestCandidate = candidate;
-						bestWorldCount = worldCount;
-						foundAnchor = anchor;
-					}
+					consider(windowStart + position + instructionSize + static_cast<int64_t>(displacement), anchor);
 				}
 			}
 		}
@@ -1682,6 +1869,8 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindEngineOffsets(Engine& engine, cons
 
 OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const EngineConfig& config, const std::shared_ptr<Decryption>& decryption)
 {
+	const ProviderPageHold pageHold(process);
+
 	auto search = FindGlobals(process, decryption.get(), !config.IsOffsetIgnored("GNames"), !config.IsOffsetIgnored("GObjects"), 0, 0);
 
 	auto engineConfig = config;

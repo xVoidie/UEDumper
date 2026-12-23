@@ -18,6 +18,10 @@ namespace
 	constexpr uint32_t elfSignature = 0x464C457F;
 	constexpr uint64_t peHeaderOffsetField = 0x3C;
 	constexpr uint64_t peSizeOfImageField = 0x50;
+	constexpr uint64_t peMachineField = 0x4;
+	constexpr uint16_t peMachineArm64 = 0xAA64;
+	constexpr uint64_t elfMachineField = 0x12;
+	constexpr uint16_t elfMachineArm64 = 183;
 	constexpr uint64_t elfProgramHeaderOffsetField = 0x20;
 	constexpr uint64_t elfProgramHeaderSizeField = 0x36;
 	constexpr uint64_t elfProgramHeaderCountField = 0x38;
@@ -188,6 +192,24 @@ bool Process::Write(const uint64_t address, const void* buffer, const size_t siz
 	return provider ? provider->Write(processId, address, buffer, size) : NativeWrite(address, buffer, size);
 }
 
+void Process::Prefetch(const std::span<const uint64_t> addresses, const size_t size) const
+{
+	if (provider)
+		provider->Prefetch(processId, addresses, size);
+}
+
+void Process::HoldProviderPages() const
+{
+	if (provider)
+		provider->HoldPages();
+}
+
+void Process::ReleaseProviderPages() const
+{
+	if (provider)
+		provider->ReleasePages();
+}
+
 void Process::BeginReadCache() const
 {
 	if (readCacheDepth.fetch_add(1) == 0)
@@ -222,8 +244,8 @@ const char* Process::Describe(const AttachError error)
 }
 
 Process::Process(Process&& other) noexcept : processId(std::exchange(other.processId, 0)), processName(std::move(other.processName)),
-                                             mainImage(std::move(other.mainImage)), gameModules(std::move(other.gameModules)), handle(std::exchange(other.handle, -1)), provider(std::move(other.provider)),
-                                             readCache(other.readCache.exchange(nullptr)), readCacheDepth(other.readCacheDepth.exchange(0))
+                                             mainImage(std::move(other.mainImage)), gameModules(std::move(other.gameModules)), arm64(other.arm64), handle(std::exchange(other.handle, -1)),
+                                             provider(std::move(other.provider)), readCache(other.readCache.exchange(nullptr)), readCacheDepth(other.readCacheDepth.exchange(0))
 {
 }
 
@@ -238,6 +260,7 @@ Process& Process::operator=(Process&& other) noexcept
 	processName = std::move(other.processName);
 	mainImage = std::move(other.mainImage);
 	gameModules = std::move(other.gameModules);
+	arm64 = other.arm64;
 	handle = std::exchange(other.handle, -1);
 	provider = std::move(other.provider);
 	readCache.store(other.readCache.exchange(nullptr));
@@ -294,6 +317,7 @@ std::optional<Module> Process::FindModule(const std::string_view moduleName) con
 void Process::LoadGameModules()
 {
 	gameModules = { mainImage };
+	arm64 = ReadIsArm64(mainImage.baseAddress);
 
 	const auto processFileName = Lowercase(std::filesystem::path(processName).filename().string());
 	const auto processStem = Lowercase(std::filesystem::path(processName).stem().string());
@@ -314,6 +338,20 @@ void Process::LoadGameModules()
 	}
 
 	std::ranges::sort(gameModules, {}, &Module::baseAddress);
+}
+
+bool Process::ReadIsArm64(const uint64_t imageBase) const
+{
+	const auto signature = Read<uint32_t>(imageBase);
+
+	if ((signature & 0xFFFF) == dosSignature)
+	{
+		const auto peHeaderOffset = Read<uint32_t>(imageBase + peHeaderOffsetField);
+
+		return Read<uint16_t>(imageBase + peHeaderOffset + peMachineField) == peMachineArm64;
+	}
+
+	return signature == elfSignature && Read<uint16_t>(imageBase + elfMachineField) == elfMachineArm64;
 }
 
 uint64_t Process::ReadImageSize(const uint64_t imageBase) const

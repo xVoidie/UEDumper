@@ -99,6 +99,8 @@ public:
 	[[nodiscard]] static std::optional<uint64_t> ResolveGlobal(const Process& process, const EngineConfig& config, const std::string& name, DecryptionPoint point, const Decryption* decryption);
 
 private:
+	[[nodiscard]] std::vector<uint64_t> ReadObjectAddresses() const;
+
 	Engine(const Process& process, EngineConfig config, MemberOffsets offsets, NamePool names, ObjectArray objects);
 
 	const Process& process;
