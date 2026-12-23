@@ -48,6 +48,17 @@ namespace
 		return std::filesystem::path("/proc") / std::to_string(processId) / entry;
 	}
 
+	uint64_t ReadResidentPages(const uint32_t processId)
+	{
+		std::ifstream file(ProcPath(processId, "statm"));
+
+		uint64_t totalPages = 0;
+		uint64_t residentPages = 0;
+		file >> totalPages >> residentPages;
+
+		return residentPages;
+	}
+
 	std::string ReadArgumentZero(const uint32_t processId)
 	{
 		std::ifstream file(ProcPath(processId, "cmdline"), std::ios::binary);
@@ -245,6 +256,9 @@ uint32_t MemoryPlatform::FindProcess(const std::string_view processName)
 	const auto wantedLower = ToLower(std::string(processName));
 	const auto ownProcessId = static_cast<uint32_t>(getpid());
 
+	uint32_t foundProcessId = 0;
+	uint64_t foundResidentPages = 0;
+
 	std::error_code error;
 
 	for (const auto& entry : std::filesystem::directory_iterator("/proc", error))
@@ -258,11 +272,19 @@ uint32_t MemoryPlatform::FindProcess(const std::string_view processName)
 		if (parseError != std::errc() || end != nameEnd || processId == ownProcessId)
 			continue;
 
-		if (ProcessMatches(processId, wantedLower))
-			return processId;
+		if (!ProcessMatches(processId, wantedLower))
+			continue;
+
+		const uint64_t residentPages = ReadResidentPages(processId);
+
+		if (!foundProcessId || residentPages > foundResidentPages)
+		{
+			foundProcessId = processId;
+			foundResidentPages = residentPages;
+		}
 	}
 
-	return 0;
+	return foundProcessId;
 }
 
 std::expected<MemoryPlatform::Target, Memory::AttachError> MemoryPlatform::Open(const uint32_t processId)

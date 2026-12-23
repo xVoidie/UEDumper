@@ -8,6 +8,7 @@
 
 #include <windows.h>
 
+#include <psapi.h>
 #include <tlhelp32.h>
 
 namespace
@@ -46,6 +47,21 @@ namespace
 		SIZE_T bytesRead = 0;
 
 		return ReadProcessMemory(process, reinterpret_cast<LPCVOID>(address), buffer, size, &bytesRead) && bytesRead == size;
+	}
+
+	size_t ReadWorkingSet(const DWORD processId)
+	{
+		const HANDLE openedProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
+		if (!openedProcess)
+			return 0;
+
+		PROCESS_MEMORY_COUNTERS counters{};
+		counters.cb = sizeof(counters);
+
+		const bool measured = K32GetProcessMemoryInfo(openedProcess, &counters, sizeof(counters));
+		CloseHandle(openedProcess);
+
+		return measured ? counters.WorkingSetSize : 0;
 	}
 
 	template <typename Visitor>
@@ -98,6 +114,7 @@ uint32_t MemoryPlatform::FindProcess(const std::string_view processName)
 	const DWORD ownProcessId = GetCurrentProcessId();
 
 	uint32_t foundProcessId = 0;
+	size_t foundWorkingSet = 0;
 
 	ForEachProcess([&](const PROCESSENTRY32W& entry)
 	               {
@@ -109,8 +126,15 @@ uint32_t MemoryPlatform::FindProcess(const std::string_view processName)
 		if (candidateLower != wantedLower && candidateLower != wantedLower + ".exe")
 			return false;
 
-		foundProcessId = entry.th32ProcessID;
-		return true; });
+		const size_t workingSet = ReadWorkingSet(entry.th32ProcessID);
+
+		if (!foundProcessId || workingSet > foundWorkingSet)
+		{
+			foundProcessId = entry.th32ProcessID;
+			foundWorkingSet = workingSet;
+		}
+
+		return false; });
 
 	return foundProcessId;
 }
