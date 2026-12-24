@@ -7,8 +7,9 @@
 #include <array>
 #include <cstring>
 
-void NameFlagsDetection::DetectNameFlags(const Process& process, const std::vector<uint64_t>& objects, const int nameOffset, EngineFeatures& features)
+void NameFlagsDetection::DetectNameFlags(const Process& process, const std::vector<uint64_t>& objects, const int nameOffset, EngineConfig& config)
 {
+	auto& features = config.features;
 	const int sampleCount = static_cast<int>(objects.size());
 
 	if (sampleCount < 50)
@@ -75,6 +76,11 @@ void NameFlagsDetection::DetectNameFlags(const Process& process, const std::vect
 	{
 		outlineNumber = nonzeroSecondValue < std::max(1, sampleCount / 100);
 	}
+
+	const bool predatesOutlineNumber = config.versionFound && config.version < EngineVersion::UE5_01;
+
+	if (predatesOutlineNumber)
+		outlineNumber = false;
 
 	if (casePreserving != features.casePreservingName || outlineNumber != features.outlineNumber)
 	{

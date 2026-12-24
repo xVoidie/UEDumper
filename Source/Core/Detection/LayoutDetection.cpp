@@ -90,7 +90,7 @@ std::expected<std::string, std::string> LayoutDetection::Run(const Process& proc
 
 		config.namePool = nameLayout;
 
-		NameFlagsDetection::DetectNameFlags(process, objects, nameOffset, config.features);
+		NameFlagsDetection::DetectNameFlags(process, objects, nameOffset, config);
 	}
 
 	if (!failures.empty())

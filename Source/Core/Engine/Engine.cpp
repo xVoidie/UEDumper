@@ -308,7 +308,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(
 			const auto previousFeatures = config.features;
 			const auto sampledObjects = ObjectArrayDetection::SampleObjects(process, *gObjects, config.objectArray);
 
-			NameFlagsDetection::DetectNameFlags(process, sampledObjects, measuredName->second, config.features);
+			NameFlagsDetection::DetectNameFlags(process, sampledObjects, measuredName->second, config);
 
 			const bool flagsChanged = config.features.casePreservingName != previousFeatures.casePreservingName || config.features.outlineNumber != previousFeatures.outlineNumber;
 
