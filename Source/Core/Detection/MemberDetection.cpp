@@ -1521,8 +1521,10 @@ namespace
 		{
 			CollectProperties();
 
-			const int propertyEnd = family.objectProperty.propertyClass;
-			const int objectPropertyEnd = propertyEnd + pointerSize;
+			const int objectClass = family.objectProperty.propertyClass;
+			const int objectPropertyEnd = objectClass + pointerSize;
+			const int boolSlot = family.boolProperty.fieldSize & ~(pointerSize - 1);
+			const int propertyEnd = boolSlot > family.property.offset ? std::min(boolSlot, objectClass) : objectClass;
 
 			const auto isClass = [this](const uint64_t address)
 			{ return IsClassObject(address); };
@@ -1603,11 +1605,25 @@ namespace
 				shapes.push_back(shape);
 			}
 
-			std::optional<int> parmsSizeOffset;
-			const int start = offsets.function.functionFlags + 4;
+			constexpr int searchedAfterFlags = 0x40;
+			constexpr int searchedBeforeFlags = 0x10;
 
-			for (int candidate = start; shapes.size() >= 16 && candidate < start + 0x40; candidate += 2)
+			const int flagsOffset = offsets.function.functionFlags;
+			std::vector<int> candidates;
+
+			for (int candidate = flagsOffset + 4; candidate < flagsOffset + 4 + searchedAfterFlags; candidate += 2)
+				candidates.push_back(candidate);
+
+			for (int candidate = flagsOffset - 2; candidate >= flagsOffset - searchedBeforeFlags; candidate -= 2)
+				candidates.push_back(candidate);
+
+			std::optional<int> parmsSizeOffset;
+
+			for (const int candidate : candidates)
 			{
+				if (shapes.size() < 16)
+					break;
+
 				const auto matching = std::ranges::count_if(shapes, [&](const FunctionShape& shape)
 				                                            {
 					                                            const uint32_t parmsSize = process.Read<uint16_t>(shape.address + candidate);
