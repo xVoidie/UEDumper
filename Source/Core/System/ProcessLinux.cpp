@@ -11,8 +11,10 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <ranges>
 
+#include <elf.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
@@ -198,6 +200,121 @@ namespace
 		return comm.size() >= commLength && wantedLower.starts_with(comm);
 	}
 
+	bool ReadChunk(const uint32_t processId, const uint64_t address, void* buffer, const size_t size)
+	{
+		iovec local{ buffer, size };
+		iovec remote{ reinterpret_cast<void*>(address), size };
+
+		return process_vm_readv(static_cast<pid_t>(processId), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(size);
+	}
+
+	struct EmbeddedLibrary
+	{
+		std::string name;
+		uint64_t size = 0;
+	};
+
+	std::optional<EmbeddedLibrary> ReadEmbeddedLibrary(const uint32_t processId, const uint64_t imageBase)
+	{
+		constexpr size_t maximumDynamicEntries = 256;
+		constexpr size_t maximumNameLength = 128;
+
+		Elf64_Ehdr header{};
+
+		if (!ReadChunk(processId, imageBase, &header, sizeof(header)) || std::memcmp(header.e_ident, ELFMAG, SELFMAG) != 0)
+			return std::nullopt;
+
+		if (header.e_ident[EI_CLASS] != ELFCLASS64 || header.e_phentsize != sizeof(Elf64_Phdr))
+			return std::nullopt;
+
+		std::vector<Elf64_Phdr> segments(header.e_phnum);
+
+		if (segments.empty() || !ReadChunk(processId, imageBase + header.e_phoff, segments.data(), segments.size() * sizeof(Elf64_Phdr)))
+			return std::nullopt;
+
+		EmbeddedLibrary library;
+		uint64_t dynamicAddress = 0;
+		size_t dynamicCount = 0;
+
+		for (const auto& segment : segments)
+		{
+			if (segment.p_type == PT_LOAD)
+				library.size = std::max(library.size, segment.p_vaddr + segment.p_memsz);
+
+			if (segment.p_type != PT_DYNAMIC)
+				continue;
+
+			dynamicAddress = imageBase + segment.p_vaddr;
+			dynamicCount = std::min<size_t>(segment.p_memsz / sizeof(Elf64_Dyn), maximumDynamicEntries);
+		}
+
+		std::vector<Elf64_Dyn> entries(dynamicCount);
+
+		if (entries.empty() || !ReadChunk(processId, dynamicAddress, entries.data(), entries.size() * sizeof(Elf64_Dyn)))
+			return std::nullopt;
+
+		uint64_t stringTable = 0;
+		std::optional<uint64_t> nameOffset;
+
+		for (const auto& entry : entries)
+		{
+			if (entry.d_tag == DT_NULL)
+				break;
+
+			if (entry.d_tag == DT_STRTAB)
+				stringTable = entry.d_un.d_ptr;
+			else if (entry.d_tag == DT_SONAME)
+				nameOffset = entry.d_un.d_val;
+		}
+
+		if (!stringTable || !nameOffset)
+			return std::nullopt;
+
+		if (stringTable < imageBase)
+			stringTable += imageBase;
+
+		for (char character = 0; library.name.size() < maximumNameLength; library.name += character)
+		{
+			if (!ReadChunk(processId, stringTable + *nameOffset + library.name.size(), &character, sizeof(character)))
+				return std::nullopt;
+
+			if (character == '\0')
+				break;
+		}
+
+		if (library.name.empty() || library.name.contains('/'))
+			return std::nullopt;
+
+		return library;
+	}
+
+	void NameEmbeddedLibraries(const uint32_t processId, std::vector<Mapping>& mappings)
+	{
+		for (size_t index = 0; index < mappings.size(); index++)
+		{
+			const Mapping first = mappings[index];
+
+			if (first.fileOffset == 0 || !first.path.ends_with(androidPackageExtension))
+				continue;
+
+			const auto library = ReadEmbeddedLibrary(processId, first.start);
+			if (!library)
+				continue;
+
+			for (auto& mapping : mappings | std::views::drop(index))
+			{
+				if (mapping.start >= first.start + library->size)
+					break;
+
+				if (mapping.path != first.path || mapping.fileOffset < first.fileOffset)
+					continue;
+
+				mapping.path += "!/" + library->name;
+				mapping.fileOffset -= first.fileOffset;
+			}
+		}
+	}
+
 	std::vector<Mapping> ReadMappings(const uint32_t processId, const bool includeAnonymous = false)
 	{
 		std::ifstream maps(ProcPath(processId, "maps"));
@@ -235,15 +352,9 @@ namespace
 			});
 		}
 
+		NameEmbeddedLibraries(processId, mappings);
+
 		return mappings;
-	}
-
-	bool ReadChunk(const uint32_t processId, const uint64_t address, void* buffer, const size_t size)
-	{
-		iovec local{ buffer, size };
-		iovec remote{ reinterpret_cast<void*>(address), size };
-
-		return process_vm_readv(static_cast<pid_t>(processId), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(size);
 	}
 
 	bool HasImageHeader(const uint32_t processId, const uint64_t address)
