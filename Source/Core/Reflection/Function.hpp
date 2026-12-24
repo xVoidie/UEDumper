@@ -3,6 +3,7 @@
 #include "Core/Reflection/FieldType.hpp"
 
 #include <cstdint>
+#include <format>
 #include <string>
 #include <vector>
 
@@ -35,5 +36,17 @@ namespace Reflection
 		int returnOffset = -1;
 		int returnSize = 0;
 		uint64_t binaryOffset = 0;
+		std::string customExecClass;
+		uint64_t customExecOffset = 0;
+
+		[[nodiscard]] std::string OffsetText() const
+		{
+			auto text = std::format("[0x{:x}]", binaryOffset);
+
+			if (customExecOffset != 0)
+				text += std::format(" [{} 0x{:x}]", customExecClass, customExecOffset);
+
+			return text;
+		}
 	};
 }

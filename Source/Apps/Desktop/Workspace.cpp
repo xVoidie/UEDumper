@@ -100,6 +100,8 @@ namespace
 			.index = index,
 			.address = source.memoryAddress,
 			.binaryOffset = source.binaryOffset,
+			.customExecClass = source.customExecClass,
+			.customExecOffset = source.customExecOffset,
 			.fullName = source.fullName,
 		};
 

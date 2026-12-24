@@ -14,6 +14,7 @@
 #include <array>
 #include <functional>
 #include <cstring>
+#include <format>
 #include <limits>
 #include <map>
 #include <unordered_map>
@@ -160,6 +161,43 @@ namespace
 		text->maxSize = textSize;
 	}
 
+	void LogCustomExecs(const std::vector<Reflection::Package>& packages)
+	{
+		std::map<std::string, size_t> countsByClass;
+		size_t total = 0;
+
+		for (const auto& package : packages)
+		{
+			for (const auto* structures : { &package.classes, &package.structs })
+			{
+				for (const auto& structure : *structures)
+				{
+					for (const auto& function : structure.functions)
+					{
+						if (function.customExecOffset == 0)
+							continue;
+
+						countsByClass[function.customExecClass]++;
+						total++;
+					}
+				}
+			}
+		}
+
+		if (total == 0)
+		{
+			Logger::Log(LogLevel::Warning, "CORE", "The Exec hooks of the decryption script found no code for any function");
+			return;
+		}
+
+		std::string classCounts;
+
+		for (const auto& [className, count] : countsByClass)
+			classCounts += std::format("{}{} {}", classCounts.empty() ? "" : ", ", className, count);
+
+		Logger::Log(LogLevel::Info, "CORE", "The Exec hooks found code for %zu functions: %s", total, classCounts.c_str());
+	}
+
 	bool GenerateFunctions(Engine& engine, const UStruct& structure, std::vector<Reflection::Function>& functions, const DumpProgress& progress)
 	{
 		if (!structure.Children())
@@ -186,6 +224,18 @@ namespace
 			function.parmsSize = nativeFunction.ParmsSize();
 			const auto nativeCode = nativeFunction.NativeFunction();
 			function.binaryOffset = engine.GetProcess().IsInsideMainModule(nativeCode) ? nativeCode - moduleBase : 0;
+
+			if (const auto* decryption = engine.GetDecryption(); decryption && decryption->HasExecHooks())
+			{
+				const auto className = nativeFunction.Class().NameString();
+				const auto customExec = nativeFunction.CustomExec(className);
+
+				if (engine.GetProcess().IsInsideMainModule(customExec))
+				{
+					function.customExecClass = className;
+					function.customExecOffset = customExec - moduleBase;
+				}
+			}
 
 			for (const auto& property : nativeFunction.Properties())
 			{
@@ -812,6 +862,9 @@ namespace PackageGenerator
 		AddActorOwnedComponentsMember(engine, database, objectAddresses);
 
 		database.Finish();
+
+		if (const auto* decryption = engine.GetDecryption(); decryption && decryption->HasExecHooks())
+			LogCustomExecs(packages);
 
 		progress.Finish();
 		Logger::Log(LogLevel::Info, "ENGINECORE", "Done generating packages!");

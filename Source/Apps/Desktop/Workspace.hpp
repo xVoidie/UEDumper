@@ -68,6 +68,8 @@ namespace Workspace
 		int index = 0;
 		uint64_t address = 0;
 		uint64_t binaryOffset = 0;
+		std::string customExecClass;
+		uint64_t customExecOffset = 0;
 		std::string fullName;
 	};
 

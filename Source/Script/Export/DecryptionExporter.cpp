@@ -25,6 +25,8 @@ namespace DecryptionExporter
 
 		constexpr std::string_view findTableName = "Find";
 
+		constexpr std::string_view execTableName = "Exec";
+
 		constexpr std::array<std::string_view, 98> reservedNames{
 			"alignas",
 			"alignof",
@@ -564,6 +566,9 @@ namespace DecryptionExporter
 					}
 
 					if (statement.targets.size() == 1 && IsTableEntry(*statement.targets.front(), findTableName))
+						return;
+
+					if (statement.targets.size() == 1 && IsTableEntry(*statement.targets.front(), execTableName))
 						return;
 
 					break;

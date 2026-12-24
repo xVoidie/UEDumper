@@ -126,6 +126,42 @@ namespace
 		};
 	}
 
+	Decryption::ExecLookup MakeExecLookup(const std::shared_ptr<ScriptState>& state, const size_t functionIndex, const std::string& classPattern)
+	{
+		return [state, functionIndex, hookName = std::format("Exec[\"{}\"]", classPattern)](const uint64_t function, const int funcOffset) -> std::optional<uint64_t>
+		{
+			const std::scoped_lock lock(state->mutex);
+
+			const auto reportOnce = [&](const std::string& message)
+			{
+				if (state->reportedHooks.insert(hookName).second)
+					Logger::Log(LogLevel::Error, "DECRYPTION", "%s failed: %s", hookName.c_str(), message.c_str());
+			};
+
+			const auto result = state->functions[functionIndex](static_cast<int64_t>(function), funcOffset);
+
+			if (!result.valid())
+			{
+				const sol::error error = result;
+				reportOnce(error.what());
+
+				return std::nullopt;
+			}
+
+			if (result.return_count() == 0 || result.get_type() == sol::type::lua_nil)
+				return std::nullopt;
+
+			const auto integer = ResultInteger(result);
+			if (!integer)
+			{
+				reportOnce("it has to return an address or nil");
+				return std::nullopt;
+			}
+
+			return static_cast<uint64_t>(*integer);
+		};
+	}
+
 	Decryption::ResolveHook MakeResolveHook(const std::shared_ptr<ScriptState>& state, const size_t functionIndex)
 	{
 		return [state, functionIndex](const uint32_t index) -> std::optional<std::string>
@@ -279,6 +315,7 @@ std::expected<std::shared_ptr<Decryption>, std::string> DecryptionScript::Load(c
 
 	sol::table hooks = lua.create_named_table("Decrypt");
 	sol::table findHooks = lua.create_named_table("Find");
+	sol::table execHooks = lua.create_named_table("Exec");
 
 	const auto result = lua.safe_script_file(scriptPath.string(), sol::script_pass_on_error);
 
@@ -329,6 +366,31 @@ std::expected<std::shared_ptr<Decryption>, std::string> DecryptionScript::Load(c
 
 		if (!decryption->SetFindHook(hookName, MakeFindHook(state, functionIndex, hookName)))
 			return std::unexpected(std::format("{}: Find[\"{}\"] isn't known; use GNames, GObjects or GWorld", scriptPath.string(), hookName));
+	}
+
+	for (const auto& [key, value] : execHooks)
+	{
+		constexpr int64_t maximumOffset = 0x10000;
+
+		const bool isFunction = value.get_type() == sol::type::function;
+		const auto offset = value.is<int64_t>() ? value.as<int64_t>() : 0;
+
+		if (!key.is<std::string>() || (!isFunction && (offset <= 0 || offset >= maximumOffset)))
+			return std::unexpected(std::format("{}: every Exec entry has to be Exec[\"ClassName\"] = an offset or a function", scriptPath.string()));
+
+		Decryption::ExecHook hook{ .classPattern = key.as<std::string>() };
+
+		if (isFunction)
+		{
+			hook.lookup = MakeExecLookup(state, state->functions.size(), hook.classPattern);
+			state->functions.push_back(value.as<sol::protected_function>());
+		}
+		else
+		{
+			hook.offset = static_cast<int>(offset);
+		}
+
+		decryption->AddExecHook(std::move(hook));
 	}
 
 	std::string hookNames;

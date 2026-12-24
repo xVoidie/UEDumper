@@ -114,7 +114,7 @@ namespace
 		for (const auto& parameter : function.parameters)
 			parameters.push_back(json::array({ FieldTypeToJson(parameter.type), parameter.name, parameter.propertyFlags, parameter.arrayDim, parameter.offset, parameter.size }));
 
-		return {
+		json object{
 			{ "m", function.memoryAddress },
 			{ "r", FieldTypeToJson(function.returnType) },
 			{ "p", std::move(parameters) },
@@ -127,6 +127,11 @@ namespace
 			{ "ro", function.returnOffset },
 			{ "rs", function.returnSize },
 		};
+
+		if (function.customExecOffset != 0)
+			object["ce"] = json::array({ function.customExecClass, function.customExecOffset });
+
+		return object;
 	}
 
 	Reflection::Function FunctionFromJson(const json& object)
@@ -154,6 +159,12 @@ namespace
 		function.parmsSize = object.value("ps", 0);
 		function.returnOffset = object.value("ro", -1);
 		function.returnSize = object.value("rs", 0);
+
+		if (const auto customExec = object.find("ce"); customExec != object.end() && customExec->is_array())
+		{
+			function.customExecClass = customExec->at(0).get<std::string>();
+			function.customExecOffset = customExec->at(1).get<uint64_t>();
+		}
 
 		return function;
 	}

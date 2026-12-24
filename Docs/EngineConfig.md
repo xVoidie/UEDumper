@@ -139,6 +139,20 @@ Find["GNames"] = function()
 end
 ```
 
+Some games have their own function classes that keep a second code pointer besides `UFunction.Func`. The AngelScript functions of ARC Raiders and THE FINALS are `ASFunction_NoParams_JIT`, `ASFunction_ByteArg_JIT` and so on; their `Func` is empty and the compiled script code sits a little after it. `Exec["<class>"]` says where that pointer is, either as its offset in the function object or as a function that finds it:
+
+```lua
+Exec["ASFunction*"] = 0x180
+
+Exec["ASFunction_*_JIT"] = function(object, funcOffset)
+	return Process.ReadU64(object + funcOffset + 0x30)
+end
+```
+
+The key is the name of the function object's class, and `*` stands for any text. An exact name wins over a pattern, and a longer pattern over a shorter one. The function gets the address of the function object and the offset of `UFunction.Func`, and returns the address of the code, or nil when that function has none. Addresses outside the main module are dropped. Keep helper code that only an `Exec` hook uses inside the hook, and use only plain list tables there: the MDK translates the rest of the script to C++ and stops at syntax it doesn't know, such as `{ name = value }`.
+
+`UFunction.Func` stays as it is. The second address is shown next to it: in the editor's function details, in the SDK and MDK comments (`// [0x0] [ASFunction_NoParams_JIT 0x1a2b3c4]`) and in the MCP tools. The Dumpspace files and the IDA mappings only have room for one address and keep `UFunction.Func`. The log says how many functions of each class were found.
+
 Hooks run in their own Lua state with the `Process` functions, `Bits`, `Hex` and `Log`, and are called one at a time. Lua tables keep state between calls, such as per-object caches of decrypted headers. An unknown hook name stops the engine setup. A hook that fails or returns the wrong type is logged once and the raw value is used. Apart from the two address hooks, layout auto-detection reads raw values, so for games with encrypted names or objects turn `AutoDetect` off and set the layouts in the config. The plain SDK headers only describe the layout and don't decrypt.
 
 ### Decryption in the MDK and the internal SDK
@@ -146,7 +160,7 @@ When the config has a decryption script, generating the MDK or the internal SDK 
 
 - Integers are 64-bit with Lua's wrap-around, shift, comparison, `//` and `%` rules; booleans; tables of integers indexed by integers (`{}`, `{1, 2}`, `t[k]`, `t[k] = v`, `t[k] = nil`, `t[k] == nil`). No floats, strings, `/`, `^`, `..` or `#`.
 - `if`, `while`, numeric `for` with a constant step, `do`, `break`, `return` with several values, and `a and b or c` as a conditional value. Conditions have to be booleans.
-- Functions are defined at the top of the script, take integers, and can't call themselves. Hooks are assigned at the top as `Decrypt["Name"] = function(...)`. `Find` hooks are left out; only the dumper runs them.
+- Functions are defined at the top of the script, take integers, and can't call themselves. Hooks are assigned at the top as `Decrypt["Name"] = function(...)`. `Find` and `Exec` hooks are left out; only the dumper runs them.
 - `Process.Base`, `Process.Read*` (integer reads), the `Bits` functions except `Pshufb`, `math.min` and `math.max`. `Log` and `print` calls are dropped.
 - Top-level constants become `constexpr`; other top-level code runs once in `MDKDecryption::Initialize()`.
 

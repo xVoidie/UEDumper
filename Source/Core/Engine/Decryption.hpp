@@ -47,6 +47,15 @@ public:
 
 	using FindHook = std::function<std::optional<uint64_t>()>;
 
+	using ExecLookup = std::function<std::optional<uint64_t>(uint64_t function, int funcOffset)>;
+
+	struct ExecHook
+	{
+		std::string classPattern;
+		int offset = -1;
+		ExecLookup lookup;
+	};
+
 	static constexpr std::array<std::string_view, static_cast<size_t>(DecryptionPoint::Count)> pointNames{
 		"GObjects.Address",
 		"GObjects.Objects",
@@ -81,6 +90,12 @@ public:
 	void SetCharacterHook(CharacterHook hook);
 
 	[[nodiscard]] bool SetFindHook(const std::string& name, FindHook hook);
+
+	void AddExecHook(ExecHook hook);
+
+	[[nodiscard]] bool HasExecHooks() const { return !execHooks.empty(); }
+
+	[[nodiscard]] const ExecHook* FindExecHook(std::string_view className) const;
 
 	[[nodiscard]] std::vector<std::string> Bind(MemberOffsets& offsets);
 
@@ -163,6 +178,7 @@ private:
 	ResolveHook resolveHook;
 	CharacterHook characterHook;
 	std::map<std::string, FindHook, std::less<>> findHooks;
+	std::vector<ExecHook> execHooks;
 	mutable std::atomic<bool> memoizing = false;
 	mutable int memoDepth = 0;
 	mutable std::mutex memoMutex;

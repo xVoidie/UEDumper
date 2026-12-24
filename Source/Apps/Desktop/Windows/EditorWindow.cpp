@@ -518,6 +518,14 @@ namespace
 		const auto offsetText = Workspace::Hex(functionEntry.binaryOffset, 6);
 
 		view.details.push_back(Detail("Offset in binary", offsetText, offsetText, "Copied offset"));
+
+		if (functionEntry.customExecOffset != 0)
+		{
+			const auto customExecText = Workspace::Hex(functionEntry.customExecOffset, 6);
+
+			view.details.push_back(Detail(functionEntry.customExecClass, customExecText, customExecText, "Copied offset"));
+		}
+
 		view.details.push_back(Detail("Address", Workspace::ShortHex(functionEntry.address), Workspace::ShortHex(functionEntry.address), "Copied address"));
 		view.details.push_back(Detail("Function index", "#" + std::to_string(functionEntry.index)));
 

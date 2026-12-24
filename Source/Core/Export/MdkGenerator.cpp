@@ -196,7 +196,7 @@ namespace MdkGenerator
 
 				signature += ");";
 
-				stream << std::format("\t// {:<120} // [0x{:x}] {:<20} ", signature, function.binaryOffset, function.functionFlags) << std::endl;
+				stream << std::format("\t// {:<120} // {} {:<20} ", signature, function.OffsetText(), function.functionFlags) << std::endl;
 			}
 		}
 

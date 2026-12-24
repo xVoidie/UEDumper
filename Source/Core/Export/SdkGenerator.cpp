@@ -645,9 +645,9 @@ namespace SdkGenerator
 					const std::string declaration = (plan.isStatic ? "static " : "") + Declaration(plan) + ";";
 
 					if (plan.callable)
-						stream << std::format("\t{:<120} // [0x{:x}] {:<20} ", declaration, function.binaryOffset, function.functionFlags) << std::endl;
+						stream << std::format("\t{:<120} // {} {:<20} ", declaration, function.OffsetText(), function.functionFlags) << std::endl;
 					else
-						stream << std::format("\t// {:<117} // [0x{:x}] {:<20} ", declaration, function.binaryOffset, function.functionFlags) << std::endl;
+						stream << std::format("\t// {:<117} // {} {:<20} ", declaration, function.OffsetText(), function.functionFlags) << std::endl;
 				}
 			}
 
@@ -693,7 +693,7 @@ namespace SdkGenerator
 						signature.erase(signature.size() - 2);
 
 					signature += ");";
-					stream << std::format("\t// {:<120} // [0x{:x}] {:<20} ", signature, function.binaryOffset, function.functionFlags) << std::endl;
+					stream << std::format("\t// {:<120} // {} {:<20} ", signature, function.OffsetText(), function.functionFlags) << std::endl;
 				}
 			}
 

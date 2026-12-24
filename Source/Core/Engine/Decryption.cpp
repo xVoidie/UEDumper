@@ -4,6 +4,54 @@
 
 #include <algorithm>
 
+namespace
+{
+	bool MatchesClassPattern(std::string_view pattern, std::string_view className)
+	{
+		const auto firstWildcard = pattern.find('*');
+
+		if (firstWildcard == std::string_view::npos)
+			return pattern == className;
+
+		if (!className.starts_with(pattern.substr(0, firstWildcard)))
+			return false;
+
+		className.remove_prefix(firstWildcard);
+		pattern.remove_prefix(firstWildcard + 1);
+
+		for (auto wildcard = pattern.find('*'); wildcard != std::string_view::npos; wildcard = pattern.find('*'))
+		{
+			const auto part = pattern.substr(0, wildcard);
+			const auto found = className.find(part);
+
+			if (found == std::string_view::npos)
+				return false;
+
+			className.remove_prefix(found + part.size());
+			pattern.remove_prefix(wildcard + 1);
+		}
+
+		return className.ends_with(pattern);
+	}
+
+	bool IsMoreSpecific(const Decryption::ExecHook& left, const Decryption::ExecHook& right)
+	{
+		const auto leftWildcards = std::ranges::count(left.classPattern, '*');
+		const auto rightWildcards = std::ranges::count(right.classPattern, '*');
+
+		if ((leftWildcards == 0) != (rightWildcards == 0))
+			return leftWildcards == 0;
+
+		const auto leftLength = std::ssize(left.classPattern) - leftWildcards;
+		const auto rightLength = std::ssize(right.classPattern) - rightWildcards;
+
+		if (leftLength != rightLength)
+			return leftLength > rightLength;
+
+		return left.classPattern < right.classPattern;
+	}
+}
+
 void Decryption::SetHook(const std::string& name, ValueHook hook)
 {
 	const auto point = std::ranges::find(pointNames, name);
@@ -146,6 +194,21 @@ bool Decryption::SetFindHook(const std::string& name, FindHook hook)
 	return true;
 }
 
+void Decryption::AddExecHook(ExecHook hook)
+{
+	const auto position = std::ranges::upper_bound(execHooks, hook, IsMoreSpecific);
+
+	execHooks.insert(position, std::move(hook));
+}
+
+const Decryption::ExecHook* Decryption::FindExecHook(const std::string_view className) const
+{
+	const auto found = std::ranges::find_if(execHooks, [className](const ExecHook& hook)
+	                                        { return MatchesClassPattern(hook.classPattern, className); });
+
+	return found != execHooks.end() ? &*found : nullptr;
+}
+
 std::optional<uint64_t> Decryption::Find(const std::string_view name) const
 {
 	const auto found = findHooks.find(name);
@@ -209,6 +272,9 @@ std::vector<std::string> Decryption::HookNames() const
 
 	for (const auto& [name, hook] : findHooks)
 		names.push_back("Find " + name);
+
+	for (const auto& hook : execHooks)
+		names.push_back("Exec " + hook.classPattern);
 
 	return names;
 }

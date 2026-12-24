@@ -189,6 +189,9 @@ namespace
 		if (function.binaryOffset)
 			text += std::format(" RVA 0x{:X}", function.binaryOffset);
 
+		if (function.customExecOffset)
+			text += std::format(" {} RVA 0x{:X}", function.customExecClass, function.customExecOffset);
+
 		return text;
 	}
 
