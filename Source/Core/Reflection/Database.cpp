@@ -62,6 +62,13 @@ namespace Reflection
 		return found != typeInfos.end() ? &found->second : nullptr;
 	}
 
+	int Database::ContainerSize() const
+	{
+		const auto* set = FindType("TSet");
+
+		return set && set->structure ? set->structure->size : sparseContainerSize;
+	}
+
 	Struct* Database::FindStruct(const std::string& fullName)
 	{
 		for (auto& package : packages)

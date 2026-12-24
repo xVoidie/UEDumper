@@ -333,7 +333,7 @@ download-config:
 
 					if (!options.engineVersion)
 					{
-						error = std::format("\"{}\" isn't \"auto\" or a supported engine version (4.0 to 5.9).", *value);
+						error = std::format("\"{}\" isn't \"auto\" or a supported engine version (4.0 to 6.0).", *value);
 						return std::nullopt;
 					}
 				}

@@ -98,7 +98,7 @@ int Live::Layout::TypeSize(const Reflection::FieldType& type) const
 	case PropertyKind::TextProperty: return type.name == "FString" ? arrayHeaderSize : textSize;
 
 	case PropertyKind::MapProperty:
-	case PropertyKind::SetProperty: return sparseContainerSize;
+	case PropertyKind::SetProperty: return database.ContainerSize();
 
 	case PropertyKind::WeakObjectProperty: return weakObjectSize;
 

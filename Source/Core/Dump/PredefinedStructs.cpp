@@ -20,8 +20,6 @@ namespace
 	constexpr int lazyObjectPtrSize = 28;
 	constexpr int textDataSize = 0x38;
 	constexpr int textSize = 0x18;
-	constexpr int mapSize = 0x50;
-	constexpr int setSize = 0x50;
 	constexpr int scriptInterfaceSize = 16;
 	constexpr int fieldPathSize = 0x20;
 	constexpr int sparseDelegateSize = 1;
@@ -232,7 +230,7 @@ namespace
 		};
 		database.CreateStruct(text);
 
-		auto map = MakeStruct("/Custom/TMap", "TMap", mapSize, false);
+		auto map = MakeStruct("/Custom/TMap", "TMap", Reflection::sparseContainerSize, false);
 		map.noFixedSize = true;
 		map.definedMembers = {
 			{ { true, PropertyKind::ObjectProperty, "TArray" }, "Data", 0, arraySize },
@@ -240,7 +238,7 @@ namespace
 		};
 		database.CreateStruct(map);
 
-		auto set = MakeStruct("/Custom/TSet", "TSet", setSize, false);
+		auto set = MakeStruct("/Custom/TSet", "TSet", Reflection::sparseContainerSize, false);
 		set.noFixedSize = true;
 		set.definedMembers = {
 			{ { true, PropertyKind::ObjectProperty, "TArray" }, "Data", 0, arraySize },

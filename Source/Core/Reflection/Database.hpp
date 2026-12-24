@@ -11,6 +11,9 @@
 
 namespace Reflection
 {
+	inline constexpr int sparseContainerSize = 0x50;
+	inline constexpr int compactContainerSize = 0x10;
+
 	class Database
 	{
 	public:
@@ -21,6 +24,10 @@ namespace Reflection
 		[[nodiscard]] const TypeInfo* FindType(const std::string& cppName) const;
 
 		[[nodiscard]] Struct* FindStruct(const std::string& fullName);
+
+		[[nodiscard]] int ContainerSize() const;
+
+		[[nodiscard]] bool HasCompactContainers() const { return ContainerSize() == compactContainerSize; }
 
 		[[nodiscard]] const std::vector<std::string>& UnknownTypes() const { return unknownTypes; }
 

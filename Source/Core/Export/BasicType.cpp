@@ -62,7 +62,7 @@ namespace BasicType
 		return pathSoftObjectPtrSize;
 	}
 
-	std::vector<DefinedStruct> Definitions(const EngineConfig& config, const bool withRuntime, const int textSize, const int lazyObjectPtrSize, const int softObjectPtrSize)
+	std::vector<DefinedStruct> Definitions(const EngineConfig& config, const bool withRuntime, const int textSize, const int lazyObjectPtrSize, const int softObjectPtrSize, const bool compactContainers)
 	{
 		constexpr int untaggedLazyObjectPtrSize = 0x18;
 		constexpr int stringSoftObjectPtrSize = 0x20;
@@ -590,8 +590,16 @@ public:
 		definedStructs.push_back(definedStruct);
 
 		definedStruct.name = "TMap";
-		definedStruct.definition =
-		    R"(
+		definedStruct.definition = compactContainers ? R"(
+template<typename Key, typename Value>
+class TMap
+{
+public:
+	TArray<TPair<Key, Value>>                                  Data;                                                    // 0x0000(0x0010)
+};
+)"
+		                                             :
+		                                             R"(
 template<typename Key, typename Value>
 class TMap
 {
@@ -614,8 +622,16 @@ private:
 		definedStructs.push_back(definedStruct);
 
 		definedStruct.name = "TSet";
-		definedStruct.definition =
-		    R"(
+		definedStruct.definition = compactContainers ? R"(
+template<typename ElementType>
+class TSet
+{
+public:
+	TArray<ElementType>                                        Data;                                                    // 0x0000(0x0010)
+};
+)"
+		                                             :
+		                                             R"(
 template<typename ElementType>
 class TSet
 {

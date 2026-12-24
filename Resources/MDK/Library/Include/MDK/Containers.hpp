@@ -1,5 +1,6 @@
 #pragma once
 
+#include "MDK/ContainerLayout.hpp"
 #include "MDK/MDK.hpp"
 #include "MDK/Memory.hpp"
 
@@ -379,6 +380,69 @@ private:
 	int32_t numFreeIndices = 0;
 };
 
+namespace ContainerDetail
+{
+	template <typename T>
+	class SparseSetStorage
+	{
+	public:
+		[[nodiscard]] int32_t NumAllocated() const { return elements.NumAllocated(); }
+
+		[[nodiscard]] int32_t Num() const { return elements.Num(); }
+
+		[[nodiscard]] int32_t Max() const { return elements.Max(); }
+
+		[[nodiscard]] bool IsValid() const { return elements.IsValid(); }
+
+		[[nodiscard]] bool IsValidIndex(const int32_t index) const { return elements.IsValidIndex(index); }
+
+		[[nodiscard]] T Get(const int32_t index) const { return elements.Get(index).value; }
+
+		[[nodiscard]] std::vector<T> ReadAll() const
+		{
+			const auto setElements = elements.ReadAll();
+
+			std::vector<T> values;
+			values.reserve(setElements.size());
+
+			for (const auto& setElement : setElements)
+				values.push_back(setElement.value);
+
+			return values;
+		}
+
+	private:
+		TSparseArray<SetElement<T>> elements;
+		InlineAllocation<1, int32_t> hash{};
+		int32_t hashSize = 0;
+	};
+
+	template <typename T>
+	class CompactSetStorage
+	{
+	public:
+		[[nodiscard]] int32_t NumAllocated() const { return elements.Num(); }
+
+		[[nodiscard]] int32_t Num() const { return elements.Num(); }
+
+		[[nodiscard]] int32_t Max() const { return elements.Max(); }
+
+		[[nodiscard]] bool IsValid() const { return elements.IsValid(); }
+
+		[[nodiscard]] bool IsValidIndex(const int32_t index) const { return elements.IsValidIndex(index); }
+
+		[[nodiscard]] T Get(const int32_t index) const { return elements.Get(index); }
+
+		[[nodiscard]] std::vector<T> ReadAll() const { return elements.ReadAll(); }
+
+	private:
+		TArray<T> elements;
+	};
+
+	template <typename T>
+	using SetStorage = std::conditional_t<compactSets, CompactSetStorage<T>, SparseSetStorage<T>>;
+}
+
 template <typename T>
 class TSet
 {
@@ -393,22 +457,11 @@ public:
 
 	[[nodiscard]] bool IsValidIndex(const int32_t index) const { return elements.IsValidIndex(index); }
 
-	[[nodiscard]] T Get(const int32_t index) const { return elements.Get(index).value; }
+	[[nodiscard]] T Get(const int32_t index) const { return elements.Get(index); }
 
 	T operator[](const int32_t index) const { return Get(index); }
 
-	[[nodiscard]] std::vector<T> ReadAll() const
-	{
-		const auto setElements = elements.ReadAll();
-
-		std::vector<T> values;
-		values.reserve(setElements.size());
-
-		for (const auto& setElement : setElements)
-			values.push_back(setElement.value);
-
-		return values;
-	}
+	[[nodiscard]] std::vector<T> ReadAll() const { return elements.ReadAll(); }
 
 	template <typename Callback>
 	void ForEach(Callback&& callback) const
@@ -420,9 +473,7 @@ public:
 	}
 
 private:
-	TSparseArray<ContainerDetail::SetElement<T>> elements;
-	ContainerDetail::InlineAllocation<1, int32_t> hash{};
-	int32_t hashSize = 0;
+	ContainerDetail::SetStorage<T> elements;
 };
 
 template <typename KeyType, typename ValueType>
@@ -499,6 +550,6 @@ static_assert(sizeof(TArray<int32_t>) == 0x10);
 static_assert(sizeof(FString) == 0x10);
 static_assert(sizeof(FBitArray) == 0x20);
 static_assert(sizeof(TSparseArray<int32_t>) == 0x38);
-static_assert(sizeof(TSet<int32_t>) == 0x50);
-static_assert(sizeof(TMap<int32_t, int32_t>) == 0x50);
+static_assert(sizeof(TSet<int32_t>) == (ContainerDetail::compactSets ? 0x10 : 0x50));
+static_assert(sizeof(TMap<int32_t, int32_t>) == (ContainerDetail::compactSets ? 0x10 : 0x50));
 static_assert(std::is_trivially_copyable_v<TMap<uint64_t, uint64_t>>);

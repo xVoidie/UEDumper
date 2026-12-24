@@ -1048,7 +1048,7 @@ namespace SdkGenerator
 				return false;
 			}
 
-			const auto definitions = BasicType::Definitions(config, withRuntime, BasicType::TextSize(database), BasicType::LazyObjectPtrSize(database), BasicType::SoftObjectPtrSize(database));
+			const auto definitions = BasicType::Definitions(config, withRuntime, BasicType::TextSize(database), BasicType::LazyObjectPtrSize(database), BasicType::SoftObjectPtrSize(database), database.HasCompactContainers());
 			std::vector<std::string> missingDefinitions = database.UnknownTypes();
 
 			for (const auto& definition : definitions)

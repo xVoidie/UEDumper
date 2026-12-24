@@ -34,13 +34,14 @@ namespace
 	constexpr std::string_view urlFullName = "/Script/Engine.URL";
 	constexpr std::string_view componentFullName = "/Script/Engine.ActorComponent";
 	constexpr std::string_view textFullName = "/Custom/FText";
+	constexpr std::string_view mapFullName = "/Custom/TMap";
+	constexpr std::string_view setFullName = "/Custom/TSet";
 	constexpr std::string_view coreUObjectPath = "/Script/CoreUObject.";
 
 	constexpr int actorsArraySize = 0x10;
 	constexpr int32_t maximumActorCount = 100000;
 	constexpr int ownedComponentsArrayStride = 0x08;
 	constexpr int ownedComponentsSetStride = 0x10;
-	constexpr int ownedComponentsSetSize = 0x50;
 	constexpr int ownedComponentsWindowTail = 0x60;
 	constexpr int ownedComponentsDefaultStart = 0x100;
 	constexpr int ownedComponentsDefaultEnd = 0x500;
@@ -165,6 +166,22 @@ namespace
 		text->maxSize = textSize;
 	}
 
+	void ApplyCompactContainers(Reflection::Package& basicTypes)
+	{
+		for (const auto containerFullName : { mapFullName, setFullName })
+		{
+			const auto container = std::ranges::find(basicTypes.structs, std::string(containerFullName), &Reflection::Struct::fullName);
+			if (container == basicTypes.structs.end())
+				continue;
+
+			container->size = Reflection::compactContainerSize;
+			container->maxSize = Reflection::compactContainerSize;
+
+			std::erase_if(container->definedMembers, [](const Reflection::Member& member)
+			              { return member.offset >= Reflection::compactContainerSize; });
+		}
+	}
+
 	void LogCustomExecs(const std::vector<Reflection::Package>& packages)
 	{
 		std::map<std::string, size_t> countsByClass;
@@ -269,7 +286,7 @@ namespace
 		return true;
 	}
 
-	bool GenerateStructOrClass(Engine& engine, const UStruct& object, std::vector<Reflection::Struct>& structures, int& textSize, const DumpProgress& progress)
+	bool GenerateStructOrClass(Engine& engine, const UStruct& object, std::vector<Reflection::Struct>& structures, int& textSize, int& containerSize, const DumpProgress& progress)
 	{
 		if (object.PropertiesSize() == 0)
 			return false;
@@ -326,6 +343,11 @@ namespace
 
 			if (member.type.kind == PropertyKind::TextProperty && textSize == 0)
 				textSize = property.ElementSize();
+
+			const bool isContainer = member.type.kind == PropertyKind::MapProperty || member.type.kind == PropertyKind::SetProperty;
+
+			if (isContainer && containerSize == 0)
+				containerSize = property.ElementSize();
 
 			if (member.type.kind == PropertyKind::BoolProperty)
 			{
@@ -543,7 +565,7 @@ namespace
 			                            return member.offset < offset + size && end > offset; });
 	}
 
-	OwnedComponentsLayout FindOwnedComponentsLayout(Engine& engine, const Reflection::Struct& actor, const UClass& actorClass, const UClass& componentClass, const std::vector<uint64_t>& objectAddresses)
+	OwnedComponentsLayout FindOwnedComponentsLayout(Engine& engine, const Reflection::Struct& actor, const UClass& actorClass, const UClass& componentClass, const std::vector<uint64_t>& objectAddresses, const bool hasCompactContainers)
 	{
 		const auto& process = engine.GetProcess();
 		const std::unordered_set<uint64_t> knownObjects(objectAddresses.begin(), objectAddresses.end());
@@ -608,7 +630,12 @@ namespace
 
 				for (const int stride : { ownedComponentsSetStride, ownedComponentsArrayStride })
 				{
-					if (!HasFieldSpace(actor, offset, stride == ownedComponentsSetStride ? ownedComponentsSetSize : actorsArraySize))
+					const bool isSparseSet = stride == ownedComponentsSetStride;
+
+					if (isSparseSet && hasCompactContainers)
+						continue;
+
+					if (!HasFieldSpace(actor, offset, isSparseSet ? Reflection::sparseContainerSize : actorsArraySize))
 						continue;
 
 					std::vector<uint8_t> elements(static_cast<size_t>(sampleCount) * stride);
@@ -642,7 +669,7 @@ namespace
 		return { best->first.first, best->first.second };
 	}
 
-	void AddActorOwnedComponentsMember(Engine& engine, Reflection::Database& database, const std::vector<uint64_t>& objectAddresses)
+	void AddActorOwnedComponentsMember(Engine& engine, Reflection::Database& database, const std::vector<uint64_t>& objectAddresses, const bool hasCompactContainers)
 	{
 		auto* actor = database.FindStruct(std::string(actorFullName));
 		const auto* component = database.FindStruct(std::string(componentFullName));
@@ -662,21 +689,22 @@ namespace
 		const UClass actorClass(&engine, actor->memoryAddress);
 		const UClass componentClass(&engine, component->memoryAddress);
 
-		const auto layout = FindOwnedComponentsLayout(engine, *actor, actorClass, componentClass, objectAddresses);
+		const auto layout = FindOwnedComponentsLayout(engine, *actor, actorClass, componentClass, objectAddresses, hasCompactContainers);
 		if (layout.offset < 0)
 		{
 			Logger::Log(LogLevel::Warning, "CORE", "Could not find AActor::OwnedComponents");
 			return;
 		}
 
-		const bool isSet = layout.stride == ownedComponentsSetStride;
+		const bool isSparseSet = layout.stride == ownedComponentsSetStride;
+		const bool isSet = isSparseSet || hasCompactContainers;
 		const FieldType componentType(true, PropertyKind::ObjectProperty, component->cppName);
 
 		Reflection::Member ownedComponents;
 		ownedComponents.type = isSet ? FieldType(true, PropertyKind::SetProperty, "TSet", { componentType }) : FieldType(true, PropertyKind::ArrayProperty, "TArray", { componentType });
 		ownedComponents.name = "OwnedComponents";
 		ownedComponents.offset = layout.offset;
-		ownedComponents.size = isSet ? ownedComponentsSetSize : actorsArraySize;
+		ownedComponents.size = isSparseSet ? Reflection::sparseContainerSize : actorsArraySize;
 		ownedComponents.arrayDim = 1;
 
 		if (database.AddMember(*actor, ownedComponents))
@@ -781,6 +809,7 @@ namespace PackageGenerator
 		auto& overridingStructs = database.OverridingStructs();
 
 		int textSize = 0;
+		int containerSize = 0;
 
 		for (const auto& [packageName, objects] : objectsByPackage)
 		{
@@ -830,7 +859,7 @@ namespace PackageGenerator
 
 					Logger::Log(LogLevel::Info, "CORE", "Generating %s %s::%s", naming, package.packageName.c_str(), cppName.c_str());
 
-					if (!GenerateStructOrClass(engine, object.As<UStruct>(), structures, textSize, progress))
+					if (!GenerateStructOrClass(engine, object.As<UStruct>(), structures, textSize, containerSize, progress))
 						continue;
 
 					auto& generated = structures.back();
@@ -860,10 +889,15 @@ namespace PackageGenerator
 		if (textSize > 0)
 			ApplyTextSize(packages.front(), textSize);
 
+		const bool hasCompactContainers = containerSize == Reflection::compactContainerSize;
+
+		if (hasCompactContainers)
+			ApplyCompactContainers(packages.front());
+
 		std::ranges::sort(packages, Reflection::Package::Compare);
 
 		AddLevelActorsMember(engine, database, objectAddresses);
-		AddActorOwnedComponentsMember(engine, database, objectAddresses);
+		AddActorOwnedComponentsMember(engine, database, objectAddresses, hasCompactContainers);
 
 		database.Finish();
 

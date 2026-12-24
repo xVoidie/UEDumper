@@ -43,6 +43,7 @@ enum class EngineVersion
 	UE5_07,
 	UE5_08,
 	UE5_09,
+	UE6_00,
 };
 
 std::string_view EngineVersionName(EngineVersion version);

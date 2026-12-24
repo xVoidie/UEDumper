@@ -113,12 +113,26 @@ std::optional<Live::SparseHeader> Live::ReadSparseHeader(const Process& process,
 	return ParseSparseHeader(bytes, address);
 }
 
+std::optional<Live::SparseHeader> Live::ParseCompactHeader(const std::span<const std::byte> bytes)
+{
+	if (bytes.size() < static_cast<size_t>(Reflection::compactContainerSize))
+		return std::nullopt;
+
+	const ArrayHeader elements{ Load<uint64_t>(bytes, 0), Load<int32_t>(bytes, 8), Load<int32_t>(bytes, 12) };
+	if (!elements.IsSane())
+		return std::nullopt;
+
+	return SparseHeader{ elements, 0, elements.count };
+}
+
 std::optional<Live::SparseLayout> Live::ComputeSparseLayout(const Layout& layout, const Reflection::FieldType& containerType)
 {
 	const bool isMap = containerType.kind == PropertyKind::MapProperty;
 	const size_t argumentCount = isMap ? 2 : 1;
+	const auto containerSize = layout.TypeSize(containerType);
+	const bool isCompact = containerSize == Reflection::compactContainerSize;
 
-	if (layout.TypeSize(containerType) != sparseContainerSize || containerType.subTypes.size() != argumentCount)
+	if ((!isCompact && containerSize != Reflection::sparseContainerSize) || containerType.subTypes.size() != argumentCount)
 		return std::nullopt;
 
 	const auto& keyType = containerType.subTypes[0];
@@ -148,6 +162,15 @@ std::optional<Live::SparseLayout> Live::ComputeSparseLayout(const Layout& layout
 	}
 
 	const auto pairSize = Align(elementSize, elementAlignment);
+
+	if (isCompact)
+	{
+		if (!pairSize || *pairSize > maxContainerElementSize)
+			return std::nullopt;
+
+		return SparseLayout{ *pairSize, valueOffset };
+	}
+
 	const auto hashOffset = pairSize ? Align(*pairSize, 4) : std::nullopt;
 	const auto stride = hashOffset ? Align(std::max(*hashOffset + 8, 8), std::max(elementAlignment, 4)) : std::nullopt;
 

@@ -20,17 +20,19 @@ namespace
 	constexpr uint64_t chunkOverlap = 0x100;
 	constexpr size_t maximumVersionLength = 8;
 
-	constexpr std::array<std::string_view, 6> branchPrefixes{
+	constexpr std::array<std::string_view, 8> branchPrefixes{
 		"++UE4+Release-",
 		"++UE5+Release-",
+		"++UE6+Release-",
 		"++depot+UE4-Releases+",
 		"++UE4+",
 		"++UE5+",
+		"++UE6+",
 		"++unreal+",
 	};
 
-	constexpr std::array<std::string_view, 2> stockBranches{ "UE4", "UE5" };
-	constexpr std::array<std::string_view, 2> unstampedBuildVersions{ "UE4-CL-", "UE5-CL-" };
+	constexpr std::array<std::string_view, 3> stockBranches{ "UE4", "UE5", "UE6" };
+	constexpr std::array<std::string_view, 3> unstampedBuildVersions{ "UE4-CL-", "UE5-CL-", "UE6-CL-" };
 
 	constexpr uint64_t sessionFieldStride = 0x80;
 
@@ -216,7 +218,7 @@ namespace
 				for (size_t character = position; character < separator; character += stride)
 					version += bytes[character];
 
-				const bool knownMajor = version.starts_with("4.") || version.starts_with("5.");
+				const bool knownMajor = version.starts_with("4.") || version.starts_with("5.") || version.starts_with("6.");
 
 				if (!knownMajor || std::ranges::count(version, '.') != 2 || version.contains("..") || version.ends_with('.'))
 					continue;
@@ -299,7 +301,7 @@ namespace
 						VersionNumbers numbers;
 						std::memcpy(&numbers, buffer.data() + offset, sizeof(numbers));
 
-						if ((numbers.major != 4 && numbers.major != 5) || numbers.patch > maximumPatch)
+						if (numbers.major < 4 || numbers.major > 6 || numbers.patch > maximumPatch)
 							continue;
 
 						const auto version = ParseEngineVersion(std::format("{}.{}", numbers.major, numbers.minor));
@@ -374,7 +376,7 @@ std::expected<EngineVersion, std::string> VersionDetection::Run(const Process& p
 				const auto version = ParseEngineVersion(*versionText);
 
 				if (!version)
-					return std::unexpected(std::format("The game is built with Unreal Engine {}, which isn't supported (4.0 to 5.9). Pick the closest version in the engine config.", *versionText));
+					return std::unexpected(std::format("The game is built with Unreal Engine {}, which isn't supported (4.0 to 6.0). Pick the closest version in the engine config.", *versionText));
 
 				return *version;
 			}
@@ -384,5 +386,5 @@ std::expected<EngineVersion, std::string> VersionDetection::Run(const Process& p
 	if (const auto version = FindVersionNumbers(process, modules, regions))
 		return *version;
 
-	return std::unexpected("The engine version wasn't found in the game (no \"++UE4+Release-\", \"++UE5+Release-\", \"++depot+UE4-Releases+\" or \"++UE4+4.x\" branch string, and no \"X.Y.Z-CL+UE5\", \"X.Y.Z-CL+++Branch\", \"X.Y.Z-UE5-CL-N\" or crash session engine version).");
+	return std::unexpected("The engine version wasn't found in the game (no \"++UE4+Release-\", \"++UE5+Release-\", \"++UE6+Release-\", \"++depot+UE4-Releases+\" or \"++UE4+4.x\" branch string, and no \"X.Y.Z-CL+UE5\", \"X.Y.Z-CL+++Branch\", \"X.Y.Z-UE5-CL-N\" or crash session engine version).");
 }

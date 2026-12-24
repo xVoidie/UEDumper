@@ -452,6 +452,23 @@ namespace MdkGenerator
 			return true;
 		}
 
+		bool WriteContainerLayout(const std::filesystem::path& path, const Reflection::Database& database)
+		{
+			std::ofstream stream(path);
+			if (!stream)
+			{
+				Logger::Log(LogLevel::Error, "MDK GEN", "Failed to open %s", path.string().c_str());
+				return false;
+			}
+
+			stream << "#pragma once\n\n";
+			stream << "namespace ContainerDetail\n{\n";
+			stream << std::format("\tinline constexpr bool compactSets = {};\n", database.HasCompactContainers());
+			stream << "}\n";
+
+			return true;
+		}
+
 		bool WriteBasicType(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& path)
 		{
 			std::ofstream stream(path);
@@ -461,7 +478,7 @@ namespace MdkGenerator
 				return false;
 			}
 
-			auto definitions = BasicType::Definitions(config, false, BasicType::TextSize(database), BasicType::LazyObjectPtrSize(database), BasicType::SoftObjectPtrSize(database));
+			auto definitions = BasicType::Definitions(config, false, BasicType::TextSize(database), BasicType::LazyObjectPtrSize(database), BasicType::SoftObjectPtrSize(database), database.HasCompactContainers());
 			std::erase_if(definitions, [](const BasicType::DefinedStruct& definition)
 			              { return std::ranges::contains(LibraryTypes, definition.name); });
 
@@ -506,7 +523,7 @@ namespace MdkGenerator
 		if (!PrepareDirectory(mdkRoot) || !PrepareDirectory(packageDirectory))
 			return false;
 
-		if (!WriteTemplate(mdkRoot) || !WriteGameInfo(mdkRoot / "Test" / "GameInfo.hpp", database, config, testTarget))
+		if (!WriteTemplate(mdkRoot) || !WriteContainerLayout(mdkRoot / "Library" / "Include" / "MDK" / "ContainerLayout.hpp", database) || !WriteGameInfo(mdkRoot / "Test" / "GameInfo.hpp", database, config, testTarget))
 			return false;
 
 		auto offsets = MemberOffsets::Compute(config);

@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/github/forks/Dumpspace-Remakes/UEDumper-Remake" alt="Forks">
   <img src="https://komarev.com/ghpvc/?username=UEDumper-Remake&label=Views" alt="Views">
 </p>
-<p>UEDumper Remake is an all-in-one dumper for Unreal Engine 4.0 to 5.9 on Windows and Linux. Its live editor shows the dumped types at runtime and can modify the game's memory. It is a rewrite of <a href="https://github.com/Spuckwaffel/UEDumper">UEDumper</a> by Spuckwaffel.</p>
+<p>UEDumper Remake is an all-in-one dumper for Unreal Engine 4.0 to 6.0 on Windows and Linux. Its live editor shows the dumped types at runtime and can modify the game's memory. It is a rewrite of <a href="https://github.com/Spuckwaffel/UEDumper">UEDumper</a> by Spuckwaffel.</p>
 <p><a href="#features">Features</a> &bull; 
   <a href="#getting-started">Getting Started</a> &bull; 
   <a href="#support-for-your-game">Your Game</a> &bull; 
@@ -21,7 +21,7 @@
 <h2>Features</h2>
 <ul>
 <li>GUI built with RmlUi, with a dark and a light theme.</li>
-<li>Supports Unreal Engine 4.0 to 5.9 without changes to the code. The engine version and member offsets are detected automatically, so even games with a modified engine usually dump without any manual work.</li>
+<li>Supports Unreal Engine 4.0 to 6.0 without changes to the code. The engine version and member offsets are detected automatically, so even games with a modified engine usually dump without any manual work.</li>
 <li>Runs on Windows and Linux, including games running under Wine or Proton.</li>
 <li>Automatically finds GNames, GObjects, GWorld, ProcessEvent and DrawTransition.</li>
 <li>One engine config file per game instead of recompiling. Configs other users uploaded to Dumpspace can be downloaded and used directly.</li>
@@ -66,7 +66,7 @@
 <h2>Support for your game</h2>
 <p>Everything UEDumper knows about a game lives in <strong>Configs/&lt;executable&gt;.toml</strong> next to the executable. The engine config dialog creates it, and the full format is described in <a href="Docs/EngineConfig.md">Docs/EngineConfig.md</a>.</p>
 <p style="padding-left: 40px;"><span style="text-decoration: underline;">UE Version and Game settings</span></p>
-<p style="padding-left: 40px;">In the <strong>[Engine]</strong> section, keep <code>Version = "Auto"</code> or set a version from 4.0 to 5.9 to use its layout as is. The options for specific internal structs of the engine (<code>CasePreservingName</code>, <code>OutlineNumber</code>, <code>ShortPropertySizes</code>, the ABI) are set there too.</p>
+<p style="padding-left: 40px;">In the <strong>[Engine]</strong> section, keep <code>Version = "Auto"</code> or set a version from 4.0 to 6.0 to use its layout as is. The options for specific internal structs of the engine (<code>CasePreservingName</code>, <code>OutlineNumber</code>, <code>ShortPropertySizes</code>, the ABI) are set there too.</p>
 <p style="padding-left: 40px;">Single member offsets go into <strong>[MemberOffsets]</strong> (for example <code>"UObject.ClassPrivate" = 0x10</code>) and always take priority over what UEDumper detects.</p>
 <p style="padding-left: 40px;"><span style="text-decoration: underline;">Offsets or signatures</span></p>
 <p style="padding-left: 40px;">In <strong>[Offsets]</strong>, every global is either an RVA (<code>Rva = 0x4B08490</code>) or a byte signature with how to resolve it, relative to the main module or, in modular builds, to the DLL named by <code>Module</code>. Leave them out to let UEDumper search for them. What it finds is saved into the config. <em>Find offsets</em> in the dialog searches for all of them right away.</p>

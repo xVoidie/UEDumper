@@ -79,7 +79,7 @@ namespace
 		const auto version = ParseEngineVersion(autoVersion ? engine[versionKey].value_or(std::string("4.27")) : versionText);
 
 		if (!version)
-			return std::unexpected(std::format("Engine.Version \"{}\" has to be \"Auto\" or a supported version (4.0 to 5.9)", versionText));
+			return std::unexpected(std::format("Engine.Version \"{}\" has to be \"Auto\" or a supported version (4.0 to 6.0)", versionText));
 
 		EngineConfig config;
 		config.autoVersion = autoVersion;

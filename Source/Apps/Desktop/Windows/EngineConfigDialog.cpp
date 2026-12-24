@@ -443,7 +443,7 @@ void EngineConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 {
 	versionNames.emplace_back(autoVersionName);
 
-	for (int index = static_cast<int>(EngineVersion::UE4_00); index <= static_cast<int>(EngineVersion::UE5_09); index++)
+	for (int index = static_cast<int>(EngineVersion::UE4_00); index <= static_cast<int>(EngineVersion::UE6_00); index++)
 		versionNames.emplace_back(EngineVersionName(static_cast<EngineVersion>(index)));
 
 	constructor.Bind("config_versions", &versionNames);

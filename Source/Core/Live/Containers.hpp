@@ -20,7 +20,6 @@ namespace Live
 	inline constexpr int maxContainerElementSize = 2 * 1024 * 1024;
 	inline constexpr int arrayHeaderSize = 16;
 	inline constexpr int sparseHeaderSize = 56;
-	inline constexpr int sparseContainerSize = 80;
 
 	struct ArrayHeader
 	{
@@ -54,6 +53,8 @@ namespace Live
 	[[nodiscard]] std::optional<SparseHeader> ParseSparseHeader(std::span<const std::byte> bytes, uint64_t address);
 
 	[[nodiscard]] std::optional<SparseHeader> ReadSparseHeader(const Process& process, uint64_t address);
+
+	[[nodiscard]] std::optional<SparseHeader> ParseCompactHeader(std::span<const std::byte> bytes);
 
 	[[nodiscard]] std::optional<SparseLayout> ComputeSparseLayout(const Layout& layout, const Reflection::FieldType& containerType);
 

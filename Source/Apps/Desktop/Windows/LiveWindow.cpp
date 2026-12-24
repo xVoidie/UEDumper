@@ -806,7 +806,8 @@ namespace
 
 	void FillSparseRows(LiveRow& row, const Reflection::Member& member, const Block& block, const int offset, const int depth)
 	{
-		const auto header = Live::ParseSparseHeader(block.Bytes(offset, Live::sparseHeaderSize), block.gameAddress + static_cast<uint64_t>(offset));
+		const bool isCompact = reader->GetLayout().TypeSize(member.type) == Reflection::compactContainerSize;
+		const auto header = isCompact ? Live::ParseCompactHeader(block.Bytes(offset, Reflection::compactContainerSize)) : Live::ParseSparseHeader(block.Bytes(offset, Live::sparseHeaderSize), block.gameAddress + static_cast<uint64_t>(offset));
 		const auto layout = Live::ComputeSparseLayout(reader->GetLayout(), member.type);
 		const bool isMap = member.type.kind == PropertyKind::MapProperty;
 
@@ -838,25 +839,25 @@ namespace
 		const auto slotCount = header->slots.count;
 		const auto shownSlots = filter.empty() ? std::min(slotCount, limit) : std::min(slotCount, maximumBlockSize / layout->stride);
 		const auto flagsSize = Live::AllocationFlagsSize(slotCount);
-		auto* flags = UseBlock(header->allocationFlags, flagsSize);
+		auto* flags = isCompact ? nullptr : UseBlock(header->allocationFlags, flagsSize);
 		auto* slots = UseBlock(header->slots.data, shownSlots * layout->stride);
 
-		if (!flags || !slots)
+		if ((!isCompact && !flags) || !slots)
 		{
 			liveRows.push_back({ .type = "message", .indent = IndentStyle(depth + 1), .label = "Could not load memory block for the container" });
 			return;
 		}
 
-		if (!flags->IsValid() || !slots->IsValid())
+		if ((flags && !flags->IsValid()) || !slots->IsValid())
 			return;
 
-		const auto flagBytes = flags->Bytes(0, flagsSize);
+		const auto flagBytes = flags ? flags->Bytes(0, flagsSize) : std::span<const std::byte>();
 
 		int matchCount = 0;
 
 		for (int slot = 0; slot < shownSlots; slot++)
 		{
-			if (!Live::IsSlotAllocated(flagBytes, slot))
+			if (!isCompact && !Live::IsSlotAllocated(flagBytes, slot))
 				continue;
 
 			const auto slotKey = key + "[" + std::to_string(slot) + "]";

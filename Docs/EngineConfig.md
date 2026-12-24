@@ -3,7 +3,7 @@ Each game gets one `.toml` file describing its engine. Everything except `Offset
 
 ```toml
 [Engine]
-Version = "Auto"          # "Auto" detects it in the game and finds the member offsets; "4.0" to "5.9" uses that version's layout as is
+Version = "Auto"          # "Auto" detects it in the game and finds the member offsets; "4.0" to "6.0" uses that version's layout as is
 DetectedVersion = "5.3"   # written with Auto: the version found last, used when generating from a saved project
 BaseLayout = "5.0"        # written with Auto instead when the game has no version string: the layout detection starts from
 DetectionDone = true      # written with Auto once the layouts and member offsets were found; dumping reuses them instead of searching again
@@ -47,7 +47,7 @@ Script = "Decryption/Game.lua"  # relative to the Configs folder
 Map = "Names/Game.toml"         # relative to the Configs folder: obfuscated names and their real names
 ```
 
-Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the version and match the Win64 shipping layouts of the engine sources from 4.0 to 5.9. With `Version = "Auto"`, the version is read from an engine version string in the game: a branch name (`++UE4+Release-4.27`, `++depot+UE4-Releases+4.10`, `++UE4+4.26-Mordhau`, `++unreal+4.22+UE4-Gunfire`), the full engine version (`4.13.2-0+UE4`, `5.8.3-58210709+++UE5+Release-5.8`, `5.7.4-++UE5+Release-5.7-CL-51494982`, `5.4.4-UE5-CL-0`), or on 5.3+ the crash session copy of it, which also covers custom branches (`5.7.4-1479628+pioneer_2.10.x`), and the member offsets are then found on the live objects, so games that changed the engine's layout dump without hand-written offsets. The version itself isn't needed and nothing falls back to it: whether properties are UObjects or FFields is read from the objects, the FName field order and flags from the names, and whether the game is Unreal Engine 4 or 5 from `FVector` (doubles mean 5). A member that can't be found is left unknown and reported, and a name pool or object array layout that can't be detected stops the setup with an error. `[MemberOffsets]` overrides single members and always wins; overridden members, and members the decryption script hooks, aren't searched for.
+Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the version and match the Win64 shipping layouts of the engine sources from 4.0 to 6.0. With `Version = "Auto"`, the version is read from an engine version string in the game: a branch name (`++UE4+Release-4.27`, `++depot+UE4-Releases+4.10`, `++UE4+4.26-Mordhau`, `++unreal+4.22+UE4-Gunfire`), the full engine version (`4.13.2-0+UE4`, `5.8.3-58210709+++UE5+Release-5.8`, `5.7.4-++UE5+Release-5.7-CL-51494982`, `5.4.4-UE5-CL-0`, `6.0.0-61568780+++Fortnite+Release-44.10`), or on 5.3+ the crash session copy of it, which also covers custom branches (`5.7.4-1479628+pioneer_2.10.x`), and the member offsets are then found on the live objects, so games that changed the engine's layout dump without hand-written offsets. The version itself isn't needed and nothing falls back to it: whether properties are UObjects or FFields is read from the objects, the FName field order and flags from the names, and whether the game is Unreal Engine 4 or 5 from `FVector` (doubles mean 5). A member that can't be found is left unknown and reported, and a name pool or object array layout that can't be detected stops the setup with an error. `[MemberOffsets]` overrides single members and always wins; overridden members, and members the decryption script hooks, aren't searched for.
 
 The search follows known objects and their relations:
 
@@ -170,7 +170,9 @@ The MDK also gets `Runtime/Runtime.hpp` (`MDKRuntime`), which reads GObjects and
 
 In the internal SDK, `UObject::ObjectCount`, `ObjectAt`, `FindObject`, `GetName`, `GetPathName`, `GetClass`, `GetOuter`, `IsA` and `FName::ToString` go through the hooks. The `UObject` fields themselves are the raw memory, so read the class, outer and name through those functions. Members whose configured offset lies outside the game's `UObject`, `UField` or `UStruct` size (offsets that only key a hook) are left out of the struct layouts.
 
-With `AutoDetect` on, the name and object array layouts are read from the game itself instead of being picked by engine version. The detection covers the layouts used from UE 4.0 to 5.9:
+`TMap` and `TSet` are `0x50` bytes, or `0x10` in games built with the engine's compact sets (`bUseCompactSetAsDefault`, for example Fortnite on 6.0). There is no setting for it: the size is measured on the game's own map and set properties, and the SDK, the MDK and the live editor use the matching layout.
+
+With `AutoDetect` on, the name and object array layouts are read from the game itself instead of being picked by engine version. The detection covers the layouts used from UE 4.0 to 6.0:
 
 - **Name pool:** the FNamePool (blocks offset, entry header, length shift, stride, block bits). Without one, it falls back to the older name arrays: chunks stored inline (stock 4.0 to 4.22), a pointer to a chunk table or a flat array, with the name at any offset from +0x0C.
 - **Object array:** a `TArray<UObject*>` (4.0 to 4.7), chunks stored inline (4.8 to 4.10), a flat array with the counts after the array pointer (4.11 to 4.19) or in front of it, and chunked arrays (4.20 and later, with the counts reordered in 5.8). Also detected: the `FUObjectItem` stride (8 for bare `UObject*` arrays, 16 in 4.11 and 4.12), where the `UObject*` sits, and packed items.
