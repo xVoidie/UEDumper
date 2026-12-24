@@ -164,6 +164,8 @@ private:
 
 	bool ReadIsArm64(uint64_t imageBase) const;
 
+	void MarkExecutableSegments(std::vector<MemoryRegion>& regions) const;
+
 	uint32_t processId = 0;
 	std::string processName;
 	Module mainImage;

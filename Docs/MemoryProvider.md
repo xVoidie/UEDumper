@@ -171,6 +171,8 @@ Per found offset:
 
 [Dumpspace-Gadget](https://github.com/Dumpspace-Remakes/Dumpspace-Gadget) is a provider that runs inside an Android game and supports every request above. Forward a port to it with `adb` and use that port as the provider.
 
+Games in an Android container on a Linux PC, such as Waydroid, need no provider: run UEDumper as root and attach to the game's process. It uses `libUE4.so` or `libUnreal.so` as the main module and reads ARM64 games as ARM64, even though the container translates them to x86.
+
 ## Example providers
 
 `Examples/MemoryProvider` has two working providers that use the operating system's own calls, so you can see the protocol end to end before you swap in your own backend:

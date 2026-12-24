@@ -136,6 +136,9 @@ namespace
 		if (!argumentName.empty() && ToLower(argumentName).starts_with(lowerComm))
 			return argumentName;
 
+		if (comm.size() >= commLength && ToLower(argumentName).ends_with(lowerComm))
+			return argumentName;
+
 		if (ToLower(argumentName).ends_with(".exe"))
 			return argumentName;
 
@@ -311,6 +314,15 @@ namespace
 
 		if (wineImage)
 			return wineImage;
+
+		if (BaseName(executablePath).starts_with("app_process"))
+		{
+			const uint64_t androidGameLibrary = lowestImage([](const Mapping& mapping)
+			                                                { return mapping.path.ends_with("/libUE4.so") || mapping.path.ends_with("/libUnreal.so"); });
+
+			if (androidGameLibrary)
+				return androidGameLibrary;
+		}
 
 		const uint64_t namedImage = lowestImage([&](const Mapping& mapping)
 		                                        { return NameMatches(BaseName(mapping.path), wantedLower); });

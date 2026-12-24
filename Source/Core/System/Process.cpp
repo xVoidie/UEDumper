@@ -28,6 +28,8 @@ namespace
 	constexpr uint64_t elfSegmentAddressField = 0x10;
 	constexpr uint64_t elfSegmentMemorySizeField = 0x28;
 	constexpr uint32_t elfLoadableSegment = 1;
+	constexpr uint64_t elfSegmentFlagsField = 0x4;
+	constexpr uint32_t elfExecutableFlag = 1;
 
 	std::string Lowercase(std::string text)
 	{
@@ -112,13 +114,13 @@ std::vector<Module> Process::Modules() const
 
 std::vector<MemoryRegion> Process::Regions() const
 {
-	if (!provider)
-		return NativeRegions();
+	auto regions = provider ? provider->Regions(processId) : NativeRegions();
+	if (!regions)
+		return { { mainImage.baseAddress, mainImage.size, "rw-", mainImage.path } };
 
-	if (auto regions = provider->Regions(processId))
-		return std::move(*regions);
+	MarkExecutableSegments(*regions);
 
-	return { { mainImage.baseAddress, mainImage.size, "rw-", mainImage.path } };
+	return std::move(*regions);
 }
 
 namespace
@@ -357,6 +359,49 @@ bool Process::ReadIsArm64(const uint64_t imageBase) const
 	}
 
 	return signature == elfSignature && Read<uint16_t>(imageBase + elfMachineField) == elfMachineArm64;
+}
+
+void Process::MarkExecutableSegments(std::vector<MemoryRegion>& regions) const
+{
+	constexpr uint64_t pageMask = 0xFFF;
+
+	const uint64_t imageBase = mainImage.baseAddress;
+
+	if (!arm64 || Read<uint32_t>(imageBase) != elfSignature)
+		return;
+
+	const auto programHeaderOffset = Read<uint64_t>(imageBase + elfProgramHeaderOffsetField);
+	const auto programHeaderSize = Read<uint16_t>(imageBase + elfProgramHeaderSizeField);
+	const auto programHeaderCount = Read<uint16_t>(imageBase + elfProgramHeaderCountField);
+
+	std::optional<uint64_t> firstLoadAddress;
+
+	for (uint16_t index = 0; index < programHeaderCount; index++)
+	{
+		const uint64_t programHeader = imageBase + programHeaderOffset + static_cast<uint64_t>(index) * programHeaderSize;
+
+		if (Read<uint32_t>(programHeader) != elfLoadableSegment)
+			continue;
+
+		const auto segmentAddress = Read<uint64_t>(programHeader + elfSegmentAddressField);
+
+		if (!firstLoadAddress)
+			firstLoadAddress = segmentAddress & ~pageMask;
+
+		if (!(Read<uint32_t>(programHeader + elfSegmentFlagsField) & elfExecutableFlag))
+			continue;
+
+		const uint64_t segmentStart = imageBase + segmentAddress - *firstLoadAddress;
+		const uint64_t segmentEnd = segmentStart + Read<uint64_t>(programHeader + elfSegmentMemorySizeField);
+
+		for (auto& region : regions)
+		{
+			const bool insideSegment = region.baseAddress >= (segmentStart & ~pageMask) && region.baseAddress < segmentEnd;
+
+			if (insideSegment && region.protection.size() >= 3 && region.protection[0] == 'r')
+				region.protection[2] = 'x';
+		}
+	}
 }
 
 uint64_t Process::ReadImageSize(const uint64_t imageBase) const
