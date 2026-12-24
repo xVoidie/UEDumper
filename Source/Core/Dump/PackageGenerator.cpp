@@ -27,7 +27,7 @@ namespace
 	constexpr uint64_t parmFlag = 0x0000000000000080;
 	constexpr uint64_t returnParmFlag = 0x0000000000000400;
 
-	constexpr std::string_view firstObjectName = "/Script/CoreUObject";
+	constexpr std::string_view corePackageName = "/Script/CoreUObject";
 	constexpr std::string_view basicTypePackageName = "BasicType";
 	constexpr std::string_view levelFullName = "/Script/Engine.Level";
 	constexpr std::string_view actorFullName = "/Script/Engine.Actor";
@@ -87,7 +87,8 @@ namespace
 
 		progress.BeginPhase(1, static_cast<int64_t>(objectAddresses.size()));
 
-		bool isFirstValidObject = true;
+		std::string firstName;
+		bool foundCorePackage = false;
 
 		for (const auto objectAddress : objectAddresses)
 		{
@@ -101,13 +102,16 @@ namespace
 
 			const auto name = UObject(&engine, objectAddress).NameString();
 
-			if (isFirstValidObject && name != firstObjectName)
-			{
-				Logger::Log(LogLevel::Error, "ENGINECORE", "ERROR: The first object name should be always /Script/CoreUObject! Instead got \"%s\".This is most likely the result of a invalid FName offset or no decryption!", name.c_str());
-				return false;
-			}
+			if (firstName.empty())
+				firstName = name;
 
-			isFirstValidObject = false;
+			foundCorePackage = foundCorePackage || name == corePackageName;
+		}
+
+		if (!foundCorePackage)
+		{
+			Logger::Log(LogLevel::Error, "ENGINECORE", "ERROR: No object is named /Script/CoreUObject, the first one is \"%s\". This is most likely the result of an invalid FName offset or missing decryption!", firstName.c_str());
+			return false;
 		}
 
 		Logger::Log(LogLevel::Debug, "ENGINECORE", "Cached all FNames!");
