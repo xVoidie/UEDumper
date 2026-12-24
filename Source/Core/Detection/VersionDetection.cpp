@@ -4,9 +4,11 @@
 #include <array>
 #include <cctype>
 #include <cstdint>
+#include <cstring>
 #include <format>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -228,6 +230,95 @@ namespace
 
 		return std::nullopt;
 	}
+
+	std::optional<std::string> ReadBranchName(const Process& process, const uint64_t stringAddress)
+	{
+		constexpr int32_t minimumLength = 4;
+		constexpr int32_t maximumLength = 128;
+
+		const auto textAddress = process.Read<uint64_t>(stringAddress);
+		const auto length = process.Read<int32_t>(stringAddress + 8);
+		const auto capacity = process.Read<int32_t>(stringAddress + 12);
+
+		if (!textAddress || length < minimumLength || length > maximumLength || capacity < length)
+			return std::nullopt;
+
+		std::vector<char16_t> characters(static_cast<size_t>(length));
+
+		if (!process.Read(textAddress, characters.data(), characters.size() * sizeof(char16_t)) || characters.back() != 0)
+			return std::nullopt;
+
+		std::string name;
+
+		for (const char16_t character : std::span(characters).first(characters.size() - 1))
+		{
+			if (character < 0x20 || character > 0x7E)
+				return std::nullopt;
+
+			name += static_cast<char>(character);
+		}
+
+		return name;
+	}
+
+	std::optional<EngineVersion> FindVersionNumbers(const Process& process, const std::vector<Module>& modules, const std::vector<MemoryRegion>& regions)
+	{
+		struct VersionNumbers
+		{
+			uint16_t major = 0;
+			uint16_t minor = 0;
+			uint16_t patch = 0;
+		};
+
+		constexpr uint16_t maximumPatch = 9;
+
+		constexpr size_t alignment = 8;
+		constexpr size_t branchOffset = 0x10;
+
+		std::vector<uint8_t> buffer;
+
+		for (const auto& module : modules)
+		{
+			for (const auto& region : regions)
+			{
+				const uint64_t regionStart = std::max(region.baseAddress, module.baseAddress);
+				const uint64_t regionEnd = std::min(region.baseAddress + region.size, module.baseAddress + module.size);
+
+				if (regionStart >= regionEnd || !region.protection.starts_with("rw"))
+					continue;
+
+				for (uint64_t chunkStart = regionStart; chunkStart < regionEnd; chunkStart += chunkSize)
+				{
+					buffer.resize(std::min(chunkSize, regionEnd - chunkStart));
+
+					if (!process.Read(chunkStart, buffer.data(), buffer.size()))
+						continue;
+
+					for (size_t offset = 0; offset + sizeof(VersionNumbers) <= buffer.size(); offset += alignment)
+					{
+						VersionNumbers numbers;
+						std::memcpy(&numbers, buffer.data() + offset, sizeof(numbers));
+
+						if ((numbers.major != 4 && numbers.major != 5) || numbers.patch > maximumPatch)
+							continue;
+
+						const auto version = ParseEngineVersion(std::format("{}.{}", numbers.major, numbers.minor));
+						if (!version)
+							continue;
+
+						const auto branch = ReadBranchName(process, chunkStart + offset + branchOffset);
+						if (!branch)
+							continue;
+
+						if (branch->starts_with("++") || std::ranges::contains(stockBranches, *branch))
+							return version;
+					}
+				}
+			}
+		}
+
+		return std::nullopt;
+	}
 }
 
 std::expected<EngineVersion, std::string> VersionDetection::Run(const Process& process)
@@ -289,6 +380,9 @@ std::expected<EngineVersion, std::string> VersionDetection::Run(const Process& p
 			}
 		}
 	}
+
+	if (const auto version = FindVersionNumbers(process, modules, regions))
+		return *version;
 
 	return std::unexpected("The engine version wasn't found in the game (no \"++UE4+Release-\", \"++UE5+Release-\", \"++depot+UE4-Releases+\" or \"++UE4+4.x\" branch string, and no \"X.Y.Z-CL+UE5\", \"X.Y.Z-CL+++Branch\", \"X.Y.Z-UE5-CL-N\" or crash session engine version).");
 }

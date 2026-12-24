@@ -22,6 +22,7 @@ namespace
 {
 	constexpr uint64_t pageSize = 0x1000;
 	constexpr size_t commLength = 15;
+	constexpr std::string_view androidPackageExtension = ".apk";
 
 	struct Mapping
 	{
@@ -129,10 +130,14 @@ namespace
 		const auto lowerComm = ToLower(comm);
 
 		const auto executableName = BaseName(ReadExecutablePath(processId));
+		const auto argumentName = BaseName(argumentZero);
+
+		if (executableName.starts_with("app_process") && argumentName.contains('.'))
+			return argumentName + std::string(androidPackageExtension);
+
 		if (!executableName.empty() && ToLower(executableName).starts_with(lowerComm))
 			return executableName;
 
-		const auto argumentName = BaseName(argumentZero);
 		if (!argumentName.empty() && ToLower(argumentName).starts_with(lowerComm))
 			return argumentName;
 
@@ -355,7 +360,10 @@ std::vector<RunningProcess> Process::NativeList()
 
 uint32_t Process::NativeFind(const std::string& processName)
 {
-	const auto wantedLower = ToLower(processName);
+	auto wantedLower = ToLower(processName);
+
+	if (wantedLower.ends_with(androidPackageExtension))
+		wantedLower.resize(wantedLower.size() - androidPackageExtension.size());
 
 	uint32_t foundProcessId = 0;
 	uint64_t foundResidentPages = 0;
