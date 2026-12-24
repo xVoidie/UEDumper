@@ -179,13 +179,17 @@ namespace
 			}
 		}
 
-		if (const auto* measured = table["MeasuredMemberOffsets"].as_table())
+		for (const std::string_view sectionName : { "MeasuredMemberOffsets", "FoundMemberOffsets" })
 		{
-			for (const auto& [key, node] : *measured)
+			const auto* found = table[sectionName].as_table();
+			if (!found)
+				continue;
+
+			for (const auto& [key, node] : *found)
 			{
 				const auto value = node.value<int>();
 				if (!value)
-					return std::unexpected(std::format("MeasuredMemberOffsets.\"{}\" has to be a number", key.str()));
+					return std::unexpected(std::format("{}.\"{}\" has to be a number", sectionName, key.str()));
 
 				config.measuredMemberOffsets[std::string(key.str())] = *value;
 			}
@@ -328,7 +332,7 @@ std::string EngineConfig::ToToml() const
 	};
 
 	if (!measuredMemberOffsets.empty())
-		document.insert("MeasuredMemberOffsets", std::move(measuredTable));
+		document.insert("FoundMemberOffsets", std::move(measuredTable));
 
 	if (!decryptionScript.empty())
 		document.insert("Decryption", toml::table{ { "Script", decryptionScript } });

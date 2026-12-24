@@ -83,7 +83,7 @@ dump:
   --project NAME            Project name (default: the executable name)
   --config FILE             Engine config (default: Configs/<executable>.toml next to UEDumperCLI)
   --engine-version X.Y|auto Engine version, overrides the config; auto detects it in the game and
-                            measures the member offsets, X.Y uses that version's layout
+                            finds the member offsets, X.Y uses that version's layout
   --gobjects RVA            GObjects RVA, overrides the config
   --gnames RVA              GNames RVA, overrides the config
   --gworld RVA              GWorld RVA, overrides the config
