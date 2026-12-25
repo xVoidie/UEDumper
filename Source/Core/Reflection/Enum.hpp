@@ -12,7 +12,6 @@ namespace Reflection
 	struct Enum
 	{
 		Package* owningPackage = nullptr;
-		int owningVectorIndex = 0;
 		uint64_t memoryAddress = 0;
 		std::string fullName;
 		std::string cppName;

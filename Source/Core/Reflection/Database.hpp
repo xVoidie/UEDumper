@@ -44,8 +44,6 @@ namespace Reflection
 
 		[[nodiscard]] const std::vector<Struct>& CustomStructs() const { return customStructs; }
 
-		[[nodiscard]] const std::vector<Enum>& CustomEnums() const { return customEnums; }
-
 		[[nodiscard]] const EngineName::Map<Struct>& OverridingStructMembers() const { return overridingStructMembers; }
 
 		[[nodiscard]] EngineName::Map<Struct>& OverridingStructs() { return overridingStructs; }

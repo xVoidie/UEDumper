@@ -21,7 +21,6 @@
 #include <cctype>
 #include <cmath>
 #include <format>
-#include <unordered_map>
 
 namespace
 {

@@ -201,7 +201,7 @@ namespace
 	class ModuleImage
 	{
 	public:
-		ModuleImage(const Process& process, const Module& module) : process(process), module(module), scanner(process, module), base(module.baseAddress), end(base + module.size), absoluteAddresses(end <= absoluteAddressLimit)
+		ModuleImage(const Process& process, const Module& module) : process(process), scanner(process, module), base(module.baseAddress), end(base + module.size), absoluteAddresses(end <= absoluteAddressLimit)
 		{
 			for (const auto& region : process.Regions())
 			{
@@ -228,8 +228,6 @@ namespace
 		}
 
 		[[nodiscard]] const Process& GetProcess() const { return process; }
-
-		[[nodiscard]] const Module& GetModule() const { return module; }
 
 		[[nodiscard]] uint64_t Base() const { return base; }
 
@@ -527,7 +525,6 @@ namespace
 		}
 
 		const Process& process;
-		Module module;
 		PatternScanner scanner;
 		uint64_t base = 0;
 		uint64_t end = 0;

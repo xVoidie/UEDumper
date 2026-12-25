@@ -2,7 +2,6 @@
 
 #include "Core/Base/EngineName.hpp"
 #include "Core/Base/Logger.hpp"
-#include "Core/Objects/UClass.hpp"
 #include "Core/Properties/ArrayProperty.hpp"
 #include "Core/Properties/ByteProperty.hpp"
 #include "Core/Properties/DelegateProperty.hpp"

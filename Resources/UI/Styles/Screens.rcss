@@ -101,11 +101,6 @@
 	color: var(--fg-2);
 }
 
-.button-danger {
-	border-color: var(--error-strong);
-	color: var(--error);
-}
-
 .button-small {
 	height: 26dp;
 	padding: 0 9dp;

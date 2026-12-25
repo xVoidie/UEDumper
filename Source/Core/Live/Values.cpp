@@ -91,14 +91,6 @@ Live::StructValue Live::FieldValue::AsStruct() const
 	return { reader, storage, structInfo, storageOffset, address, layoutMode };
 }
 
-Live::StructArrayView Live::FieldValue::AsStructArray() const
-{
-	if (!IsValid())
-		return {};
-
-	return StructArrayView::Create(*reader, address, info.type, layoutMode);
-}
-
 Live::EnumValue Live::FieldValue::AsEnum() const
 {
 	if (!IsValid() || !IsEnum())
@@ -111,7 +103,7 @@ Live::EnumValue Live::FieldValue::AsEnum() const
 	uint64_t rawValue = 0;
 	std::memcpy(&rawValue, storage->data() + storageOffset, static_cast<size_t>(elementSize));
 
-	return { *reader, EnumNameOf(info.type), rawValue, elementSize, address };
+	return { *reader, EnumNameOf(info.type), rawValue, elementSize };
 }
 
 std::string Live::FieldValue::AsString() const
@@ -140,94 +132,6 @@ Live::WeakObjectReference Live::FieldValue::AsWeakObject() const
 	return As<WeakObjectReference>();
 }
 
-Live::FieldValue Live::FieldValue::GetAt(const size_t index) const
-{
-	return AsStruct().GetAt(index);
-}
-
-Live::FieldValue Live::FieldValue::Get(const std::string& memberName) const
-{
-	return AsStruct().Get(memberName);
-}
-
-Live::StructArrayView Live::StructArrayView::Create(const ValueReader& reader, const uint64_t arrayAddress, const Reflection::FieldType& arrayType, const StructLayoutMode layoutMode)
-{
-	if (arrayType.kind != PropertyKind::ArrayProperty || arrayType.subTypes.size() != 1)
-		return {};
-
-	const auto& elementType = arrayType.subTypes[0];
-	if (elementType.kind != PropertyKind::StructProperty)
-		return {};
-
-	const auto elementInfo = reader.GetLayout().FindStruct(elementType.name);
-	const auto elementSize = reader.GetLayout().TypeSize(elementType);
-
-	if (!elementInfo || elementSize <= 0)
-		return {};
-
-	const auto header = ReadArrayHeader(reader.GetProcess(), arrayAddress);
-	if (!header)
-		return {};
-
-	return { &reader, *header, elementSize, elementInfo, layoutMode };
-}
-
-Live::StructArrayView::StructArrayView(const ValueReader* reader, const ArrayHeader& header, const int elementSize, const Reflection::Struct* elementInfo,
-                                       const StructLayoutMode layoutMode)
-    : reader(reader), header(header), elementSize(elementSize), elementInfo(elementInfo), layoutMode(layoutMode)
-{
-}
-
-bool Live::StructArrayView::IsValid() const
-{
-	return reader && header.data != 0 && header.count > 0 && header.capacity >= header.count && elementSize > 0 && elementInfo;
-}
-
-bool Live::StructArrayView::IsValidIndex(const int32_t index) const
-{
-	return IsValid() && index >= 0 && index < header.count;
-}
-
-Live::StructValue Live::StructArrayView::Get(const int32_t index) const
-{
-	if (!IsValidIndex(index))
-		return {};
-
-	const auto elementAddress = header.data + static_cast<uint64_t>(index) * static_cast<uint64_t>(elementSize);
-
-	return reader->ReadStruct(elementAddress, elementInfo, layoutMode);
-}
-
-std::vector<Live::StructValue> Live::StructArrayView::ReadAll() const
-{
-	std::vector<StructValue> values;
-
-	if (!IsValid())
-		return values;
-
-	values.reserve(static_cast<size_t>(header.count));
-
-	for (int32_t index = 0; index < header.count; index++)
-	{
-		if (auto value = Get(index))
-			values.push_back(std::move(value));
-	}
-
-	return values;
-}
-
-void Live::StructArrayView::ForEach(const std::function<void(const StructValue&, int32_t)>& callback) const
-{
-	if (!callback || !IsValid())
-		return;
-
-	for (int32_t index = 0; index < header.count; index++)
-	{
-		if (const auto value = Get(index))
-			callback(value, index);
-	}
-}
-
 Live::StructValue::StructValue(const ValueReader* reader, SnapshotStorage storage, const Reflection::Struct* info, const size_t storageOffset, const uint64_t address,
                                const StructLayoutMode layoutMode)
     : reader(reader), storage(std::move(storage)), info(info), storageOffset(storageOffset), address(address), layoutMode(layoutMode)
@@ -246,14 +150,6 @@ int Live::StructValue::GetSize() const
 	return IsValid() ? StructSize(info) : 0;
 }
 
-std::span<const std::byte> Live::StructValue::GetBytes() const
-{
-	if (!IsValid())
-		return {};
-
-	return { storage->data() + storageOffset, static_cast<size_t>(GetSize()) };
-}
-
 std::vector<Reflection::Member> Live::StructValue::GetFields() const
 {
 	if (!IsValid())
@@ -265,14 +161,6 @@ std::vector<Reflection::Member> Live::StructValue::GetFields() const
 size_t Live::StructValue::GetFieldCount() const
 {
 	return GetFields().size();
-}
-
-size_t Live::StructValue::GetReflectedFieldCount() const
-{
-	if (!IsValid())
-		return 0;
-
-	return reader->GetLayout().BuildStructLayout(info, StructLayoutMode::ReflectedFields).size();
 }
 
 Live::FieldValue Live::StructValue::MakeField(Reflection::Member member) const
@@ -318,22 +206,8 @@ Live::FieldValue Live::StructValue::GetAt(const size_t index) const
 	return MakeField(std::move(fields[index]));
 }
 
-Live::FieldValue Live::StructValue::Get(const std::string& memberName) const
-{
-	if (!IsValid())
-		return {};
-
-	auto fields = GetFields();
-
-	const auto field = std::ranges::find(fields, memberName, &Reflection::Member::name);
-	if (field == fields.end())
-		return {};
-
-	return MakeField(std::move(*field));
-}
-
-Live::EnumValue::EnumValue(const ValueReader& reader, std::string enumName, const uint64_t rawValue, const int size, const uint64_t address)
-    : reader(&reader), enumName(std::move(enumName)), size(size), address(address)
+Live::EnumValue::EnumValue(const ValueReader& reader, std::string enumName, const uint64_t rawValue, const int size)
+    : reader(&reader), enumName(std::move(enumName)), size(size)
 {
 	value = DecodeEnumValue(reader.GetLayout().FindEnum(this->enumName), rawValue, size);
 }
@@ -401,61 +275,6 @@ Live::StructValue Live::ValueReader::ReadStruct(const uint64_t structAddress, co
 	return { this, std::move(bytes), structure, 0, structAddress, layoutMode };
 }
 
-Live::StructValue Live::ValueReader::ReadStruct(const uint64_t structAddress, const std::string& structName, const StructLayoutMode layoutMode) const
-{
-	return ReadStruct(structAddress, layout.FindStruct(structName), layoutMode);
-}
-
-Live::StructValue Live::ValueReader::ReadStructProperty(const uint64_t objectAddress, const std::string& className, const std::string& memberName,
-                                                        const StructLayoutMode layoutMode) const
-{
-	const auto member = Layout::FindMember(layout.FindStruct(className), memberName);
-	if (!objectAddress || !member || member->type.kind != PropertyKind::StructProperty)
-		return {};
-
-	return ReadStruct(objectAddress + static_cast<uint64_t>(member->offset), layout.FindStruct(member->type.name), layoutMode);
-}
-
-Live::StructArrayView Live::ValueReader::ReadStructArrayProperty(const uint64_t objectAddress, const std::string& className, const std::string& memberName,
-                                                                 const StructLayoutMode layoutMode) const
-{
-	const auto member = Layout::FindMember(layout.FindStruct(className), memberName);
-	if (!objectAddress || !member)
-		return {};
-
-	return StructArrayView::Create(*this, objectAddress + static_cast<uint64_t>(member->offset), member->type, layoutMode);
-}
-
-Live::EnumValue Live::ValueReader::ReadEnum(const uint64_t enumAddress, const std::string& enumName, int size) const
-{
-	if (size <= 0)
-	{
-		const auto enumInfo = layout.FindEnum(enumName);
-		size = enumInfo ? enumInfo->size : 0;
-	}
-
-	if (!enumAddress || size <= 0 || size > static_cast<int>(sizeof(uint64_t)))
-		return {};
-
-	uint64_t rawValue = 0;
-	GetProcess().Read(enumAddress, &rawValue, static_cast<size_t>(size));
-
-	return { *this, enumName, rawValue, size, enumAddress };
-}
-
-Live::EnumValue Live::ValueReader::ReadEnumProperty(const uint64_t objectAddress, const std::string& className, const std::string& memberName) const
-{
-	const auto member = Layout::FindMember(layout.FindStruct(className), memberName);
-	if (!objectAddress || !member)
-		return {};
-
-	const auto enumName = EnumNameOf(member->type);
-	if (enumName.empty())
-		return {};
-
-	return ReadEnum(objectAddress + static_cast<uint64_t>(member->offset), enumName, layout.MemberElementSize(*member));
-}
-
 Live::TextLayout Live::ValueReader::GetTextLayout() const
 {
 	TextLayout textLayout;
@@ -472,15 +291,6 @@ Live::TextLayout Live::ValueReader::GetTextLayout() const
 		textLayout.lengthOffset = lengthMember->offset;
 
 	return textLayout;
-}
-
-std::string Live::ValueReader::ReadFString(const uint64_t address, const int maxLength) const
-{
-	const auto header = ReadArrayHeader(GetProcess(), address);
-	if (!header)
-		return {};
-
-	return ReadUtf16(header->data, std::min(header->count, maxLength));
 }
 
 std::string Live::ValueReader::ReadFText(const uint64_t address, const int maxLength) const
@@ -501,28 +311,12 @@ std::string Live::ValueReader::ReadFText(const uint64_t address, const int maxLe
 	return ReadUtf16(text, std::clamp(length, 0, maxLength));
 }
 
-std::string Live::ValueReader::ReadFName(const uint64_t address) const
-{
-	if (!address)
-		return {};
-
-	return engine.Names().ToString(engine.ReadName(address));
-}
-
 std::string Live::ValueReader::DecodeFName(const std::span<const std::byte> nameBytes, const uint64_t address) const
 {
 	if (nameBytes.size() < static_cast<size_t>(layout.NameSize()))
 		return {};
 
 	return engine.Names().ToString(engine.DecodeName(reinterpret_cast<const uint8_t*>(nameBytes.data()), address));
-}
-
-Live::WeakObjectReference Live::ValueReader::ReadWeakObject(const uint64_t address) const
-{
-	if (!address)
-		return {};
-
-	return GetProcess().Read<WeakObjectReference>(address);
 }
 
 std::string Live::ValueReader::ReadUtf16(const uint64_t address, const int length) const

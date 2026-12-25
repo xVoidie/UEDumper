@@ -9,7 +9,6 @@
 #include "Core/Project/ProjectFile.hpp"
 #include "Script/DecryptionScript.hpp"
 
-#include <format>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -41,11 +40,6 @@ namespace
 		auto name = std::filesystem::path(process.Name()).stem().string();
 
 		return name.empty() ? std::string("Game") : name;
-	}
-
-	std::string EngineVersionText()
-	{
-		return config.versionFound || !config.autoVersion ? "Unreal Engine " + config.VersionName() : std::string("Unreal Engine, version unknown");
 	}
 }
 
@@ -364,14 +358,6 @@ bool Session::LoadProject(const std::filesystem::path& path, std::string& error)
 void Session::PublishDump()
 {
 	Workspace::Populate(database);
-
-	Workspace::SetProject({
-	    .dumperVersion = "Version " UEDUMPER_VERSION,
-	    .engineVersion = EngineVersionText(),
-	    .projectName = State::projectName,
-	    .baseAddress = State::process ? Workspace::Hex(State::process->MainModule().baseAddress, 12) : std::string(),
-	    .workingDirectory = projectDirectory.string(),
-	});
 }
 
 void Session::CloseProject()

@@ -10,7 +10,6 @@
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/StringUtilities.h>
 
-#include <chrono>
 #include <filesystem>
 #include <future>
 #include <optional>

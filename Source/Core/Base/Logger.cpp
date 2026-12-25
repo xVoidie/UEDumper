@@ -58,11 +58,6 @@ int Logger::GetRevision()
 	return revision;
 }
 
-LogLevel Logger::GetLogLevel()
-{
-	return logLevel;
-}
-
 void Logger::SetLogLevel(const LogLevel level)
 {
 	logLevel = level;

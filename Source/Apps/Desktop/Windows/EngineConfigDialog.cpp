@@ -12,7 +12,6 @@
 #include <RmlUi/Core/StringUtilities.h>
 
 #include <charconv>
-#include <chrono>
 #include <format>
 #include <future>
 #include <map>

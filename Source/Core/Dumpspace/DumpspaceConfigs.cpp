@@ -83,7 +83,6 @@ namespace DumpspaceConfigs
 				    .platform = platform.value("platform", std::string()),
 				    .folder = "Games/" + engine + "/" + location + "/",
 				    .uploader = uploader.value("name", std::string()),
-				    .uploadedMilliseconds = platform.value("uploaded", int64_t{ 0 }),
 				    .hasDecryption = platform.value("decryption", false),
 				});
 			}

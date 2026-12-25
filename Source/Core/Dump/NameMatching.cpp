@@ -30,17 +30,11 @@ namespace
 		int64_t size = 0;
 	};
 
-	struct ReferenceParameter
-	{
-		std::string name;
-		std::string type;
-	};
-
 	struct ReferenceFunction
 	{
 		std::string name;
 		std::string signature;
-		std::vector<ReferenceParameter> parameters;
+		std::vector<std::string> parameterNames;
 	};
 
 	struct ReferenceType
@@ -220,10 +214,8 @@ namespace
 							if (!parameter.is_array() || parameter.size() < 3 || !parameter[2].is_string())
 								continue;
 
-							const auto type = ReferenceTypeKey(parameter[0]);
-
-							referenceFunction.signature += type + ",";
-							referenceFunction.parameters.push_back({ parameter[2].get<std::string>(), type });
+							referenceFunction.signature += ReferenceTypeKey(parameter[0]) + ",";
+							referenceFunction.parameterNames.push_back(parameter[2].get<std::string>());
 							reference.names.insert(parameter[2].get<std::string>());
 						}
 
@@ -535,7 +527,7 @@ namespace
 				if (signatures[functionIndex] == referenceFunction.signature)
 					return typeScore;
 
-				return functions[functionIndex]->parameters.size() == referenceFunction.parameters.size() ? sizeScore : 0;
+				return functions[functionIndex]->parameters.size() == referenceFunction.parameterNames.size() ? sizeScore : 0;
 			};
 
 			for (const auto& [functionIndex, referenceIndex] : Align(functions.size(), orderedReference.size(), score))
@@ -550,11 +542,11 @@ namespace
 
 		void VoteParameters(const Reflection::Function& function, const ReferenceFunction& referenceFunction)
 		{
-			if (function.parameters.size() != referenceFunction.parameters.size())
+			if (function.parameters.size() != referenceFunction.parameterNames.size())
 				return;
 
 			for (size_t index = 0; index < function.parameters.size(); index++)
-				Vote(function.parameters[index].name, referenceFunction.parameters[index].name, false);
+				Vote(function.parameters[index].name, referenceFunction.parameterNames[index], false);
 		}
 
 		[[nodiscard]] static std::string Signature(const Reflection::Function& function)

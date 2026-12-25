@@ -15,7 +15,6 @@ namespace Reflection
 	struct Struct
 	{
 		Package* owningPackage = nullptr;
-		int owningVectorIndex = 0;
 		bool isClass = false;
 		uint64_t memoryAddress = 0;
 		std::string fullName;

@@ -1,7 +1,5 @@
 #include "Core/Objects/UEnum.hpp"
 
-#include "Core/Objects/UClass.hpp"
-
 #include <cstring>
 
 namespace

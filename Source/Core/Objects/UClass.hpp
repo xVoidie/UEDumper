@@ -9,7 +9,5 @@ class UClass : public UStruct
 public:
 	using UStruct::UStruct;
 
-	[[nodiscard]] uint64_t CastFlags() const;
-
 	[[nodiscard]] UObject DefaultObject() const;
 };

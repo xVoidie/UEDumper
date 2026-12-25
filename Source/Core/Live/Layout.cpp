@@ -165,12 +165,6 @@ const Reflection::Member* Live::Layout::FindMember(const Reflection::Struct* str
 	return nullptr;
 }
 
-int Live::Layout::GetMemberOffset(const std::string& structName, const std::string& memberName) const
-{
-	const auto member = FindMember(FindStruct(structName), memberName);
-	return member ? member->offset : -1;
-}
-
 std::vector<Reflection::Member> Live::Layout::BuildStructLayout(const Reflection::Struct* structure, const StructLayoutMode layoutMode) const
 {
 	if (!structure)

@@ -35,13 +35,4 @@ namespace Platform
 
 		return result;
 	}
-
-	template <size_t Size, typename... Arguments>
-	int FormatTo(char (&buffer)[Size], const char* format, Arguments... arguments)
-	{
-		if constexpr (sizeof...(Arguments) == 0)
-			return std::snprintf(buffer, Size, "%s", format);
-		else
-			return std::snprintf(buffer, Size, format, arguments...);
-	}
 }

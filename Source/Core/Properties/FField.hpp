@@ -11,8 +11,6 @@ public:
 
 	[[nodiscard]] uint64_t Address() const { return address; }
 
-	[[nodiscard]] Engine* GetEngine() const { return engine; }
-
 	explicit operator bool() const { return engine && address; }
 
 	[[nodiscard]] FFieldClass Class() const;

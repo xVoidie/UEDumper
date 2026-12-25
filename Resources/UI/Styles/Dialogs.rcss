@@ -165,20 +165,6 @@
 	color: var(--error);
 }
 
-.help-dot {
-	width: 16dp;
-	height: 16dp;
-	display: block;
-	flex-shrink: 0;
-	border: 1dp var(--line-strong);
-	border-radius: 8dp;
-	font-size: 10dp;
-	font-weight: 600;
-	line-height: 14dp;
-	text-align: center;
-	color: var(--fg-3);
-}
-
 .checkbox input[disabled] {
 	opacity: 0.5;
 }

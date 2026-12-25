@@ -74,17 +74,6 @@ std::optional<Live::SparseHeader> Live::ParseSparseHeader(const std::span<const 
 	return SparseHeader{ { data, slotCount, capacity }, secondaryFlags ? secondaryFlags : address + 16, slotCount - freeCount };
 }
 
-std::optional<Live::SparseHeader> Live::ReadSparseHeader(const Process& process, const uint64_t address)
-{
-	if (!address)
-		return std::nullopt;
-
-	std::array<std::byte, sparseHeaderSize> bytes{};
-	process.Read(address, bytes.data(), bytes.size());
-
-	return ParseSparseHeader(bytes, address);
-}
-
 std::optional<Live::SparseHeader> Live::ParseCompactHeader(const std::span<const std::byte> bytes)
 {
 	if (bytes.size() < static_cast<size_t>(Reflection::compactContainerSize))

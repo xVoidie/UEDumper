@@ -256,14 +256,6 @@ namespace
 			return DecodedPointer(offsets.object.classPrivate, objectAddress);
 		}
 
-		[[nodiscard]] uint64_t OuterOf(const uint64_t objectAddress) const
-		{
-			if (const auto* header = CachedHeader(objectAddress))
-				return header->outerAddress;
-
-			return DecodedPointer(offsets.object.outerPrivate, objectAddress);
-		}
-
 		[[nodiscard]] bool IsClassCycle(const uint64_t objectAddress, const int classOffset) const
 		{
 			uint64_t current = objectAddress;

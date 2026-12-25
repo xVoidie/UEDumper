@@ -31,8 +31,6 @@ namespace Live
 
 			[[nodiscard]] bool IsValid() const { return updateTimeStamp != 0; }
 
-			[[nodiscard]] int Size() const { return static_cast<int>(buffer.size()); }
-
 			template <typename T>
 			[[nodiscard]] T Read(const int offset) const
 			{
@@ -54,17 +52,6 @@ namespace Live
 
 				return { buffer.data() + offset, static_cast<size_t>(count) };
 			}
-
-			template <typename T>
-			void Write(const int offset, const T& data)
-			{
-				static_assert(std::is_trivially_copyable_v<T>);
-
-				if (offset < 0 || static_cast<size_t>(offset) + sizeof(T) > buffer.size())
-					return;
-
-				std::memcpy(buffer.data() + offset, &data, sizeof(T));
-			}
 		};
 
 		explicit LiveMemory(const Process& process);
@@ -79,13 +66,9 @@ namespace Live
 
 		void Stop();
 
-		[[nodiscard]] bool IsRunning() const { return worker.joinable(); }
-
 		MemoryBlock* AddBlock(uint64_t address, int size);
 
 		void FreeBlock(uint64_t address);
-
-		[[nodiscard]] MemoryBlock* FindBlock(uint64_t address);
 
 		void Refresh();
 

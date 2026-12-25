@@ -111,16 +111,3 @@ void Live::LiveMemory::FreeBlock(const uint64_t address)
 
 	Logger::Log(LogLevel::Info, "LIVEMEM", "Deleted block for 0x%llX!", static_cast<unsigned long long>(address));
 }
-
-Live::LiveMemory::MemoryBlock* Live::LiveMemory::FindBlock(const uint64_t address)
-{
-	std::lock_guard lock(blocksMutex);
-
-	const auto block = memoryBlocks.find(address);
-	if (block == memoryBlocks.end())
-		return nullptr;
-
-	block->second.usageCounter++;
-
-	return &block->second;
-}

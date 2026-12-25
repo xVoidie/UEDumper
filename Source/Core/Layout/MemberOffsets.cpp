@@ -298,7 +298,7 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 	const bool hasStructBaseChain = version >= EngineVersion::UE4_22 && features.fastIsChildOf;
 	const bool hasFieldProperties = features.fieldProperties;
 
-	RecordBuilder name(abi);
+	RecordBuilder name;
 	offsets.name.comparisonIndex = name.Add(4, 4);
 
 	if (version >= EngineVersion::UE5_01 && !HasOutlineNumber(config))
@@ -314,7 +314,7 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 
 	const auto nameSize = offsets.name.record.size;
 
-	RecordBuilder object(abi);
+	RecordBuilder object;
 	offsets.object.vtable = object.AddPointer();
 	offsets.object.objectFlags = object.Add(4, 4);
 	offsets.object.internalIndex = object.Add(4, 4);
@@ -339,7 +339,7 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 
 	if (hasSeparateEnumValues)
 	{
-		RecordBuilder namesData(abi);
+		RecordBuilder namesData;
 		namesData.AddPointer();
 		offsets.enumeration.valuesPointerOffset = namesData.AddPointer();
 		offsets.enumeration.namesCountOffset = namesData.Add(4, 4);
@@ -351,7 +351,7 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 	{
 		offsets.enumeration.namesCountOffset = pointerSize;
 
-		RecordBuilder enumEntry(abi);
+		RecordBuilder enumEntry;
 		enumEntry.Add(nameSize, 4);
 
 		if (version >= EngineVersion::UE4_11)
@@ -461,7 +461,7 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 
 	offsets.uProperties = ComputePropertyFamily(offsets.field.record, abi, nameSize, version, false, features);
 
-	RecordBuilder fieldClass(abi);
+	RecordBuilder fieldClass;
 
 	if (version >= EngineVersion::UE5_08)
 		fieldClass.AddPointer();
@@ -485,7 +485,7 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 
 	offsets.ffield.fieldVariantSize = version < EngineVersion::UE5_03 ? 16 : pointerSize;
 
-	RecordBuilder ffield(abi);
+	RecordBuilder ffield;
 	offsets.ffield.vtable = ffield.AddPointer();
 	offsets.ffield.classPrivate = ffield.AddPointer();
 	offsets.ffield.owner = ffield.Add(offsets.ffield.fieldVariantSize, pointerSize);

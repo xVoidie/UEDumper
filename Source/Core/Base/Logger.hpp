@@ -54,8 +54,6 @@ public:
 
 	static int GetRevision();
 
-	static LogLevel GetLogLevel();
-
 	static void SetLogLevel(LogLevel level);
 
 	static void SetConsoleLevel(LogLevel level);

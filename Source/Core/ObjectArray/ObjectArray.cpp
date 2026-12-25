@@ -10,7 +10,7 @@ namespace
 	constexpr int32_t maximumPlausibleObjects = 50000000;
 }
 
-ObjectArray::ObjectArray(const Process& process, const uint64_t address, const ObjectArrayLayout& layout, const Decryption* decryption) : process(&process), decryption(decryption), address(address), layout(layout)
+ObjectArray::ObjectArray(const Process& process, const ObjectArrayLayout& layout, const Decryption* decryption) : process(&process), decryption(decryption), layout(layout)
 {
 }
 
@@ -19,7 +19,7 @@ std::expected<ObjectArray, std::string> ObjectArray::Read(const Process& process
 	if (!address)
 		return std::unexpected("The GObjects address isn't set.");
 
-	ObjectArray array(process, address, layout, decryption);
+	ObjectArray array(process, layout, decryption);
 
 	const auto readCount = [&](const DecryptionPoint point, const int offset)
 	{
@@ -34,11 +34,7 @@ std::expected<ObjectArray, std::string> ObjectArray::Read(const Process& process
 	if (!layout.inlineChunks)
 		array.objects = array.Decrypt(DecryptionPoint::GObjectsObjects, array.objects, address + layout.objectsOffset);
 
-	array.maxElements = readCount(DecryptionPoint::GObjectsMaxElements, layout.maxElementsOffset);
 	array.numElements = readCount(DecryptionPoint::GObjectsNumElements, layout.numElementsOffset);
-
-	if (layout.chunked)
-		array.numChunks = readCount(DecryptionPoint::GObjectsNumChunks, layout.numChunksOffset);
 
 	if (!array.objects)
 		return std::unexpected(std::format("GObjects at 0x{:X} has no object list. The GObjects offset is probably wrong.", address));

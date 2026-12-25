@@ -58,11 +58,6 @@ ScriptEngine::ScriptEngine(ProcessProvider processProvider, GameProvider gamePro
 
 ScriptEngine::~ScriptEngine() = default;
 
-void ScriptEngine::Reset()
-{
-	CreateState();
-}
-
 void ScriptEngine::CreateState()
 {
 	luaState = std::make_unique<LuaState>();

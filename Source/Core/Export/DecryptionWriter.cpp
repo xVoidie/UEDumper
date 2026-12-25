@@ -10,7 +10,6 @@
 #include <set>
 #include <system_error>
 #include <tuple>
-#include <utility>
 
 namespace DecryptionWriter
 {

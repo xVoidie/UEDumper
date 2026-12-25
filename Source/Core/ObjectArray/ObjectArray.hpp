@@ -14,13 +14,7 @@ class ObjectArray
 public:
 	static std::expected<ObjectArray, std::string> Read(const Process& process, uint64_t address, const ObjectArrayLayout& layout, const Decryption* decryption = nullptr);
 
-	[[nodiscard]] uint64_t Address() const { return address; }
-
-	[[nodiscard]] const ObjectArrayLayout& Layout() const { return layout; }
-
 	[[nodiscard]] int32_t Count() const { return numElements; }
-
-	[[nodiscard]] int32_t Capacity() const { return maxElements; }
 
 	[[nodiscard]] uint64_t ObjectAddress(int32_t index) const;
 
@@ -31,7 +25,7 @@ public:
 	[[nodiscard]] static uint64_t DecodeItem(const uint8_t* item, const ObjectArrayLayout& layout);
 
 private:
-	ObjectArray(const Process& process, uint64_t address, const ObjectArrayLayout& layout, const Decryption* decryption);
+	ObjectArray(const Process& process, const ObjectArrayLayout& layout, const Decryption* decryption);
 
 	[[nodiscard]] uint64_t Decrypt(DecryptionPoint point, uint64_t value, uint64_t valueAddress) const;
 
@@ -41,10 +35,7 @@ private:
 
 	const Process* process = nullptr;
 	const Decryption* decryption = nullptr;
-	uint64_t address = 0;
 	ObjectArrayLayout layout;
 	uint64_t objects = 0;
-	int32_t maxElements = 0;
 	int32_t numElements = 0;
-	int32_t numChunks = 0;
 };

@@ -76,22 +76,12 @@ namespace Workspace
 	struct Package
 	{
 		std::string name;
-		std::string scriptPath;
 		std::vector<Struct> classes;
 		std::vector<Struct> structs;
 		std::vector<Enum> enums;
 		std::vector<Function> functions;
 
 		[[nodiscard]] size_t ItemCount() const { return classes.size() + structs.size() + enums.size() + functions.size(); }
-	};
-
-	struct Project
-	{
-		std::string dumperVersion;
-		std::string engineVersion;
-		std::string projectName;
-		std::string baseAddress;
-		std::string workingDirectory;
 	};
 
 	struct TypeToken
@@ -103,10 +93,6 @@ namespace Workspace
 	void Populate(const Reflection::Database& database);
 
 	void Clear();
-
-	void SetProject(Project project);
-
-	const Project& GetProject();
 
 	const std::vector<Package>& Packages();
 

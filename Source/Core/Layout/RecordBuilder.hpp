@@ -21,9 +21,9 @@ public:
 	static constexpr int pointerSize = 8;
 	static constexpr int arraySize = 16;
 
-	constexpr explicit RecordBuilder(const CompilerAbi abi) : abi(abi) {}
+	constexpr RecordBuilder() = default;
 
-	constexpr RecordBuilder(const RecordSize& base, const CompilerAbi abi) : abi(abi), cursor(abi == CompilerAbi::Itanium ? base.dataSize : base.size), alignment(base.alignment)
+	constexpr RecordBuilder(const RecordSize& base, const CompilerAbi abi) : cursor(abi == CompilerAbi::Itanium ? base.dataSize : base.size), alignment(base.alignment)
 	{
 	}
 
@@ -46,7 +46,6 @@ public:
 	}
 
 private:
-	CompilerAbi abi = CompilerAbi::Msvc;
 	int cursor = 0;
 	int alignment = 1;
 };

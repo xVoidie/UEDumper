@@ -30,8 +30,6 @@ namespace Live
 	public:
 		Layout(const Reflection::Database& database, int nameSize);
 
-		[[nodiscard]] const Reflection::Database& Database() const { return database; }
-
 		[[nodiscard]] int NameSize() const { return nameSize; }
 
 		[[nodiscard]] Reflection::Struct* FindStruct(const std::string& cppName) const;
@@ -47,8 +45,6 @@ namespace Live
 		[[nodiscard]] int MemberStorageSize(const Reflection::Member& member) const;
 
 		[[nodiscard]] static const Reflection::Member* FindMember(const Reflection::Struct* structure, const std::string& memberName);
-
-		[[nodiscard]] int GetMemberOffset(const std::string& structName, const std::string& memberName) const;
 
 		[[nodiscard]] std::vector<Reflection::Member> BuildStructLayout(const Reflection::Struct* structure, StructLayoutMode layoutMode) const;
 

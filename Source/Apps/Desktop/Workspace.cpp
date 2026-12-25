@@ -9,7 +9,6 @@ namespace
 {
 	constexpr uint64_t outParameterFlag = 0x100;
 
-	Workspace::Project project;
 	std::vector<Workspace::Package> packages;
 
 	const std::unordered_set<std::string> primitiveWords{
@@ -125,27 +124,6 @@ namespace
 		return functionEntry;
 	}
 
-	std::string ScriptPath(const Reflection::Package& source)
-	{
-		for (const auto* structure : source.combinedStructsAndClasses)
-		{
-			const auto separator = structure->fullName.rfind('.');
-
-			if (separator != std::string::npos)
-				return structure->fullName.substr(0, separator);
-		}
-
-		for (const auto& enumeration : source.enums)
-		{
-			const auto separator = enumeration.fullName.rfind('.');
-
-			if (separator != std::string::npos)
-				return enumeration.fullName.substr(0, separator);
-		}
-
-		return "/Script/" + source.packageName;
-	}
-
 	void IndexPackages()
 	{
 		for (const auto& packageEntry : packages)
@@ -195,7 +173,7 @@ void Workspace::Populate(const Reflection::Database& database)
 
 	for (const auto& source : database.Packages())
 	{
-		Package packageEntry{ .name = source.packageName, .scriptPath = ScriptPath(source) };
+		Package packageEntry{ .name = source.packageName };
 
 		int index = 0;
 
@@ -225,16 +203,6 @@ void Workspace::Clear()
 	packagesByObject.clear();
 	packagesByName.clear();
 	packages.clear();
-}
-
-void Workspace::SetProject(Project newProject)
-{
-	project = std::move(newProject);
-}
-
-const Workspace::Project& Workspace::GetProject()
-{
-	return project;
 }
 
 const std::vector<Workspace::Package>& Workspace::Packages()

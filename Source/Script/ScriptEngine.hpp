@@ -41,8 +41,6 @@ public:
 
 	ScriptResult Run(const std::string& code, const std::string& chunkName = "script");
 
-	void Reset();
-
 	void SetTimeLimit(std::chrono::milliseconds limit) { timeLimit = limit; }
 
 private:

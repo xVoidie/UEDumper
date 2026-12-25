@@ -9,7 +9,6 @@
 namespace
 {
 	constexpr int maximumChainLength = 100000;
-	constexpr int maximumSuperDepth = 256;
 }
 
 UStruct UStruct::Super() const
@@ -35,21 +34,6 @@ int32_t UStruct::PropertiesSize() const
 int32_t UStruct::MinAlignment() const
 {
 	return ReadMember<uint16_t>(engine->Offsets().structure.minAlignment);
-}
-
-bool UStruct::IsChildOf(const UStruct& baseStruct) const
-{
-	auto currentStruct = *this;
-
-	for (int depth = 0; currentStruct && depth < maximumSuperDepth; depth++)
-	{
-		if (currentStruct == baseStruct)
-			return true;
-
-		currentStruct = currentStruct.Super();
-	}
-
-	return false;
 }
 
 std::vector<UField> UStruct::ChildFields() const

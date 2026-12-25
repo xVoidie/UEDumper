@@ -22,8 +22,6 @@ public:
 
 	[[nodiscard]] int32_t MinAlignment() const;
 
-	[[nodiscard]] bool IsChildOf(const UStruct& baseStruct) const;
-
 	[[nodiscard]] std::vector<Property> Properties() const;
 
 	[[nodiscard]] std::vector<UField> ChildFields() const;

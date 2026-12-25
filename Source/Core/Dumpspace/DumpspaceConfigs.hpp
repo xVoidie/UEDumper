@@ -16,7 +16,6 @@ namespace DumpspaceConfigs
 		std::string platform;
 		std::string folder;
 		std::string uploader;
-		int64_t uploadedMilliseconds = 0;
 		bool hasDecryption = false;
 	};
 

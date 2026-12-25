@@ -89,7 +89,6 @@ namespace
 		Rml::String valueKind;
 		Rml::String value;
 		Rml::String detail;
-		Rml::String numberType;
 		std::vector<OptionView> options;
 		Rml::String selectWidth = "auto";
 		std::vector<VectorField> fields;
@@ -148,7 +147,6 @@ namespace
 		std::vector<TypeToken> tokens;
 		Rml::String member;
 		Rml::String offset;
-		Rml::String className;
 		bool inspectable = false;
 		bool last = false;
 	};
@@ -1008,7 +1006,7 @@ namespace
 		uint64_t rawValue = 0;
 		std::memcpy(&rawValue, block->Bytes(offset, size).data(), static_cast<size_t>(size));
 
-		const Live::EnumValue enumValue(*reader, enumInfo.cppName, rawValue, size, block->gameAddress + static_cast<uint64_t>(offset));
+		const Live::EnumValue enumValue(*reader, enumInfo.cppName, rawValue, size);
 		const auto current = std::to_string(enumValue.GetValue());
 
 		row.valueKind = "enum";
@@ -1163,7 +1161,6 @@ namespace
 			if (IsNumber(type.kind))
 			{
 				row.valueKind = "number";
-				row.numberType = NumberTypeName(type.kind);
 				row.value = NumberText(*block, offset, type.kind);
 
 				AddEditTarget(key, member, block, offset, type.kind, NumberSize(type.kind), row.value);
@@ -1613,7 +1610,6 @@ namespace
 				    .tokens = Workspace::TypeTokens(hop.member->type.ToCpp(false)),
 				    .member = hop.member->name + (hop.index >= 0 ? std::format("[{}]", hop.index) : ""),
 				    .offset = "+" + Workspace::Hex(static_cast<uint64_t>(hop.member->offset)),
-				    .className = hop.target->cppName,
 				    .inspectable = IsPointerHop(*hop.member),
 				    .last = hopIndex + 1 == hops.size() && !targetMember,
 				});
@@ -2624,7 +2620,6 @@ namespace
 			handle.RegisterMember("value_kind", &LiveRow::valueKind);
 			handle.RegisterMember("value", &LiveRow::value);
 			handle.RegisterMember("detail", &LiveRow::detail);
-			handle.RegisterMember("number_type", &LiveRow::numberType);
 			handle.RegisterMember("options", &LiveRow::options);
 			handle.RegisterMember("select_width", &LiveRow::selectWidth);
 			handle.RegisterMember("fields", &LiveRow::fields);
@@ -2658,7 +2653,6 @@ namespace
 			handle.RegisterMember("tokens", &HopView::tokens);
 			handle.RegisterMember("member", &HopView::member);
 			handle.RegisterMember("offset", &HopView::offset);
-			handle.RegisterMember("class_name", &HopView::className);
 			handle.RegisterMember("inspectable", &HopView::inspectable);
 			handle.RegisterMember("last", &HopView::last);
 		}

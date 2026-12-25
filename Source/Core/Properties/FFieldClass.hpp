@@ -13,8 +13,6 @@ public:
 
 	FFieldClass(Engine* engine, const uint64_t address) : engine(engine), address(address) {}
 
-	[[nodiscard]] uint64_t Address() const { return address; }
-
 	explicit operator bool() const { return engine && address; }
 
 	[[nodiscard]] FName Name() const;

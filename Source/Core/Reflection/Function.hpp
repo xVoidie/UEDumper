@@ -24,7 +24,6 @@ namespace Reflection
 	struct Function
 	{
 		Struct* owningStruct = nullptr;
-		int owningVectorIndex = 0;
 		uint64_t memoryAddress = 0;
 		FieldType returnType;
 		std::vector<FunctionParameter> parameters;

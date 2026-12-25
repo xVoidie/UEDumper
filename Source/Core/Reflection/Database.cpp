@@ -463,15 +463,13 @@ namespace Reflection
 
 			const auto registerStructs = [&](std::vector<Struct>& structures)
 			{
-				for (size_t structIndex = 0; structIndex < structures.size(); structIndex++)
+				for (auto& structure : structures)
 				{
-					auto& structure = structures[structIndex];
 					structure.owningPackage = &package;
 
 					std::ranges::stable_sort(structure.definedMembers, [](const Member& left, const Member& right)
 					                         { return left.offset != right.offset ? left.offset < right.offset : left.bitOffset < right.bitOffset; });
 
-					structure.owningVectorIndex = static_cast<int>(structIndex);
 					structure.supers.clear();
 					structure.superOfOthers.clear();
 
@@ -491,10 +489,8 @@ namespace Reflection
 
 					package.combinedStructsAndClasses.push_back(&structure);
 
-					for (size_t functionIndex = 0; functionIndex < structure.functions.size(); functionIndex++)
+					for (auto& function : structure.functions)
 					{
-						auto& function = structure.functions[functionIndex];
-						function.owningVectorIndex = static_cast<int>(functionIndex);
 						function.owningStruct = &structure;
 						package.functions.push_back(&function);
 					}
@@ -510,11 +506,9 @@ namespace Reflection
 			registerStructs(package.classes);
 			registerStructs(package.structs);
 
-			for (size_t enumIndex = 0; enumIndex < package.enums.size(); enumIndex++)
+			for (auto& enumeration : package.enums)
 			{
-				auto& enumeration = package.enums[enumIndex];
 				enumeration.owningPackage = &package;
-				enumeration.owningVectorIndex = static_cast<int>(enumIndex);
 
 				TypeInfo info;
 				info.kind = TypeKind::Enum;
