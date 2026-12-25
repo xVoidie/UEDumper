@@ -13,6 +13,7 @@
 #include <string_view>
 #include <system_error>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -126,9 +127,9 @@ namespace IdaMappingGenerator
 			return { "struct " + name, isPointer };
 		}
 
-		std::string MangledExecName(const std::string& className, const std::string& functionName)
+		std::string MangledName(const std::string& className, const std::string& functionName)
 		{
-			return std::format("_ZN{}{}{}exec{}Ev", className.size(), className, functionName.size() + 4, functionName);
+			return std::format("_ZN{}{}{}{}Ev", className.size(), className, functionName.size(), functionName);
 		}
 
 		std::pair<std::string, bool> SignatureType(const Reflection::FieldType& type)
@@ -302,13 +303,41 @@ namespace IdaMappingGenerator
 				if (function.cppName.empty() || function.binaryOffset == 0 || function.binaryOffset >= imageSize)
 					continue;
 
-				section.writer.Write(strings.Add(MangledExecName(structure.cppName, function.cppName)));
+				section.writer.Write(strings.Add(MangledName(structure.cppName, "exec" + function.cppName)));
 				section.writer.Write(strings.Add(structure.cppName + "::" + function.cppName));
 				section.writer.Write(static_cast<uint32_t>(function.binaryOffset));
 				section.writer.Write(invalidStringOffset);
 				section.writer.Write(strings.Add(FallbackSignature(function)));
 
 				section.count++;
+			}
+		}
+
+		void WriteCustomExecFunctions(Section& section, StringTable& strings, const Reflection::Database& database, const uint64_t imageSize)
+		{
+			const auto functionCounts = database.CustomExecCounts();
+			std::unordered_set<uint64_t> writtenOffsets;
+
+			for (const auto& package : database.Packages())
+			{
+				for (const auto& structure : package.classes)
+				{
+					for (const auto& function : structure.functions)
+					{
+						const auto offset = function.customExecOffset;
+
+						if (function.cppName.empty() || offset == 0 || offset >= imageSize || !writtenOffsets.insert(offset).second)
+							continue;
+
+						section.writer.Write(strings.Add(MangledName(structure.cppName, function.CustomExecName(functionCounts.at(offset)))));
+						section.writer.Write(invalidStringOffset);
+						section.writer.Write(static_cast<uint32_t>(offset));
+						section.writer.Write(invalidStringOffset);
+						section.writer.Write(invalidStringOffset);
+
+						section.count++;
+					}
+				}
 			}
 		}
 	}
@@ -363,6 +392,8 @@ namespace IdaMappingGenerator
 				WriteExecFunctions(execFunctions, strings, structure, imageSize);
 			}
 		}
+
+		WriteCustomExecFunctions(execFunctions, strings, database, imageSize);
 
 		const std::string namesType = config.namePool.kind == NamePoolKind::Pool ? "FNamePool" : "TNameEntryArray";
 

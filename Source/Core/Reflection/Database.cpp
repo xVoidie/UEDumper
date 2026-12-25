@@ -66,6 +66,28 @@ namespace Reflection
 		return found != typeInfosByEngineName.end() ? &found->second : nullptr;
 	}
 
+	std::unordered_map<uint64_t, int> Database::CustomExecCounts() const
+	{
+		std::unordered_map<uint64_t, int> counts;
+
+		for (const auto& package : packages)
+		{
+			for (const auto* structures : { &package.classes, &package.structs })
+			{
+				for (const auto& structure : *structures)
+				{
+					for (const auto& function : structure.functions)
+					{
+						if (function.customExecOffset != 0)
+							counts[function.customExecOffset]++;
+					}
+				}
+			}
+		}
+
+		return counts;
+	}
+
 	int Database::ContainerSize() const
 	{
 		const auto* set = FindType("TSet");

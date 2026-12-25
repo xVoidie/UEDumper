@@ -26,6 +26,8 @@ namespace Reflection
 
 		[[nodiscard]] Struct* FindStruct(const std::string& fullName);
 
+		[[nodiscard]] std::unordered_map<uint64_t, int> CustomExecCounts() const;
+
 		[[nodiscard]] int ContainerSize() const;
 
 		[[nodiscard]] bool HasCompactContainers() const { return ContainerSize() == compactContainerSize; }

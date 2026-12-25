@@ -136,7 +136,7 @@ namespace DumpspaceGenerator
 					}
 
 					nlohmann::json functionJson;
-					functionJson[function.cppName] = std::make_tuple(TypeToJson(function.returnType), std::move(parameters), function.binaryOffset, function.functionFlags);
+					functionJson[function.cppName] = std::make_tuple(TypeToJson(function.returnType), std::move(parameters), function.CodeOffset(), function.functionFlags);
 					functionsArray.push_back(std::move(functionJson));
 				}
 

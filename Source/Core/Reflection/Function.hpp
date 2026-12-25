@@ -39,6 +39,13 @@ namespace Reflection
 		std::string customExecClass;
 		uint64_t customExecOffset = 0;
 
+		[[nodiscard]] uint64_t CodeOffset() const { return binaryOffset != 0 ? binaryOffset : customExecOffset; }
+
+		[[nodiscard]] std::string CustomExecName(const int functionsAtOffset) const
+		{
+			return functionsAtOffset > 1 ? std::format("{}_shared{}", cppName, functionsAtOffset) : cppName;
+		}
+
 		[[nodiscard]] std::string OffsetText() const
 		{
 			auto text = std::format("[0x{:x}]", binaryOffset);
