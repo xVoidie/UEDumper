@@ -3,6 +3,7 @@
 #include "Core/Dump/DumpProgress.hpp"
 #include "Core/Engine/EngineConfig.hpp"
 #include "Core/Export/DecryptionWriter.hpp"
+#include "Core/Export/ExportOptions.hpp"
 #include "Core/Reflection/Database.hpp"
 
 #include <cstdint>
@@ -25,5 +26,5 @@ namespace MdkGenerator
 		DecryptionWriter::DecryptionCode decryption;
 	};
 
-	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const TestTarget& testTarget, DumpProgress& progress);
+	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const TestTarget& testTarget, const ExportOptions& options, DumpProgress& progress);
 }

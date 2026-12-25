@@ -175,7 +175,7 @@ namespace MdkGenerator
 			}
 		}
 
-		void WriteStructs(std::ostream& stream, const std::vector<Reflection::Struct*>& structures, std::vector<std::string>& allNames, const MemberDecryption& memberDecryption)
+		void WriteStructs(std::ostream& stream, const std::vector<Reflection::Struct*>& structures, std::vector<std::string>& allNames, const MemberDecryption& memberDecryption, const ExportOptions& options)
 		{
 			for (const auto* structure : structures)
 			{
@@ -185,8 +185,11 @@ namespace MdkGenerator
 					continue;
 				allNames.push_back(structName);
 
-				stream << (structure->isClass ? "/// Class " : "/// Struct ") << structure->fullName << std::endl;
-				stream << "/// " << std::format("Size: 0x{:04X} (0x{:06X} - 0x{:06X})", structure->size - structure->InheritedSize(), structure->InheritedSize(), structure->size) << std::endl;
+				if (options.typeComments)
+				{
+					stream << (structure->isClass ? "/// Class " : "/// Struct ") << structure->fullName << std::endl;
+					stream << "/// " << std::format("Size: 0x{:04X} (0x{:06X} - 0x{:06X})", structure->size - structure->InheritedSize(), structure->InheritedSize(), structure->size) << std::endl;
+				}
 
 				stream << "class " << structName;
 
@@ -204,13 +207,15 @@ namespace MdkGenerator
 				stream << "public:" << std::endl;
 
 				WriteMembers(stream, *structure, memberDecryption);
-				WriteFunctions(stream, *structure);
+
+				if (options.functionComments)
+					WriteFunctions(stream, *structure);
 
 				stream << "};\n\n";
 			}
 		}
 
-		void WriteEnums(std::ostream& stream, const std::vector<Reflection::Enum>& enums, std::vector<std::string>& allNames)
+		void WriteEnums(std::ostream& stream, const std::vector<Reflection::Enum>& enums, std::vector<std::string>& allNames, const ExportOptions& options)
 		{
 			for (const auto& enumeration : enums)
 			{
@@ -221,8 +226,12 @@ namespace MdkGenerator
 
 				allNames.push_back(enumName);
 
-				stream << "/// Enum " << enumeration.fullName << std::endl;
-				stream << "/// " << std::format("Size: 0x{:02}", enumeration.members.size()) << std::endl;
+				if (options.typeComments)
+				{
+					stream << "/// Enum " << enumeration.fullName << std::endl;
+					stream << "/// " << std::format("Size: 0x{:02}", enumeration.members.size()) << std::endl;
+				}
+
 				stream << "enum class " << enumName << " : " << enumeration.type << std::endl;
 				stream << "{" << std::endl;
 
@@ -250,15 +259,15 @@ namespace MdkGenerator
 			}
 		}
 
-		void WritePackage(std::ostream& stream, const Reflection::Package& package, std::vector<std::string>& allNames, const MemberDecryption& memberDecryption)
+		void WritePackage(std::ostream& stream, const Reflection::Package& package, std::vector<std::string>& allNames, const MemberDecryption& memberDecryption, const ExportOptions& options)
 		{
 			for (const auto* dependency : package.dependencyPackages)
 				stream << "/// dependency: " << dependency->packageName << std::endl;
 
 			stream << "\n";
 
-			WriteStructs(stream, package.combinedStructsAndClasses, allNames, memberDecryption);
-			WriteEnums(stream, package.enums, allNames);
+			WriteStructs(stream, package.combinedStructsAndClasses, allNames, memberDecryption, options);
+			WriteEnums(stream, package.enums, allNames, options);
 		}
 
 		bool HasLevelCollection(const Reflection::Database& database)
@@ -462,7 +471,7 @@ namespace MdkGenerator
 		}
 	}
 
-	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const TestTarget& testTarget, DumpProgress& progress)
+	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const TestTarget& testTarget, const ExportOptions& options, DumpProgress& progress)
 	{
 		Logger::Log(LogLevel::Info, "MDK GEN", "Baking MDK...");
 
@@ -534,7 +543,7 @@ namespace MdkGenerator
 				std::ofstream packageStream(packageDirectory / (packageName + ".h"));
 				ExportHelpers::WriteCredits(packageStream);
 				packageStream << "#pragma once\n";
-				WritePackage(packageStream, merged->package, allNames, memberDecryption);
+				WritePackage(packageStream, merged->package, allNames, memberDecryption, options);
 			}
 
 			progress.Advance();

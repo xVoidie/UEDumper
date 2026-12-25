@@ -3,6 +3,7 @@
 #include "Core/Dump/DumpProgress.hpp"
 #include "Core/Engine/EngineConfig.hpp"
 #include "Core/Export/DecryptionWriter.hpp"
+#include "Core/Export/ExportOptions.hpp"
 #include "Core/Reflection/Database.hpp"
 
 #include <cstdint>
@@ -38,7 +39,7 @@ namespace SdkGenerator
 
 	[[nodiscard]] RuntimeTarget ResolveRuntimeTarget(const EngineConfig& config, Engine* engine);
 
-	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, int featureFlags, const RuntimeTarget& runtimeTarget, DumpProgress& progress);
+	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, int featureFlags, const RuntimeTarget& runtimeTarget, const ExportOptions& options, DumpProgress& progress);
 
-	bool GeneratePackage(const Reflection::Database& database, const Reflection::Package& package, const std::filesystem::path& outputDirectory);
+	bool GeneratePackage(const Reflection::Database& database, const Reflection::Package& package, const std::filesystem::path& outputDirectory, const ExportOptions& options);
 }

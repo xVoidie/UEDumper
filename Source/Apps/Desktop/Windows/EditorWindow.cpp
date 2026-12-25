@@ -3,6 +3,7 @@
 #include "Apps/Desktop/Windows/WindowHelpers.hpp"
 #include "Core/Base/Logger.hpp"
 #include "Apps/Desktop/Session.hpp"
+#include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/Workspace.hpp"
 #include "Core/Base/TextHelpers.hpp"
 #include "Core/Export/SdkGenerator.hpp"
@@ -1161,7 +1162,7 @@ namespace
 		const auto& packages = Session::Database().Packages();
 		const auto package = std::ranges::find(packages, packageName, &Reflection::Package::packageName);
 
-		if (package == packages.end() || !SdkGenerator::GeneratePackage(Session::Database(), *package, Session::ProjectDirectory()))
+		if (package == packages.end() || !SdkGenerator::GeneratePackage(Session::Database(), *package, Session::ProjectDirectory(), Settings::exportOptions))
 		{
 			State::ShowToast("Couldn't save " + packageName + ".h");
 			return;

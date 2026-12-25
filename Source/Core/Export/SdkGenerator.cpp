@@ -208,8 +208,8 @@ namespace SdkGenerator
 		class PackageWriter
 		{
 		public:
-			PackageWriter(const Reflection::Database& database, const int featureFlags, const std::unordered_map<std::string, std::string>& originalPackageToMerged)
-			    : featureFlags(featureFlags), originalPackageToMerged(originalPackageToMerged), unknownTypes(database.UnknownTypes().begin(), database.UnknownTypes().end())
+			PackageWriter(const Reflection::Database& database, const int featureFlags, const ExportOptions& options, const std::unordered_map<std::string, std::string>& originalPackageToMerged)
+			    : featureFlags(featureFlags), options(options), originalPackageToMerged(originalPackageToMerged), unknownTypes(database.UnknownTypes().begin(), database.UnknownTypes().end())
 			{
 			}
 
@@ -276,10 +276,10 @@ namespace SdkGenerator
 				stream << "#pragma pack(pop)\n\n"
 				       << std::endl;
 
-				if (featureFlags & FeatureFlags::Sdk::StaticAssertsObjectSize)
+				if (options.sizeAsserts)
 					WriteObjectSizeAsserts(stream, package.combinedStructsAndClasses);
 
-				if (featureFlags & FeatureFlags::Sdk::StaticAssertsMembers)
+				if (options.offsetAsserts)
 					WriteMemberAsserts(stream, package.combinedStructsAndClasses);
 			}
 
@@ -342,7 +342,7 @@ namespace SdkGenerator
 					stream << declaration << ";" << std::endl;
 			}
 
-			static void WriteEnums(std::ostream& stream, const std::vector<Reflection::Enum>& enums)
+			void WriteEnums(std::ostream& stream, const std::vector<Reflection::Enum>& enums) const
 			{
 				std::unordered_set<std::string> definedEnums;
 
@@ -351,8 +351,12 @@ namespace SdkGenerator
 					if (!definedEnums.insert(enumeration.cppName).second)
 						continue;
 
-					stream << "/// Enum " << enumeration.fullName << std::endl;
-					stream << "/// " << std::format("Size: 0x{:02} ({} bytes)", enumeration.size, enumeration.size) << std::endl;
+					if (options.typeComments)
+					{
+						stream << "/// Enum " << enumeration.fullName << std::endl;
+						stream << "/// " << std::format("Size: 0x{:02} ({} bytes)", enumeration.size, enumeration.size) << std::endl;
+					}
+
 					stream << "enum class " << Identifier::Sanitize(enumeration.cppName) << " : " << enumeration.type << std::endl;
 					stream << "{" << std::endl;
 
@@ -632,6 +636,9 @@ namespace SdkGenerator
 					return;
 				}
 
+				if (!options.functionComments)
+					return;
+
 				if (!structure.functions.empty())
 					stream << "\n\n\t/// Functions" << std::endl;
 
@@ -701,11 +708,8 @@ namespace SdkGenerator
 				stream << "}\n\n";
 				stream << "#pragma pack(pop)\n\n";
 
-				if (featureFlags & FeatureFlags::Sdk::StaticAssertsMembers)
-				{
-					for (const auto& assertion : asserts)
-						stream << assertion << std::endl;
-				}
+				for (const auto& assertion : asserts)
+					stream << assertion << std::endl;
 			}
 
 			void WriteSource(std::ostream& stream, const Reflection::Package& package, const std::string& packageName) const
@@ -738,7 +742,15 @@ namespace SdkGenerator
 			}
 
 		private:
-			static void WriteParameterStruct(std::ostream& stream, const FunctionPlan& plan, std::vector<std::string>& asserts)
+			void WriteField(std::ostream& stream, const std::string& declaration, const int offset, const int size) const
+			{
+				if (options.offsetComments)
+					stream << std::format("\t\t{:<110} // 0x{:04X}   (0x{:04X})", declaration, offset, size) << std::endl;
+				else
+					stream << "\t\t" << declaration << std::endl;
+			}
+
+			void WriteParameterStruct(std::ostream& stream, const FunctionPlan& plan, std::vector<std::string>& asserts) const
 			{
 				struct Field
 				{
@@ -769,15 +781,16 @@ namespace SdkGenerator
 					if (field.offset > cursor)
 					{
 						const std::string padding = std::format("uint8_t Pad_{:X}[0x{:X}];", cursor, field.offset - cursor);
-						stream << std::format("\t\t{:<110} // 0x{:04X}   (0x{:04X})", padding, cursor, field.offset - cursor) << std::endl;
+						WriteField(stream, padding, cursor, field.offset - cursor);
 					}
 
 					const std::string name = field.arrayDim > 1 ? std::format("{}[{}]", field.name, field.arrayDim) : field.name;
 					const std::string declaration = std::format("{:<50} {};", field.type, name);
 
-					stream << std::format("\t\t{:<110} // 0x{:04X}   (0x{:04X})", declaration, field.offset, field.size) << std::endl;
+					WriteField(stream, declaration, field.offset, field.size);
 
-					asserts.push_back(std::format("static_assert(offsetof(Params::{}, {}) == 0x{:04X});", plan.parametersStruct, field.name, field.offset));
+					if (options.offsetAsserts)
+						asserts.push_back(std::format("static_assert(offsetof(Params::{}, {}) == 0x{:04X});", plan.parametersStruct, field.name, field.offset));
 
 					cursor = field.offset + field.size;
 				}
@@ -785,12 +798,13 @@ namespace SdkGenerator
 				if (plan.function->parmsSize > cursor)
 				{
 					const std::string padding = std::format("uint8_t Pad_{:X}[0x{:X}];", cursor, plan.function->parmsSize - cursor);
-					stream << std::format("\t\t{:<110} // 0x{:04X}   (0x{:04X})", padding, cursor, plan.function->parmsSize - cursor) << std::endl;
+					WriteField(stream, padding, cursor, plan.function->parmsSize - cursor);
 				}
 
 				stream << "\t};\n\n";
 
-				asserts.push_back(std::format("static_assert(sizeof(Params::{}) == 0x{:04X});", plan.parametersStruct, plan.function->parmsSize));
+				if (options.sizeAsserts)
+					asserts.push_back(std::format("static_assert(sizeof(Params::{}) == 0x{:04X});", plan.parametersStruct, plan.function->parmsSize));
 			}
 
 			static void WriteFunctionBody(std::ostream& stream, const Reflection::Struct& structure, const std::string& className, const FunctionPlan& plan)
@@ -886,10 +900,13 @@ namespace SdkGenerator
 
 					allNames.push_back(structName);
 
-					stream << (structure->isClass ? "/// Class " : "/// Struct ") << structure->fullName << std::endl;
+					if (options.typeComments)
+					{
+						stream << (structure->isClass ? "/// Class " : "/// Struct ") << structure->fullName << std::endl;
 
-					const std::string alignment = structure->minAlignment > 0 ? std::to_string(structure->minAlignment) : "n/a";
-					stream << "/// " << std::format("Size: 0x{:04X} ({} bytes) (0x{:06X} - 0x{:06X}) align {} MaxSize: 0x{:04X}", structure->size, structure->size, structure->InheritedSize(), structure->size, alignment, structure->maxSize) << std::endl;
+						const std::string alignment = structure->minAlignment > 0 ? std::to_string(structure->minAlignment) : "n/a";
+						stream << "/// " << std::format("Size: 0x{:04X} ({} bytes) (0x{:06X} - 0x{:06X}) align {} MaxSize: 0x{:04X}", structure->size, structure->size, structure->InheritedSize(), structure->size, alignment, structure->maxSize) << std::endl;
+					}
 
 					stream << (structure->isClass ? "class " : "struct ") << structName;
 
@@ -938,6 +955,12 @@ namespace SdkGenerator
 							name += " : 1";
 
 						const std::string declaration = std::format("{:<50} {};", memberType, name);
+
+						if (!options.offsetComments)
+						{
+							stream << "\t" << declaration << std::endl;
+							continue;
+						}
 
 						if (member.isBit)
 							stream << std::format("\t{:<110} // 0x{:04X}:{} (0x{:04X}) ", declaration, member.offset, member.bitOffset, member.size);
@@ -1005,6 +1028,7 @@ namespace SdkGenerator
 			}
 
 			int featureFlags;
+			ExportOptions options;
 			std::unordered_map<const Reflection::Struct*, ClassPlan> classPlans;
 			const std::unordered_map<std::string, std::string>& originalPackageToMerged;
 			std::unordered_set<std::string> unknownTypes;
@@ -1192,7 +1216,7 @@ namespace SdkGenerator
 		return runtimeTarget;
 	}
 
-	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const int featureFlags, const RuntimeTarget& runtimeTarget, DumpProgress& progress)
+	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const int featureFlags, const RuntimeTarget& runtimeTarget, const ExportOptions& options, DumpProgress& progress)
 	{
 		Logger::Log(LogLevel::Info, "SDK GEN", "Baking SDK...");
 
@@ -1240,7 +1264,7 @@ namespace SdkGenerator
 
 		progress.Begin(static_cast<int64_t>(sortedPackages.size()));
 
-		PackageWriter writer(database, featureFlags, originalPackageToMerged);
+		PackageWriter writer(database, featureFlags, options, originalPackageToMerged);
 
 		for (const auto* merged : sortedPackages)
 		{
@@ -1286,7 +1310,7 @@ namespace SdkGenerator
 		return true;
 	}
 
-	bool GeneratePackage(const Reflection::Database& database, const Reflection::Package& package, const std::filesystem::path& outputDirectory)
+	bool GeneratePackage(const Reflection::Database& database, const Reflection::Package& package, const std::filesystem::path& outputDirectory, const ExportOptions& options)
 	{
 		const auto path = outputDirectory / (package.packageName + ".h");
 
@@ -1302,7 +1326,7 @@ namespace SdkGenerator
 
 		const std::unordered_map<std::string, std::string> noMergedPackages;
 
-		PackageWriter writer(database, FeatureFlags::Sdk::Stable, noMergedPackages);
+		PackageWriter writer(database, FeatureFlags::Sdk::Stable, options, noMergedPackages);
 		writer.Write(stream, package);
 
 		Logger::Log(LogLevel::Info, "PACKAGE", "Saved Package %s to disk!", package.packageName.c_str());

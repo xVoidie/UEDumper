@@ -57,6 +57,7 @@ namespace
 		context.database = &Session::Database();
 		context.names = &Session::Names();
 		context.projectDirectory = Session::ProjectDirectory();
+		context.exportOptions = Settings::exportOptions;
 
 		return context;
 	}

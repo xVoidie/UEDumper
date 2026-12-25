@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Core/Export/ExportOptions.hpp"
+
 #include <filesystem>
 #include <string>
 
@@ -11,6 +13,7 @@ namespace Settings
 	inline int mcpPort = 8765;
 	inline std::string memoryProvider;
 	inline std::string dumpspaceUploader;
+	inline ExportOptions exportOptions;
 
 	void Load(const std::filesystem::path& path);
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Engine/EngineConfig.hpp"
+#include "Core/Export/ExportOptions.hpp"
 #include "Mcp/McpServer.hpp"
 #include "Script/ScriptEngine.hpp"
 
@@ -21,6 +22,7 @@ namespace McpTools
 		const std::unordered_map<uint32_t, std::string>* names = nullptr;
 		std::filesystem::path projectDirectory;
 		std::filesystem::path configDirectory;
+		ExportOptions exportOptions;
 		std::function<void()> reloadConfig;
 	};
 

@@ -41,6 +41,21 @@
 				</div>
 
 				<div class="settings-section">
+					<h3><span class="icon icon-13">&#xf1c9;</span><span>SDK and MDK</span><span class="faint small">Used the next time you generate them</span></h3>
+					<div class="settings-row">
+						<span class="settings-label">Asserts <span class="faint">SDK, internal SDK</span></span>
+						<label class="checkbox"><input type="checkbox" data-checked="export_size_asserts"/><span>Type sizes</span></label>
+						<label class="checkbox"><input type="checkbox" data-checked="export_offset_asserts"/><span>Member offsets</span></label>
+					</div>
+					<div class="settings-row">
+						<span class="settings-label">Comments</span>
+						<label class="checkbox"><input type="checkbox" data-checked="export_type_comments"/><span>Type info</span></label>
+						<label class="checkbox"><input type="checkbox" data-checked="export_offset_comments"/><span>Offsets</span></label>
+						<label class="checkbox"><input type="checkbox" data-checked="export_function_comments"/><span>Functions</span></label>
+					</div>
+				</div>
+
+				<div class="settings-section">
 					<h3><span class="icon icon-13">&#xf1e6;</span><span>MCP server</span><span class="faint small">Lets AI clients read the game and run Lua</span></h3>
 					<div class="settings-row">
 						<span class="settings-label">Server</span>

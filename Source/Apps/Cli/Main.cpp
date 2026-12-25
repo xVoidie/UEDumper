@@ -11,6 +11,7 @@
 #include "Core/Dumpspace/DumpspaceConfigs.hpp"
 #include "Core/Engine/Engine.hpp"
 #include "Core/Export/DumpspaceGenerator.hpp"
+#include "Core/Export/ExportOptions.hpp"
 #include "Core/Export/FeatureFlags.hpp"
 #include "Core/Export/MdkGenerator.hpp"
 #include "Core/Export/SdkGenerator.hpp"
@@ -68,6 +69,11 @@ Common options:
   --vtables                 Write the vtable dump (needs the running game, so not with generate)
   --idmap                   Write the IDA mappings (IDAMappings/mappings.idmap; vtables need the running game)
   --all                     Write all of the above
+  --no-size-asserts         Leave the size static_asserts out of the SDK and internal SDK
+  --no-offset-asserts       Leave the member offset static_asserts out of the SDK and internal SDK
+  --no-type-comments        Leave out the comments with each type's path and size (SDK, internal SDK, MDK)
+  --no-offset-comments      Leave out the offset comment after each member (SDK, internal SDK)
+  --no-function-comments    Leave out the functions written as comments (SDK, MDK)
   --output DIR              Folder for the generated files (default: Projects/<name> next to UEDumperCLI)
   --memory-provider HOST:PORT
                             Read and write game memory through a memory provider server instead of the
@@ -168,6 +174,7 @@ download-config:
 		bool verbose = false;
 		bool allOutputs = false;
 		Outputs outputs;
+		ExportOptions exportOptions;
 	};
 
 	std::filesystem::path ExecutableDirectory()
@@ -282,6 +289,26 @@ download-config:
 				options.outputs = { true, true, true, true, true, true, true, true };
 				options.allOutputs = true;
 			}
+			else if (argument == "--no-size-asserts")
+			{
+				options.exportOptions.sizeAsserts = false;
+			}
+			else if (argument == "--no-offset-asserts")
+			{
+				options.exportOptions.offsetAsserts = false;
+			}
+			else if (argument == "--no-type-comments")
+			{
+				options.exportOptions.typeComments = false;
+			}
+			else if (argument == "--no-offset-comments")
+			{
+				options.exportOptions.offsetComments = false;
+			}
+			else if (argument == "--no-function-comments")
+			{
+				options.exportOptions.functionComments = false;
+			}
 			else if (argument == "--verbose")
 			{
 				options.verbose = true;
@@ -373,7 +400,7 @@ download-config:
 
 	bool WriteOutputs(
 	    const Outputs& outputs, const Reflection::Database& database, const EngineConfig& config,
-	    const std::unordered_map<uint32_t, std::string>& names, const std::filesystem::path& directory, Engine* engine)
+	    const std::unordered_map<uint32_t, std::string>& names, const std::filesystem::path& directory, const ExportOptions& exportOptions, Engine* engine)
 	{
 		DumpProgress progress;
 
@@ -392,7 +419,7 @@ download-config:
 		};
 
 		if (outputs.sdk && !run("SDK", directory / SdkGenerator::OutputFolderName(FeatureFlags::Sdk::Stable), [&]
-		                        { return SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::Stable, {}, progress); }))
+		                        { return SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::Stable, {}, exportOptions, progress); }))
 			return false;
 
 		if (outputs.internalSdk && !run("internal SDK", directory / SdkGenerator::OutputFolderName(FeatureFlags::Sdk::ExperimentalInternal), [&]
@@ -408,7 +435,7 @@ download-config:
 			                                if (runtimeTarget->processEventIndex < 0)
 				                                std::fprintf(stderr, "Warning: the ProcessEvent index is unknown, generated functions won't run. Set Engine.ProcessEventIndex in the config.\n");
 
-			                                return SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::ExperimentalInternal, *runtimeTarget, progress); }))
+			                                return SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::ExperimentalInternal, *runtimeTarget, exportOptions, progress); }))
 			return false;
 
 		if (outputs.mdk && !run("MDK", directory / "MDK", [&]
@@ -421,7 +448,7 @@ download-config:
 				                        return false;
 			                        }
 
-			                        return MdkGenerator::Generate(database, config, directory, *testTarget, progress); }))
+			                        return MdkGenerator::Generate(database, config, directory, *testTarget, exportOptions, progress); }))
 			return false;
 
 		if (outputs.dumpspace && !run("Dumpspace files", directory, [&]
@@ -717,7 +744,7 @@ download-config:
 			std::printf("Saved %s\n", projectPath.string().c_str());
 		}
 
-		return WriteOutputs(options.outputs, database, engineConfig, names, projectDirectory, engine.get()) ? exitSuccess : exitFailure;
+		return WriteOutputs(options.outputs, database, engineConfig, names, projectDirectory, options.exportOptions, engine.get()) ? exitSuccess : exitFailure;
 	}
 
 	int RunLua(const Options& options)
@@ -1134,7 +1161,7 @@ download-config:
 		outputs.objects = false;
 		outputs.vtables = false;
 
-		return WriteOutputs(outputs, database, loaded->config, loaded->names, outputDirectory, nullptr) ? exitSuccess : exitFailure;
+		return WriteOutputs(outputs, database, loaded->config, loaded->names, outputDirectory, options.exportOptions, nullptr) ? exitSuccess : exitFailure;
 	}
 }
 

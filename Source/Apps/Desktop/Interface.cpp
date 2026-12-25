@@ -388,7 +388,10 @@ void Interface::Update()
 	Automation::Update(model);
 
 	const bool settingsChanged = model.IsVariableDirty("light_theme") || model.IsVariableDirty("log_show_all") ||
-	                             model.IsVariableDirty("mcp_enabled") || model.IsVariableDirty("mcp_port");
+	                             model.IsVariableDirty("mcp_enabled") || model.IsVariableDirty("mcp_port") ||
+	                             model.IsVariableDirty("export_size_asserts") || model.IsVariableDirty("export_offset_asserts") ||
+	                             model.IsVariableDirty("export_type_comments") || model.IsVariableDirty("export_offset_comments") ||
+	                             model.IsVariableDirty("export_function_comments");
 
 	if (settingsChanged)
 		Settings::Save();

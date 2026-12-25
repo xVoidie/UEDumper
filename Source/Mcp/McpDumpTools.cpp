@@ -386,7 +386,7 @@ namespace
 
 		if (output == "sdk")
 		{
-			if (!SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::Stable, SdkGenerator::RuntimeTarget{}, progress))
+			if (!SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::Stable, SdkGenerator::RuntimeTarget{}, context.exportOptions, progress))
 				return std::unexpected("Writing the SDK failed. get_log has the details.");
 
 			return directory / SdkGenerator::OutputFolderName(FeatureFlags::Sdk::Stable);
@@ -399,7 +399,7 @@ namespace
 			if (!runtimeTarget)
 				return std::unexpected(runtimeTarget.error());
 
-			if (!SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::ExperimentalInternal, *runtimeTarget, progress))
+			if (!SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::ExperimentalInternal, *runtimeTarget, context.exportOptions, progress))
 				return std::unexpected("Writing the internal SDK failed. get_log has the details.");
 
 			return directory / SdkGenerator::OutputFolderName(FeatureFlags::Sdk::ExperimentalInternal);
@@ -413,7 +413,7 @@ namespace
 			if (!testTarget)
 				return std::unexpected(testTarget.error());
 
-			if (!MdkGenerator::Generate(database, config, directory, *testTarget, progress))
+			if (!MdkGenerator::Generate(database, config, directory, *testTarget, context.exportOptions, progress))
 				return std::unexpected("Writing the MDK failed. get_log has the details.");
 
 			return directory / "MDK";
@@ -816,7 +816,8 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 	    "callable functions), mdk (memory development kit for external tools), dumpspace (Dumpspace JSON files), ida_mappings "
 	    "(IDAMappings/mappings.idmap for IDA; vtables only with the game attached), names "
 	    "(FNames.txt), objects (GObjects.txt: index, address and full name of every object) and vtables (VTables.txt: vtable RVA "
-	    "of every class, from its default object); objects and vtables need the running game. Runs to completion before returning; UEDumper's window doesn't respond meanwhile.",
+	    "of every class, from its default object); objects and vtables need the running game. "
+	    "The asserts and comments in the SDK and MDK follow the SDK and MDK settings in UEDumper. Runs to completion before returning; UEDumper's window doesn't respond meanwhile.",
 	    {
 	        { "type", "object" },
 	        {

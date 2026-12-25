@@ -86,7 +86,7 @@ namespace
 				    runtimeTarget = std::move(*internalTarget);
 			    }
 
-			    if (SdkGenerator::Generate(Session::Database(), config, Session::ProjectDirectory(), featureFlags, runtimeTarget, progress))
+			    if (SdkGenerator::Generate(Session::Database(), config, Session::ProjectDirectory(), featureFlags, runtimeTarget, Settings::exportOptions, progress))
 				    return true;
 
 			    error = "Writing the SDK failed. The log has the details.";
@@ -108,7 +108,7 @@ namespace
 				    return false;
 			    }
 
-			    if (MdkGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), *testTarget, progress))
+			    if (MdkGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), *testTarget, Settings::exportOptions, progress))
 				    return true;
 
 			    error = "Writing the MDK failed. The log has the details.";
@@ -416,6 +416,11 @@ void MenuBar::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("open_menu", &openMenu);
 	constructor.Bind("light_theme", &Settings::lightTheme);
 	constructor.Bind("memory_provider_draft", &memoryProviderDraft);
+	constructor.Bind("export_size_asserts", &Settings::exportOptions.sizeAsserts);
+	constructor.Bind("export_offset_asserts", &Settings::exportOptions.offsetAsserts);
+	constructor.Bind("export_type_comments", &Settings::exportOptions.typeComments);
+	constructor.Bind("export_offset_comments", &Settings::exportOptions.offsetComments);
+	constructor.Bind("export_function_comments", &Settings::exportOptions.functionComments);
 
 	constructor.BindFunc("memory_provider_status", [](Rml::Variant& value)
 	                     { value = Settings::memoryProvider.empty() ? Rml::String("Using the operating system") : "Using " + Settings::memoryProvider; });

@@ -122,7 +122,8 @@
 </li>
 <li>Settings
 <ul>
-<li>The theme, the log level and the MCP server settings are saved to <code>UEDumper.toml</code> next to the executable whenever they change.</li>
+<li><em>Help &rarr; About &amp; settings &rarr; SDK and MDK</em> turns the <code>static_assert</code> checks and the comments in generated files on or off.</li>
+<li>The theme, the log level, the MCP server and the SDK and MDK settings are saved to <code>UEDumper.toml</code> next to the executable whenever they change.</li>
 <li><strong>F8</strong> toggles the RmlUi debugger.</li>
 </ul>
 </li>

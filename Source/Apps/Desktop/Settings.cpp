@@ -44,6 +44,13 @@ void Settings::Load(const std::filesystem::path& path)
 	memoryProvider = table["Memory"]["Provider"].value_or(std::string());
 	dumpspaceUploader = table["Dumpspace"]["Uploader"].value_or(std::string());
 
+	const auto generation = table["Generation"];
+	exportOptions.sizeAsserts = generation["SizeAsserts"].value_or(true);
+	exportOptions.offsetAsserts = generation["OffsetAsserts"].value_or(true);
+	exportOptions.typeComments = generation["TypeComments"].value_or(true);
+	exportOptions.offsetComments = generation["OffsetComments"].value_or(true);
+	exportOptions.functionComments = generation["FunctionComments"].value_or(true);
+
 	const auto port = table["Mcp"]["Port"].value_or(mcpPort);
 
 	if (port < minimumPort || port > maximumPort)
@@ -62,6 +69,16 @@ void Settings::Save()
 		{ "Mcp", toml::table{ { "Enabled", mcpEnabled }, { "Port", mcpPort } } },
 		{ "Memory", toml::table{ { "Provider", memoryProvider } } },
 		{ "Dumpspace", toml::table{ { "Uploader", dumpspaceUploader } } },
+		{
+		    "Generation",
+		    toml::table{
+		        { "SizeAsserts", exportOptions.sizeAsserts },
+		        { "OffsetAsserts", exportOptions.offsetAsserts },
+		        { "TypeComments", exportOptions.typeComments },
+		        { "OffsetComments", exportOptions.offsetComments },
+		        { "FunctionComments", exportOptions.functionComments },
+		    },
+		},
 	};
 
 	std::ofstream file(settingsPath);
