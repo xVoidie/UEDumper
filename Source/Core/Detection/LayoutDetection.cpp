@@ -49,7 +49,8 @@ namespace
 	}
 }
 
-std::expected<std::string, std::string> LayoutDetection::Run(const Process& process, const uint64_t gNames, const uint64_t gObjects, EngineConfig& config)
+std::expected<std::string, std::string> LayoutDetection::Run(const Process& process, const uint64_t gNames, const uint64_t gObjects, EngineConfig& config,
+                                                             const Decryption* decryption)
 {
 	if (!config.detectNamePool && !config.detectObjectArray)
 		return "Auto-detection is off for both layouts.";
@@ -60,13 +61,13 @@ std::expected<std::string, std::string> LayoutDetection::Run(const Process& proc
 	{
 		auto objectLayout = config.objectArray;
 
-		if (gObjects && ObjectArrayDetection::DetectObjectArray(process, gObjects, objectLayout))
+		if (gObjects && ObjectArrayDetection::DetectObjectArray(process, gObjects, objectLayout, decryption))
 			config.objectArray = objectLayout;
 		else
 			failures += " object array";
 	}
 
-	const auto objects = gObjects ? ObjectArrayDetection::SampleObjects(process, gObjects, config.objectArray) : std::vector<uint64_t>{};
+	const auto objects = gObjects ? ObjectArrayDetection::SampleObjects(process, gObjects, config.objectArray, decryption) : std::vector<uint64_t>{};
 
 	if (config.detectNamePool)
 	{

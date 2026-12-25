@@ -13,6 +13,7 @@ namespace ExportTargets
 			testTarget.processName = process->Name();
 
 		testTarget.gWorldRva = Engine::ResolveRva(config, process, "GWorld");
+		testTarget.gEngineRva = Engine::ResolveRva(config, process, "GEngine");
 		testTarget.gObjectsRva = Engine::ResolveRva(config, process, "GObjects");
 		testTarget.gNamesRva = Engine::ResolveRva(config, process, "GNames");
 		testTarget.worldSignificanceManagersRva = Engine::ResolveRva(config, process, "WorldSignificanceManagers");
@@ -25,6 +26,7 @@ namespace ExportTargets
 		};
 
 		testTarget.gWorldModule = moduleOf("GWorld");
+		testTarget.gEngineModule = moduleOf("GEngine");
 		testTarget.gObjectsModule = moduleOf("GObjects");
 		testTarget.gNamesModule = moduleOf("GNames");
 		testTarget.worldSignificanceManagersModule = moduleOf("WorldSignificanceManagers");

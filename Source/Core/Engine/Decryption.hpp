@@ -8,6 +8,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -25,12 +26,14 @@ enum class DecryptionPoint
 	GObjectsNumElements,
 	GObjectsMaxElements,
 	GObjectsNumChunks,
+	GObjectsMaxChunks,
 	GNamesAddress,
 	GNamesBlock,
 	GNamesEntry,
 	GNamesEntryAddress,
 	FNameHeader,
 	GWorld,
+	GEngine,
 	Count,
 };
 
@@ -65,12 +68,14 @@ public:
 		"GObjects.NumElements",
 		"GObjects.MaxElements",
 		"GObjects.NumChunks",
+		"GObjects.MaxChunks",
 		"GNames.Address",
 		"GNames.Block",
 		"GNames.Entry",
 		"GNames.EntryAddress",
 		"FName.Header",
 		"GWorld",
+		"GEngine",
 	};
 
 	static constexpr std::string_view nameEntryHook = "FName.Entry";
@@ -79,7 +84,33 @@ public:
 
 	static constexpr std::string_view characterHookName = "FName.Character";
 
-	static constexpr std::array<std::string_view, 3> findHookNames{ "GNames", "GObjects", "GWorld" };
+	static constexpr std::string_view boneTransformsAddressHook = "USkinnedMeshComponent.ComponentSpaceTransformsArray_Address";
+
+	static constexpr std::string_view referenceSkeletonAddressHook = "USkeletalMesh.RefSkeleton_Address";
+
+	static constexpr std::string_view relativeLocationPath = "USceneComponent.RelativeLocation";
+
+	static constexpr std::string_view relativeLocationAddressHook = "USceneComponent.RelativeLocation_Address";
+
+	static constexpr std::string_view componentToWorldPath = "USceneComponent.ComponentToWorld";
+
+	static constexpr std::string_view componentToWorldAddressHook = "USceneComponent.ComponentToWorld_Address";
+
+	static constexpr std::string_view playerNameHook = "APlayerState.GetPlayerName";
+
+	static constexpr std::array<std::string_view, 7> objectHookNames{
+		boneTransformsAddressHook,
+		referenceSkeletonAddressHook,
+		relativeLocationPath,
+		relativeLocationAddressHook,
+		componentToWorldPath,
+		componentToWorldAddressHook,
+		playerNameHook,
+	};
+
+	static constexpr std::array<std::string_view, 7> findHookNames{ "GNames", "GObjects", "GWorld", "GEngine", "ProcessEvent", "DrawTransition", "WorldSignificanceManagers" };
+
+	[[nodiscard]] static bool IsMemberPathSyntax(std::string_view name);
 
 	void SetHook(const std::string& name, ValueHook hook);
 
@@ -131,6 +162,18 @@ public:
 		return value;
 	}
 
+	[[nodiscard]] bool HasAddressHook(std::string_view memberPath) const;
+
+	[[nodiscard]] uint64_t LocateMember(std::string_view memberPath, uint64_t objectAddress) const;
+
+	[[nodiscard]] bool HasMemberHook(std::string_view memberPath) const;
+
+	void ApplyComponents(std::string_view memberPath, uint64_t address, std::span<uint8_t> bytes, int componentSize) const;
+
+	[[nodiscard]] bool HasArrayHook(std::string_view memberPath) const;
+
+	void ApplyArray(std::string_view memberPath, uint64_t address, int pointerSize, uint64_t& data, int32_t& count, int32_t& capacity) const;
+
 	[[nodiscard]] bool HasNameHook() const { return static_cast<bool>(nameHook); }
 
 	[[nodiscard]] std::string ApplyName(std::string bytes, const uint32_t index) const { return nameHook ? nameHook(std::move(bytes), index) : bytes; }
@@ -168,6 +211,8 @@ private:
 			return std::hash<uint64_t>{}(key.value ^ (key.address * 0x9E3779B97F4A7C15ULL) ^ (fieldBits << 1));
 		}
 	};
+
+	[[nodiscard]] const ValueHook* FindMemberHook(std::string_view memberPath, std::string_view suffix = {}) const;
 
 	[[nodiscard]] uint64_t CallMemberHook(const ValueHook& hook, const int* offsetField, uint64_t value, uint64_t address) const;
 

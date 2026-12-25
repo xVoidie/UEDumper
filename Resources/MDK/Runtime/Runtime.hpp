@@ -574,6 +574,31 @@ namespace MDKRuntime
 		return matches;
 	}
 
+	inline uint64_t FindEngine()
+	{
+		if constexpr (MDKLayout::gEngineRva != 0)
+		{
+			const uint64_t engineModuleBase = Memory::ModuleBaseAddress(MDKLayout::gEngineModule);
+
+			if (engineModuleBase)
+			{
+				const uint64_t enginePointerAddress = engineModuleBase + MDKLayout::gEngineRva;
+				const uint64_t engine = MDKDecryption::GEngine(Detail::ReadPointer(enginePointerAddress), enginePointerAddress);
+
+				if (engine)
+					return engine;
+			}
+		}
+
+		for (const uint64_t object : Objects())
+		{
+			if (object && IsA(object, "Engine") && !Detail::IsSameName(NameOf(object).substr(0, 9), "Default__"))
+				return object;
+		}
+
+		return 0;
+	}
+
 	inline uint64_t FindWorld()
 	{
 		if constexpr (MDKLayout::gWorldRva != 0)

@@ -43,6 +43,8 @@ namespace OffsetFinder
 
 	[[nodiscard]] std::vector<std::pair<uint64_t, uint64_t>> SignificanceMapWorlds(Engine& engine, uint64_t mapAddress);
 
+	[[nodiscard]] std::expected<uint64_t, std::string> FindWithHook(const Process& process, const Decryption& decryption, const std::string& name);
+
 	[[nodiscard]] FoundOffset FoundAt(const Process& process, std::string name, uint64_t address, std::string method, int vtableIndex = -1);
 
 	void Apply(EngineConfig& config, const FoundOffset& found);

@@ -350,14 +350,16 @@ std::expected<std::shared_ptr<Decryption>, std::string> DecryptionScript::Load(c
 
 			decryption->SetCharacterHook(std::move(*characterHook));
 		}
-		else
+		else if (std::ranges::contains(Decryption::pointNames, hookName) || Decryption::IsMemberPathSyntax(hookName))
 			decryption->SetHook(hookName, MakeValueHook(state, functionIndex, hookName));
+		else
+			return std::unexpected(std::format("{}: Decrypt[\"{}\"] isn't a known hook", scriptPath.string(), hookName));
 	}
 
 	for (const auto& [key, value] : findHooks)
 	{
 		if (!key.is<std::string>() || value.get_type() != sol::type::function)
-			return std::unexpected(std::format("{}: every Find entry has to be Find[\"GNames\"], Find[\"GObjects\"] or Find[\"GWorld\"] = function", scriptPath.string()));
+			return std::unexpected(std::format("{}: every Find entry has to be Find[\"Name\"] = function", scriptPath.string()));
 
 		const auto hookName = key.as<std::string>();
 		const size_t functionIndex = state->functions.size();
@@ -365,7 +367,7 @@ std::expected<std::shared_ptr<Decryption>, std::string> DecryptionScript::Load(c
 		state->functions.push_back(value.as<sol::protected_function>());
 
 		if (!decryption->SetFindHook(hookName, MakeFindHook(state, functionIndex, hookName)))
-			return std::unexpected(std::format("{}: Find[\"{}\"] isn't known; use GNames, GObjects or GWorld", scriptPath.string(), hookName));
+			return std::unexpected(std::format("{}: Find[\"{}\"] isn't known; use GNames, GObjects, GWorld, GEngine, ProcessEvent, DrawTransition or WorldSignificanceManagers", scriptPath.string(), hookName));
 	}
 
 	for (const auto& [key, value] : execHooks)

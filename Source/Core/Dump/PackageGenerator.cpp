@@ -431,10 +431,17 @@ namespace
 
 		const auto& process = engine.GetProcess();
 
-		const auto readArray = [&process, levelAddress](const int offset)
+		const auto* decryption = engine.GetDecryption();
+
+		const auto readArray = [&process, decryption, levelAddress](const int offset)
 		{
+			const uint64_t headerAddress = levelAddress + static_cast<uint64_t>(offset);
+
 			ArrayHeader header;
-			process.Read(levelAddress + offset, &header, sizeof(header));
+			process.Read(headerAddress, &header, sizeof(header));
+
+			if (decryption)
+				decryption->ApplyArray("ULevel.Actors", headerAddress, sizeof(header.data), header.data, header.count, header.capacity);
 
 			return header;
 		};
@@ -618,7 +625,13 @@ namespace
 
 		for (const auto actorAddress : actors)
 		{
-			const auto rootComponent = rootOffset >= 0 ? process.Read<uint64_t>(actorAddress + rootOffset) : 0;
+			uint64_t rootComponent = rootOffset >= 0 ? process.Read<uint64_t>(actorAddress + rootOffset) : 0;
+
+			if (const auto* decryption = engine.GetDecryption(); decryption && rootOffset >= 0)
+			{
+				const auto rootBytes = std::span(reinterpret_cast<uint8_t*>(&rootComponent), sizeof(rootComponent));
+				decryption->ApplyComponents("AActor.RootComponent", actorAddress + rootOffset, rootBytes, sizeof(rootComponent));
+			}
 
 			for (int offset = windowStart; offset < windowEnd; offset += 8)
 			{

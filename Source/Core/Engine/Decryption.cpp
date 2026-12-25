@@ -3,9 +3,33 @@
 #include "Core/Layout/MemberOffsets.hpp"
 
 #include <algorithm>
+#include <cctype>
 
 namespace
 {
+	constexpr std::string_view addressSuffix = "_Address";
+	constexpr std::string_view countSuffix = "_Num";
+	constexpr std::string_view capacitySuffix = "_Max";
+
+	constexpr std::array<std::string_view, 1> arrayPaths{ "ULevel.Actors" };
+
+	bool IsUnreflectedHook(std::string_view memberPath)
+	{
+		if (std::ranges::contains(Decryption::objectHookNames, memberPath))
+			return true;
+
+		for (const auto suffix : { countSuffix, capacitySuffix })
+		{
+			if (memberPath.ends_with(suffix))
+			{
+				memberPath.remove_suffix(suffix.size());
+				break;
+			}
+		}
+
+		return std::ranges::contains(arrayPaths, memberPath);
+	}
+
 	bool MatchesClassPattern(std::string_view pattern, std::string_view className)
 	{
 		const auto firstWildcard = pattern.find('*');
@@ -50,6 +74,31 @@ namespace
 
 		return left.classPattern < right.classPattern;
 	}
+}
+
+bool Decryption::IsMemberPathSyntax(const std::string_view name)
+{
+	const auto separator = name.find('.');
+
+	if (separator == std::string_view::npos || separator == 0 || separator + 1 == name.size())
+		return false;
+
+	const auto className = name.substr(0, separator);
+	const auto memberName = name.substr(separator + 1);
+
+	if (className == "GObjects" || className == "GNames")
+		return false;
+
+	const auto isLetterOrDigit = [](const unsigned char character)
+	{ return std::isalnum(character) != 0; };
+
+	const auto isIdentifierCharacter = [](const unsigned char character)
+	{ return std::isalnum(character) != 0 || character == '_'; };
+
+	const bool validClass = std::isalpha(static_cast<unsigned char>(className.front())) != 0 && std::ranges::all_of(className, isLetterOrDigit);
+	const bool validMember = std::isdigit(static_cast<unsigned char>(memberName.front())) == 0 && std::ranges::all_of(memberName, isIdentifierCharacter);
+
+	return validClass && validMember;
 }
 
 void Decryption::SetHook(const std::string& name, ValueHook hook)
@@ -185,6 +234,73 @@ uint64_t Decryption::CallMemberHook(const ValueHook& hook, const int* offsetFiel
 	return result;
 }
 
+const Decryption::ValueHook* Decryption::FindMemberHook(const std::string_view memberPath, const std::string_view suffix) const
+{
+	const auto found = memberHooksByName.find(std::string(memberPath) + std::string(suffix));
+
+	return found != memberHooksByName.end() ? &found->second : nullptr;
+}
+
+bool Decryption::HasAddressHook(const std::string_view memberPath) const
+{
+	return FindMemberHook(memberPath, addressSuffix) != nullptr;
+}
+
+uint64_t Decryption::LocateMember(const std::string_view memberPath, const uint64_t objectAddress) const
+{
+	const auto* hook = FindMemberHook(memberPath, addressSuffix);
+	if (!hook)
+		return 0;
+
+	const uint64_t memberAddress = (*hook)(objectAddress, 0);
+	const bool failed = memberAddress == objectAddress;
+
+	return failed ? 0 : memberAddress;
+}
+
+bool Decryption::HasMemberHook(const std::string_view memberPath) const
+{
+	return FindMemberHook(memberPath) != nullptr;
+}
+
+void Decryption::ApplyComponents(const std::string_view memberPath, const uint64_t address, const std::span<uint8_t> bytes, const int componentSize) const
+{
+	const auto* hook = FindMemberHook(memberPath);
+	if (!hook)
+		return;
+
+	const auto step = static_cast<size_t>(componentSize);
+
+	for (size_t offset = 0; offset + step <= bytes.size(); offset += step)
+	{
+		uint64_t component = 0;
+		std::memcpy(&component, bytes.data() + offset, step);
+
+		component = (*hook)(component, address + offset);
+		std::memcpy(bytes.data() + offset, &component, step);
+	}
+}
+
+bool Decryption::HasArrayHook(const std::string_view memberPath) const
+{
+	return FindMemberHook(memberPath) || FindMemberHook(memberPath, countSuffix) || FindMemberHook(memberPath, capacitySuffix);
+}
+
+void Decryption::ApplyArray(const std::string_view memberPath, const uint64_t address, const int pointerSize, uint64_t& data, int32_t& count, int32_t& capacity) const
+{
+	const uint64_t countAddress = address + static_cast<uint64_t>(pointerSize);
+	const uint64_t capacityAddress = countAddress + sizeof(int32_t);
+
+	if (const auto* hook = FindMemberHook(memberPath))
+		data = (*hook)(data, address);
+
+	if (const auto* hook = FindMemberHook(memberPath, countSuffix))
+		count = static_cast<int32_t>((*hook)(static_cast<uint32_t>(count), countAddress));
+
+	if (const auto* hook = FindMemberHook(memberPath, capacitySuffix))
+		capacity = static_cast<int32_t>((*hook)(static_cast<uint32_t>(capacity), capacityAddress));
+}
+
 bool Decryption::SetFindHook(const std::string& name, FindHook hook)
 {
 	if (std::ranges::find(findHookNames, name) == findHookNames.end())
@@ -241,7 +357,7 @@ std::vector<std::string> Decryption::Bind(MemberOffsets& offsets)
 			    bound = true;
 		    });
 
-		if (!bound)
+		if (!bound && !IsUnreflectedHook(memberPath))
 			unknownNames.push_back(memberPath);
 	}
 

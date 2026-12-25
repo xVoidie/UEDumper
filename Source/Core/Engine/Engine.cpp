@@ -208,7 +208,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(
 
 	if (!reuseDetection)
 	{
-		auto layoutSummary = LayoutDetection::Run(process, *gNames, *gObjects, config);
+		auto layoutSummary = LayoutDetection::Run(process, *gNames, *gObjects, config, decryption.get());
 		if (!layoutSummary)
 			return std::unexpected(layoutSummary.error());
 
@@ -307,7 +307,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(
 		if (config.detectNamePool && nameMoved)
 		{
 			const auto previousFeatures = config.features;
-			const auto sampledObjects = ObjectArrayDetection::SampleObjects(process, *gObjects, config.objectArray);
+			const auto sampledObjects = ObjectArrayDetection::SampleObjects(process, *gObjects, config.objectArray, decryption.get());
 
 			NameFlagsDetection::DetectNameFlags(process, sampledObjects, measuredName->second, config);
 
@@ -398,7 +398,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(
 			for (const auto& name : unknownHooks)
 				hookNames += (hookNames.empty() ? "" : ", ") + name;
 
-			return std::unexpected(std::format("Unknown decryption hooks: {}", hookNames));
+			Logger::Log(LogLevel::Info, "ENGINE", "Decryption hooks on fields the dumper doesn't read itself, only used in the MDK: %s", hookNames.c_str());
 		}
 
 		engine->decryption = std::move(decryption);

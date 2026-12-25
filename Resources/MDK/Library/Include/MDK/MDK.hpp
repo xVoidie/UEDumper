@@ -19,6 +19,10 @@ struct MDKMemberInfo
 	bool isBit = false;
 	int bitField = 0;
 	uint64_t (*decrypt)(uint64_t value, uint64_t address) = nullptr;
+	int componentSize = 0;
+	bool isArray = false;
+	uint64_t (*decryptCount)(uint64_t value, uint64_t address) = nullptr;
+	uint64_t (*decryptCapacity)(uint64_t value, uint64_t address) = nullptr;
 };
 
 class MDKBase
@@ -49,6 +53,57 @@ class MDKBase
 			return nullptr;
 
 		return block->bytes.data() + begin;
+	}
+
+	[[nodiscard]] static bool HasComponentDecryption(const MDKMemberInfo& member) { return member.decrypt && member.componentSize > 0; }
+
+	[[nodiscard]] std::vector<uint8_t> DecryptComponents(const MDKMemberInfo& member, const uint8_t* source) const
+	{
+		const auto memberSize = static_cast<size_t>(member.size);
+		const auto componentSize = static_cast<size_t>(member.componentSize);
+		const uint64_t memberAddress = Address() + static_cast<uint64_t>(member.offset);
+
+		std::vector<uint8_t> bytes(source, source + memberSize);
+
+		for (size_t offset = 0; offset + componentSize <= memberSize; offset += componentSize)
+		{
+			uint64_t component = 0;
+			std::memcpy(&component, bytes.data() + offset, componentSize);
+
+			component = member.decrypt(component, memberAddress + offset);
+			std::memcpy(bytes.data() + offset, &component, componentSize);
+		}
+
+		return bytes;
+	}
+
+	[[nodiscard]] std::vector<uint8_t> DecryptArray(const MDKMemberInfo& member, const uint8_t* source) const
+	{
+		constexpr size_t countSize = sizeof(int32_t);
+
+		const auto memberSize = static_cast<size_t>(member.size);
+		const size_t pointerSize = memberSize - 2 * countSize;
+		const uint64_t memberAddress = Address() + static_cast<uint64_t>(member.offset);
+
+		std::vector<uint8_t> bytes(source, source + memberSize);
+
+		const auto decryptPart = [&bytes, memberAddress](uint64_t (*decrypt)(uint64_t, uint64_t), const size_t offset, const size_t size)
+		{
+			if (!decrypt)
+				return;
+
+			uint64_t value = 0;
+			std::memcpy(&value, bytes.data() + offset, size);
+
+			value = decrypt(value, memberAddress + offset);
+			std::memcpy(bytes.data() + offset, &value, size);
+		};
+
+		decryptPart(member.decrypt, 0, pointerSize);
+		decryptPart(member.decryptCount, pointerSize, countSize);
+		decryptPart(member.decryptCapacity, pointerSize + countSize, countSize);
+
+		return bytes;
 	}
 
 public:
@@ -83,6 +138,22 @@ public:
 
 			const size_t valueSize = std::min(sizeof(T), static_cast<size_t>(member.size));
 
+			if (HasComponentDecryption(member))
+			{
+				const auto bytes = DecryptComponents(member, source);
+				std::memcpy(&value, bytes.data(), valueSize);
+
+				return value;
+			}
+
+			if (member.isArray)
+			{
+				const auto bytes = DecryptArray(member, source);
+				std::memcpy(&value, bytes.data(), valueSize);
+
+				return value;
+			}
+
 			if (member.decrypt && static_cast<size_t>(member.size) <= sizeof(uint64_t))
 			{
 				uint64_t raw = 0;
@@ -105,11 +176,21 @@ public:
 	{
 		if constexpr (std::is_base_of_v<MDKBase, T>)
 		{
-			if (T::MDKClassSize != static_cast<uint64_t>(member.size) || !MemberBytes(member))
+			const uint8_t* source = MemberBytes(member);
+
+			if (T::MDKClassSize != static_cast<uint64_t>(member.size) || !source)
 				return T{};
 
 			T structure;
 			auto& structureBase = static_cast<MDKBase&>(structure);
+
+			if (HasComponentDecryption(member))
+			{
+				structureBase.block = std::make_shared<MemoryBlock>(MemoryBlock{ DecryptComponents(member, source), 0, block->lastFrame });
+				structureBase.basePointer = Address() + static_cast<uint64_t>(member.offset);
+
+				return structure;
+			}
 
 			structureBase = *this;
 			structureBase.baseOffset = baseOffset + static_cast<uint64_t>(member.offset);

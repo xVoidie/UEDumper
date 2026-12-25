@@ -986,7 +986,7 @@ namespace
 	{
 		ObjectArrayLayout layout;
 
-		if (!ObjectArrayDetection::DetectObjectArray(process, gObjects, layout))
+		if (!ObjectArrayDetection::DetectObjectArray(process, gObjects, layout, decryption))
 			return 0;
 
 		const auto objects = ObjectArray::Read(process, gObjects, layout, decryption);
@@ -1081,22 +1081,22 @@ namespace
 		std::map<uint64_t, std::unordered_map<uint64_t, int>> references;
 	};
 
-	std::expected<uint64_t, std::string> FindWithHook(const Process& process, const Decryption& decryption, const std::string& name)
-	{
-		const auto address = decryption.Find(name);
-		if (!address)
-			return std::unexpected(std::format("the decryption script's Find[\"{}\"] found nothing", name));
-
-		if (!process.IsInsideGameModule(*address))
-			return std::unexpected(std::format("the decryption script's Find[\"{}\"] returned 0x{:X}, outside the game's modules", name, *address));
-
-		return *address;
-	}
-
 	void Report(OffsetFinder::GlobalsSearch& search, const Process& process, const std::string& name, const uint64_t address, const std::string& method)
 	{
 		search.found.push_back(OffsetFinder::FoundAt(process, name, address, method));
 	}
+}
+
+std::expected<uint64_t, std::string> OffsetFinder::FindWithHook(const Process& process, const Decryption& decryption, const std::string& name)
+{
+	const auto address = decryption.Find(name);
+	if (!address)
+		return std::unexpected(std::format("the decryption script's Find[\"{}\"] found nothing", name));
+
+	if (!process.IsInsideGameModule(*address))
+		return std::unexpected(std::format("the decryption script's Find[\"{}\"] returned 0x{:X}, outside the game's modules", name, *address));
+
+	return *address;
 }
 
 OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(
@@ -1379,7 +1379,7 @@ namespace
 
 		if (decryption && decryption->HasFindHook("GWorld"))
 		{
-			const auto found = FindWithHook(process, *decryption, "GWorld");
+			const auto found = OffsetFinder::FindWithHook(process, *decryption, "GWorld");
 			if (!found)
 				return std::unexpected(found.error());
 
@@ -1445,6 +1445,19 @@ namespace
 	std::expected<OffsetFinder::FoundOffset, std::string> SearchGameEngine(Engine& engine, const ModuleImage& image)
 	{
 		const auto& process = engine.GetProcess();
+		const auto* decryption = engine.GetDecryption();
+
+		if (decryption && decryption->HasFindHook("GEngine"))
+		{
+			const auto found = OffsetFinder::FindWithHook(process, *decryption, "GEngine");
+			if (!found)
+				return std::unexpected(found.error());
+
+			return OffsetFinder::FoundAt(process, "GEngine", *found, "the decryption script's Find hook");
+		}
+
+		if (decryption && decryption->HasHook(DecryptionPoint::GEngine))
+			return std::unexpected("GEngine is encrypted (the decryption script has a GEngine hook); add Find[\"GEngine\"] to find it");
 
 		const auto engineClass = engine.FindClass("Engine");
 		if (!engineClass)
@@ -1530,6 +1543,16 @@ namespace
 		} };
 
 		const auto& process = engine.GetProcess();
+		const auto* decryption = engine.GetDecryption();
+
+		if (decryption && decryption->HasFindHook("WorldSignificanceManagers"))
+		{
+			const auto found = OffsetFinder::FindWithHook(process, *decryption, "WorldSignificanceManagers");
+			if (!found)
+				return std::unexpected(found.error());
+
+			return OffsetFinder::FoundAt(process, "WorldSignificanceManagers", *found, "the decryption script's Find hook");
+		}
 
 		const auto worldClass = engine.FindClass("World");
 		if (!worldClass)
@@ -1640,6 +1663,21 @@ namespace
 
 			return OffsetFinder::FoundAt(process, "DrawTransition", entries[entryIndex], std::format("GameViewportClient vtable index 0x{:X}, {}", index, reason), index);
 		};
+
+		if (const auto* decryption = engine.GetDecryption(); decryption && decryption->HasFindHook("DrawTransition"))
+		{
+			const auto function = OffsetFinder::FindWithHook(process, *decryption, "DrawTransition");
+			if (!function)
+				return std::unexpected(function.error());
+
+			for (size_t entryIndex = 0; entryIndex < entries.size(); entryIndex++)
+			{
+				if (entries[entryIndex] == *function || (image.IsInside(entries[entryIndex]) && ResolveThunk(image, entries[entryIndex]) == *function))
+					return found(entryIndex, "the decryption script's Find hook");
+			}
+
+			return std::unexpected("the function from Find[\"DrawTransition\"] isn't in the GameViewportClient vtable");
+		}
 
 		const auto knownPrologue = BytePattern::Parse(std::string(transitionSignatures.front()));
 

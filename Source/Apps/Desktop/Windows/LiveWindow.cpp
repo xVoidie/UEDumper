@@ -31,6 +31,7 @@
 #include <optional>
 #include <ranges>
 #include <set>
+#include <span>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -230,6 +231,7 @@ namespace
 	std::set<uint64_t> usedBlocks;
 	bool blocksPending = false;
 	std::unordered_map<std::string, EditTarget> editTargets;
+	std::unordered_map<std::string, uint64_t> locatedMembers;
 
 	std::vector<Inspector> inspectors;
 	int activeIndex = -1;
@@ -406,6 +408,37 @@ namespace
 	std::string ObjectName(const uint64_t objectAddress)
 	{
 		return UObject(liveEngine, objectAddress).NameString();
+	}
+
+	std::string HookPath(Reflection::Struct* structure, const Reflection::Member& member)
+	{
+		for (const auto* owner : SuperChain(structure))
+		{
+			const bool isOwner = std::ranges::any_of(owner->definedMembers, [&member](const Reflection::Member& candidate)
+			                                         { return &candidate == &member; });
+
+			if (isOwner)
+				return owner->cppName + "." + member.name;
+		}
+
+		return {};
+	}
+
+	uint64_t ReadMemberPointer(Reflection::Struct* structure, const Reflection::Member& member, const uint64_t address)
+	{
+		uint64_t pointer = liveEngine->GetProcess().Read<uint64_t>(address);
+		const auto* decryption = liveEngine->GetDecryption();
+
+		if (!decryption || !structure)
+			return pointer;
+
+		if (const auto hookPath = HookPath(structure, member); !hookPath.empty())
+		{
+			const auto pointerBytes = std::span(reinterpret_cast<uint8_t*>(&pointer), sizeof(pointer));
+			decryption->ApplyComponents(hookPath, address, pointerBytes, sizeof(pointer));
+		}
+
+		return pointer;
 	}
 
 	Block* UseBlock(const uint64_t address, const int size)
@@ -1175,6 +1208,195 @@ namespace
 		liveRows.push_back(std::move(row));
 	}
 
+	int HookedComponentSize(const Reflection::Member& member)
+	{
+		constexpr int maximumHookedSize = 8;
+
+		if (member.type.kind != PropertyKind::StructProperty)
+		{
+			const int size = reader->GetLayout().MemberElementSize(member);
+
+			return size > 0 && size <= maximumHookedSize ? size : 0;
+		}
+
+		const bool isTransform = EngineName::Equals(member.type.name, "FTransform");
+
+		if (!isTransform && !vectorStructs.contains(member.type.name))
+			return 0;
+
+		auto* vector = FindStruct(isTransform ? "FVector" : member.type.name);
+		if (!vector)
+			return 0;
+
+		for (const auto* owner : SuperChain(vector))
+		{
+			for (const auto& component : owner->definedMembers)
+			{
+				if (!component.missed && IsNumber(component.type.kind))
+					return NumberSize(component.type.kind);
+			}
+		}
+
+		return 0;
+	}
+
+	std::optional<Block> DecryptedBlock(const Reflection::Member& member, const Block& block, const int offset, const std::string& hookPath)
+	{
+		const auto* decryption = liveEngine->GetDecryption();
+		const int size = reader->GetLayout().MemberStorageSize(member);
+		const auto bytes = block.Bytes(offset, size);
+
+		if (!block.IsValid() || size <= 0 || bytes.empty())
+			return std::nullopt;
+
+		Block decrypted;
+		decrypted.gameAddress = block.gameAddress + static_cast<uint64_t>(offset);
+		decrypted.buffer.assign(bytes.begin(), bytes.end());
+		decrypted.updateTimeStamp = block.updateTimeStamp;
+
+		if (member.type.kind == PropertyKind::ArrayProperty)
+		{
+			constexpr int pointerSize = sizeof(uint64_t);
+
+			if (!decryption->HasArrayHook(hookPath) || size < Live::arrayHeaderSize)
+				return std::nullopt;
+
+			auto data = decrypted.Read<uint64_t>(0);
+			auto count = decrypted.Read<int32_t>(pointerSize);
+			auto capacity = decrypted.Read<int32_t>(pointerSize + 4);
+
+			decryption->ApplyArray(hookPath, decrypted.gameAddress, pointerSize, data, count, capacity);
+
+			decrypted.Write(0, data);
+			decrypted.Write(pointerSize, count);
+			decrypted.Write(pointerSize + 4, capacity);
+
+			return decrypted;
+		}
+
+		const int componentSize = HookedComponentSize(member);
+
+		if (!componentSize || !decryption->HasMemberHook(hookPath))
+			return std::nullopt;
+
+		const auto decryptedBytes = std::span(reinterpret_cast<uint8_t*>(decrypted.buffer.data()), decrypted.buffer.size());
+		decryption->ApplyComponents(hookPath, decrypted.gameAddress, decryptedBytes, componentSize);
+
+		return decrypted;
+	}
+
+	void MakeReadOnly(LiveRow& row)
+	{
+		if (row.valueKind == "vector")
+		{
+			row.value.clear();
+
+			for (const auto& field : row.fields)
+				row.value += (row.value.empty() ? "" : ", ") + field.label + " " + field.value;
+
+			row.fields.clear();
+		}
+		else if (row.valueKind == "enum")
+		{
+			const auto selected = std::ranges::find(row.options, row.value, &OptionView::value);
+
+			if (selected != row.options.end())
+				row.value = selected->name;
+
+			row.options.clear();
+		}
+		else if (row.valueKind != "number" && row.valueKind != "bool")
+		{
+			return;
+		}
+
+		row.valueKind = "pointer";
+	}
+
+	void BuildHookedRows(const Reflection::Member& member, Block* block, const int baseOffset, const std::string& hookPath, const std::string& key, const int depth)
+	{
+		auto decrypted = DecryptedBlock(member, *block, baseOffset + member.offset, hookPath);
+
+		if (!decrypted)
+		{
+			BuildMemberRows(member, block, baseOffset, key, depth);
+			return;
+		}
+
+		const auto firstRow = liveRows.size();
+
+		BuildMemberRows(member, &*decrypted, -member.offset, key, depth);
+
+		std::unordered_set<std::string> decryptedKeys;
+
+		std::erase_if(editTargets, [&](const auto& entry)
+		              {
+			              if (entry.second.block != &*decrypted)
+				              return false;
+
+			              decryptedKeys.insert(entry.first);
+			              return true; });
+
+		for (auto index = firstRow; index < liveRows.size(); index++)
+		{
+			auto& row = liveRows[index];
+			const bool ownsField = !row.fields.empty() && decryptedKeys.contains(row.fields.front().key);
+
+			if (ownsField || decryptedKeys.contains(row.key))
+				MakeReadOnly(row);
+		}
+	}
+
+	bool BuildLocatedRows(Reflection::Member member, const uint64_t objectAddress, const int objectSize, const std::string& hookPath, const std::string& key, const int depth)
+	{
+		const auto [located, isNew] = locatedMembers.try_emplace(std::format("{}@{:X}", hookPath, objectAddress));
+
+		if (isNew)
+			located->second = liveEngine->GetDecryption()->LocateMember(hookPath, objectAddress);
+
+		const uint64_t memberAddress = located->second;
+
+		if (hookPath == Decryption::relativeLocationPath && FindStruct("FVector"))
+			member.type = Reflection::FieldType(true, PropertyKind::StructProperty, "FVector");
+
+		member.arrayDim = 1;
+		member.size = reader->GetLayout().TypeSize(member.type);
+
+		auto* block = UseBlock(memberAddress, member.size);
+		if (!block)
+			return false;
+
+		const auto rowIndex = liveRows.size();
+		const bool insideObject = memberAddress >= objectAddress && memberAddress - objectAddress < static_cast<uint64_t>(objectSize);
+
+		member.offset = 0;
+		BuildHookedRows(member, block, 0, hookPath, key, depth);
+
+		if (rowIndex < liveRows.size())
+			liveRows[rowIndex].offset = insideObject ? "+" + Workspace::Hex(memberAddress - objectAddress) : "hook";
+
+		return true;
+	}
+
+	void BuildDeclaredRows(const Reflection::Struct& owner, const Reflection::Member& member, Block* block, const int baseOffset, const std::string& key, const int depth)
+	{
+		const auto* decryption = liveEngine->GetDecryption();
+
+		if (!decryption)
+		{
+			BuildMemberRows(member, block, baseOffset, key, depth);
+			return;
+		}
+
+		const auto hookPath = owner.cppName + "." + member.name;
+		const auto objectAddress = block->gameAddress + static_cast<uint64_t>(baseOffset);
+
+		if (decryption->HasAddressHook(hookPath) && BuildLocatedRows(member, objectAddress, StructSize(owner), hookPath, key, depth))
+			return;
+
+		BuildHookedRows(member, block, baseOffset, hookPath, key, depth);
+	}
+
 	void BuildStructRows(Reflection::Struct* structure, Block* block, const int baseOffset, const std::string& key, const int depth)
 	{
 		if (depth > maximumDepth)
@@ -1212,7 +1434,7 @@ namespace
 			for (const auto& member : chainStruct->definedMembers)
 			{
 				if (!member.missed)
-					BuildMemberRows(member, block, baseOffset, key + "/" + member.name, chain.size() > 1 ? depth + 1 : depth);
+					BuildDeclaredRows(*chainStruct, member, block, baseOffset, key + "/" + member.name, chain.size() > 1 ? depth + 1 : depth);
 			}
 		}
 	}
@@ -1220,7 +1442,17 @@ namespace
 	uint64_t OffsetTarget(const std::string_view offsetName, const uint64_t location)
 	{
 		if (offsetName != worldMapOffset)
-			return liveEngine->GetProcess().Read<uint64_t>(location);
+		{
+			const auto pointer = liveEngine->GetProcess().Read<uint64_t>(location);
+
+			if (offsetName == "GWorld")
+				return liveEngine->Decrypt(DecryptionPoint::GWorld, pointer, location);
+
+			if (offsetName == "GEngine")
+				return liveEngine->Decrypt(DecryptionPoint::GEngine, pointer, location);
+
+			return pointer;
+		}
 
 		const auto worlds = OffsetFinder::SignificanceMapWorlds(*liveEngine, location);
 
@@ -1300,6 +1532,8 @@ namespace
 
 	void RefreshRows()
 	{
+		locatedMembers.clear();
+
 		BuildRowsOnce();
 
 		for (int pass = 1; blocksPending && liveMemory && pass < maximumBuildPasses; pass++)
@@ -1645,7 +1879,7 @@ namespace
 		if (!member || member->type.kind != PropertyKind::ObjectProperty)
 			return true;
 
-		return liveEngine->GetProcess().Read<uint64_t>(objectAddress + static_cast<uint64_t>(member->offset)) != 0;
+		return ReadMemberPointer(pathSearch.target, *member, objectAddress + static_cast<uint64_t>(member->offset)) != 0;
 	}
 
 	void QueueSearchChild(const SearchNode& parent, const Reflection::Member& member, const uint64_t childAddress, const int index)
@@ -1764,6 +1998,7 @@ namespace
 
 			if (!ranked.isArray)
 			{
+				pointer = ReadMemberPointer(node.structure, member, node.address + static_cast<uint64_t>(member.offset));
 				QueueSearchChild(node, member, pointer, -1);
 				continue;
 			}
@@ -1901,7 +2136,13 @@ namespace
 				type = &type->subTypes[0];
 			}
 
-			address = type->kind == PropertyKind::StructProperty ? fieldAddress : process.Read<uint64_t>(fieldAddress);
+			auto* owner = index > 0 ? hops[index - 1].target : RuntimeStruct(inspector->address);
+
+			if (!owner)
+				owner = FindStruct(inspector->className);
+
+			address = type->kind == PropertyKind::StructProperty ? fieldAddress : type == &member.type ? ReadMemberPointer(owner, member, fieldAddress)
+			                                                                                           : process.Read<uint64_t>(fieldAddress);
 		}
 
 		return address;
@@ -2396,7 +2637,7 @@ namespace
 			const auto* inspector = ActiveInspector();
 			const auto ownerAddress = hops.empty() ? (inspector ? inspector->address : 0) : ResolveHopAddress(hops, hops.size() - 1);
 
-			address = ownerAddress && liveEngine ? liveEngine->GetProcess().Read<uint64_t>(ownerAddress + static_cast<uint64_t>(targetMember->offset)) : 0;
+			address = ownerAddress && liveEngine ? ReadMemberPointer(FindStruct(searchTargetStruct), *targetMember, ownerAddress + static_cast<uint64_t>(targetMember->offset)) : 0;
 			memberName = targetMember->name;
 		}
 		else
@@ -2826,6 +3067,7 @@ void LiveWindow::Update(Rml::DataModelHandle model)
 
 	const auto previousRows = std::move(liveRows);
 
+	locatedMembers.clear();
 	BuildRowsOnce();
 
 	rowsStale = rowsStale || !SameRows(previousRows, liveRows);

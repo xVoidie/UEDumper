@@ -1,6 +1,7 @@
 #include "Core/Detection/ProcessEventDetection.hpp"
 
 #include "Core/Base/Logger.hpp"
+#include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Engine/Engine.hpp"
 #include "Core/Objects/UFunction.hpp"
 #include "Core/Objects/UObject.hpp"
@@ -680,10 +681,45 @@ namespace
 
 		return function + jump.size() + displacement;
 	}
+
+	std::optional<int> FindIndexWithHook(Engine& engine, const Decryption& decryption)
+	{
+		const auto& process = engine.GetProcess();
+
+		const auto processEvent = OffsetFinder::FindWithHook(process, decryption, "ProcessEvent");
+		if (!processEvent)
+		{
+			Logger::Log(LogLevel::Warning, "DETECTION", "%s", processEvent.error().c_str());
+			return std::nullopt;
+		}
+
+		const auto object = engine.ObjectAt(0);
+		if (!object)
+			return std::nullopt;
+
+		const auto vtable = process.Read<uint64_t>(object.Address());
+
+		for (int index = 0; index < maximumVtableEntries; index++)
+		{
+			const auto entry = process.Read<uint64_t>(vtable + static_cast<uint64_t>(index) * sizeof(uint64_t));
+
+			if (entry == *processEvent || (process.IsInsideGameModule(entry) && ResolveJumpThunk(process, entry) == *processEvent))
+			{
+				Logger::Log(LogLevel::Info, "DETECTION", "ProcessEvent is at vtable index 0x%X, found through Find[\"ProcessEvent\"]", index);
+				return index;
+			}
+		}
+
+		Logger::Log(LogLevel::Warning, "DETECTION", "The function from Find[\"ProcessEvent\"] isn't in the UObject vtable");
+		return std::nullopt;
+	}
 }
 
 std::optional<int> ProcessEventDetection::FindIndex(Engine& engine)
 {
+	if (const auto* decryption = engine.GetDecryption(); decryption && decryption->HasFindHook("ProcessEvent"))
+		return FindIndexWithHook(engine, *decryption);
+
 	const auto& process = engine.GetProcess();
 	const int flagsOffset = engine.Offsets().function.functionFlags;
 

@@ -74,10 +74,39 @@ namespace MdkGenerator
 
 		std::string MemberDecryptFunction(const MemberDecryption& memberDecryption, const std::string& structName, const Reflection::Member& member)
 		{
+			constexpr int floatVectorSize = 3 * sizeof(float);
+			constexpr int floatTransformSize = 12 * sizeof(float);
+
 			const auto path = structName + "." + member.name;
 
+			if (member.type.kind == PropertyKind::ArrayProperty && member.arrayDim <= 1)
+			{
+				const auto hookFunction = [&memberDecryption](const std::string& hookName)
+				{
+					return memberDecryption.hookedMembers.contains(hookName) ? "&MDKDecryption::" + DecryptionWriter::ApiName(hookName) : std::string("nullptr");
+				};
+
+				const auto decryptData = hookFunction(path);
+				const auto decryptCount = hookFunction(path + "_Num");
+				const auto decryptCapacity = hookFunction(path + "_Max");
+
+				if (decryptData == "nullptr" && decryptCount == "nullptr" && decryptCapacity == "nullptr")
+					return {};
+
+				return std::format("{}, 0, true, {}, {}", decryptData, decryptCount, decryptCapacity);
+			}
+
 			if (memberDecryption.hookedMembers.contains(path))
-				return "&MDKDecryption::" + DecryptionWriter::ApiName(path);
+			{
+				const auto decryptFunction = "&MDKDecryption::" + DecryptionWriter::ApiName(path);
+
+				if (path != Decryption::relativeLocationPath && path != Decryption::componentToWorldPath)
+					return decryptFunction;
+
+				const bool holdsFloats = member.size == floatVectorSize || member.size == floatTransformSize;
+
+				return std::format("{}, {}", decryptFunction, holdsFloats ? sizeof(float) : sizeof(double));
+			}
 
 			if (memberDecryption.hasNameHooks && member.type.name == "FName")
 				return "&MDKDecryption::FNameRecord";
@@ -140,6 +169,102 @@ namespace MdkGenerator
 					stream << std::format("\t{:<110} OFFSET(Get<T>, {})", declaration, memberInfo);
 
 				stream << std::endl;
+			}
+		}
+
+		void WarnUnusedFieldHooks(const Reflection::Database& database, const std::vector<std::string>& fieldHooks)
+		{
+			if (fieldHooks.empty())
+				return;
+
+			std::set<std::string> unusedHooks(fieldHooks.begin(), fieldHooks.end());
+
+			for (const auto& package : database.Packages())
+			{
+				for (const auto* structure : package.combinedStructsAndClasses)
+				{
+					for (const auto& member : structure->definedMembers)
+					{
+						const auto path = structure->cppName + "." + member.name;
+
+						unusedHooks.erase(path);
+
+						if (member.type.kind != PropertyKind::ArrayProperty)
+							continue;
+
+						unusedHooks.erase(path + "_Num");
+						unusedHooks.erase(path + "_Max");
+					}
+				}
+			}
+
+			for (const auto& hook : unusedHooks)
+				Logger::Log(LogLevel::Warning, "MDK GEN", "The decryption script hooks %s, but there is no such field in the dump", hook.c_str());
+		}
+
+		bool IsLocated(const MemberDecryption& memberDecryption, const std::string_view structName, const std::string_view hookName)
+		{
+			return hookName.substr(0, hookName.find('.')) == structName && memberDecryption.hookedMembers.contains(std::string(hookName));
+		}
+
+		void WriteLocatedStruct(std::ostream& stream, const std::string_view functionName, const std::string_view typeName, const int componentCount, const std::string_view memberPath, const MemberDecryption& memberDecryption, const std::vector<std::string>& allNames)
+		{
+			if (!std::ranges::contains(allNames, typeName))
+			{
+				Logger::Log(LogLevel::Warning, "MDK GEN", "USceneComponent only gets %sAddress(): %s isn't in the dump", std::string(functionName).c_str(), std::string(typeName).c_str());
+				return;
+			}
+
+			stream << std::format("\n\t[[nodiscard]] {0} {1}() const {{ return MDKHandler::Get<{0}>({1}Address())", typeName, functionName);
+
+			if (memberDecryption.hookedMembers.contains(std::string(memberPath)))
+				stream << std::format(".template GetStruct<{0}>({{0, MDKHandler::ClassSize<{0}>(), 0, 0, &MDKDecryption::{1}, MDKHandler::ClassSize<{0}>() / {2}}})", typeName, DecryptionWriter::ApiName(memberPath), componentCount);
+
+			stream << "; }\n";
+		}
+
+		void WriteLocatedMembers(std::ostream& stream, const Reflection::Struct& structure, const std::string_view structName, const MemberDecryption& memberDecryption, const std::vector<std::string>& allNames)
+		{
+			constexpr int vectorComponents = 3;
+			constexpr int transformComponents = 12;
+
+			const auto writeAddress = [&stream](const std::string_view functionName, const std::string_view hookName)
+			{
+				stream << "\n\t/// Located by the decryption script\n";
+				stream << std::format("\t[[nodiscard]] uint64_t {}Address() const {{ return IsValid() ? MDKDecryption::{}(MDKBase::Address(), 0) : 0; }}\n", functionName, DecryptionWriter::ApiName(hookName));
+			};
+
+			if (IsLocated(memberDecryption, structName, Decryption::boneTransformsAddressHook))
+			{
+				writeAddress("GetComponentSpaceTransforms", Decryption::boneTransformsAddressHook);
+				stream << "\n\t[[nodiscard]] TArray<FTransform> GetComponentSpaceTransforms() const { return TArray<FTransform>(GetComponentSpaceTransformsAddress()); }\n";
+			}
+
+			if (IsLocated(memberDecryption, structName, Decryption::referenceSkeletonAddressHook))
+				writeAddress("GetRefSkeleton", Decryption::referenceSkeletonAddressHook);
+
+			if (IsLocated(memberDecryption, structName, Decryption::relativeLocationAddressHook))
+			{
+				writeAddress("GetRelativeLocation", Decryption::relativeLocationAddressHook);
+				WriteLocatedStruct(stream, "GetRelativeLocation", "FVector", vectorComponents, Decryption::relativeLocationPath, memberDecryption, allNames);
+			}
+
+			if (IsLocated(memberDecryption, structName, Decryption::componentToWorldAddressHook))
+			{
+				writeAddress("GetComponentToWorld", Decryption::componentToWorldAddressHook);
+				WriteLocatedStruct(stream, "GetComponentToWorld", "FTransform", transformComponents, Decryption::componentToWorldPath, memberDecryption, allNames);
+			}
+
+			if (IsLocated(memberDecryption, structName, Decryption::playerNameHook))
+			{
+				const auto nameMember = std::ranges::find_if(structure.definedMembers, [](const Reflection::Member& member)
+				                                             { return !member.missed && (EngineName::Equals(member.name, "PlayerNamePrivate") || EngineName::Equals(member.name, "PlayerName")); });
+
+				if (nameMember != structure.definedMembers.end())
+				{
+					stream << "\n\t/// Decrypted by the decryption script\n";
+					stream << std::format("\t[[nodiscard]] std::string GetPlayerName() const {{ return {}<FString>().ToString(&MDKDecryption::{}); }}\n", nameMember->name, DecryptionWriter::ApiName(Decryption::playerNameHook));
+				}
 			}
 		}
 
@@ -207,6 +332,7 @@ namespace MdkGenerator
 				stream << "public:" << std::endl;
 
 				WriteMembers(stream, *structure, memberDecryption);
+				WriteLocatedMembers(stream, *structure, structName, memberDecryption, allNames);
 
 				if (options.functionComments)
 					WriteFunctions(stream, *structure);
@@ -368,10 +494,12 @@ namespace MdkGenerator
 			stream << std::format("\tconstexpr uint64_t gObjectsRva = 0x{:X};\n", testTarget.gObjectsRva);
 			stream << std::format("\tconstexpr uint64_t gNamesRva = 0x{:X};\n", testTarget.gNamesRva);
 			stream << std::format("\tconstexpr uint64_t gWorldRva = 0x{:X};\n", testTarget.gWorldRva);
+			stream << std::format("\tconstexpr uint64_t gEngineRva = 0x{:X};\n", testTarget.gEngineRva);
 			stream << std::format("\tconstexpr uint64_t worldSignificanceManagersRva = 0x{:X};\n", testTarget.worldSignificanceManagersRva);
 			stream << std::format("\tconstexpr const char* gObjectsModule = \"{}\";\n", testTarget.gObjectsModule);
 			stream << std::format("\tconstexpr const char* gNamesModule = \"{}\";\n", testTarget.gNamesModule);
 			stream << std::format("\tconstexpr const char* gWorldModule = \"{}\";\n", testTarget.gWorldModule);
+			stream << std::format("\tconstexpr const char* gEngineModule = \"{}\";\n", testTarget.gEngineModule);
 			stream << std::format("\tconstexpr const char* worldSignificanceManagersModule = \"{}\";\n\n", testTarget.worldSignificanceManagersModule);
 
 			stream << std::format("\tconstexpr bool objectsChunked = {};\n", objectArray.chunked);
@@ -493,6 +621,8 @@ namespace MdkGenerator
 			return false;
 
 		const auto memberDecryption = CollectMemberDecryption(testTarget.decryption);
+
+		WarnUnusedFieldHooks(database, testTarget.decryption.fieldHooks);
 
 		std::ofstream masterHeader(mdkRoot / "MDKImports.h");
 		if (!masterHeader)

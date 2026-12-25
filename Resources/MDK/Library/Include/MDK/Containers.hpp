@@ -200,10 +200,22 @@ public:
 		return { characters.begin(), characters.end() };
 	}
 
-	[[nodiscard]] std::string ToString() const
-	{
-		const auto characters = ToU16String();
+	[[nodiscard]] std::string ToString() const { return ToUtf8(ToU16String()); }
 
+	[[nodiscard]] std::string ToString(uint64_t (*decryptCharacter)(uint64_t character, uint64_t position)) const
+	{
+		auto characters = ToU16String();
+		characters.resize(std::min(characters.size(), characters.find(u'\0')));
+
+		for (size_t position = 0; position < characters.size(); position++)
+			characters[position] = static_cast<char16_t>(decryptCharacter(characters[position], position));
+
+		return ToUtf8(characters);
+	}
+
+private:
+	[[nodiscard]] static std::string ToUtf8(const std::u16string& characters)
+	{
 		std::string text;
 		text.reserve(characters.size());
 

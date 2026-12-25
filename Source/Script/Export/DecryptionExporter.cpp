@@ -440,12 +440,14 @@ namespace DecryptionExporter
 				code.source = moduleCode.str();
 				code.source += std::format("{}\tinline void InitializeScript()\n\t{{\n{}\t}}\n", code.source.empty() ? "" : "\n", initializeCode.str());
 				code.hooks = std::move(definedHooks);
+				code.fieldHooks = std::move(fieldHooks);
 
 				return code;
 			}
 
 		private:
 			std::set<std::string> memberHookNames;
+			std::vector<std::string> fieldHooks;
 			std::set<std::string> assignedNames;
 			std::vector<std::unordered_map<std::string, Symbol>> scopes;
 			std::set<std::string> moduleNames;
@@ -838,7 +840,12 @@ namespace DecryptionExporter
 				const auto returnType = isNameEntry ? Type::Text : Type::Integer;
 
 				if (!isPoint && !isCharacter && !isNameEntry && !memberHookNames.contains(hookName))
-					throw TranslationError(statement.line, std::format("unknown hook {}", hookName));
+				{
+					if (!Decryption::IsMemberPathSyntax(hookName))
+						throw TranslationError(statement.line, std::format("unknown hook {}", hookName));
+
+					fieldHooks.push_back(hookName);
+				}
 
 				if (std::ranges::contains(definedHooks, hookName))
 					throw TranslationError(statement.line, std::format("{} is defined twice", hookName));
@@ -1888,6 +1895,8 @@ namespace DecryptionExporter
 
 			offsets.ForEach([&names](const std::string_view className, const std::string_view memberName, int&)
 			                { names.push_back(std::format("{}.{}", className, memberName)); });
+
+			names.insert(names.end(), Decryption::objectHookNames.begin(), Decryption::objectHookNames.end());
 
 			return names;
 		}

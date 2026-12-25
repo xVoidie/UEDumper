@@ -16,10 +16,12 @@ namespace MdkGenerator
 	{
 		std::string processName;
 		uint64_t gWorldRva = 0;
+		uint64_t gEngineRva = 0;
 		uint64_t gObjectsRva = 0;
 		uint64_t gNamesRva = 0;
 		uint64_t worldSignificanceManagersRva = 0;
 		std::string gWorldModule;
+		std::string gEngineModule;
 		std::string gObjectsModule;
 		std::string gNamesModule;
 		std::string worldSignificanceManagersModule;

@@ -45,6 +45,17 @@ namespace Live
 				return value;
 			}
 
+			template <typename T>
+			void Write(const int offset, const T& data)
+			{
+				static_assert(std::is_trivially_copyable_v<T>);
+
+				if (offset < 0 || static_cast<size_t>(offset) + sizeof(T) > buffer.size())
+					return;
+
+				std::memcpy(buffer.data() + offset, &data, sizeof(T));
+			}
+
 			[[nodiscard]] std::span<const std::byte> Bytes(const int offset, const int count) const
 			{
 				if (offset < 0 || count < 0 || static_cast<size_t>(offset) + static_cast<size_t>(count) > buffer.size())

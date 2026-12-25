@@ -13,6 +13,7 @@ namespace DecryptionWriter
 	{
 		std::string source;
 		std::vector<std::string> hooks;
+		std::vector<std::string> fieldHooks;
 	};
 
 	struct Target
