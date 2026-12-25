@@ -11,6 +11,7 @@
 | `Process.WriteU8/.../Double(address, value)` | Write a value, returns whether it was written |
 | `Process.ReadBytes(address, count)`, `Process.WriteBytes(address, bytes)` | Raw bytes as a Lua string, up to 256 MB per read |
 | `Process.ReadString(address, maxLength)`, `Process.ReadWideString(address, maxLength)` | Null-terminated text, UTF-16 converted to UTF-8 |
+| `Process.FindPattern(signature, start, size)` | Every address in the main module that matches a signature such as `"48 8B 05 ? ? ? ?"`, as a table. With `start` and `size`, only that range is searched |
 | `Hex(value, width)` | Formats a number as `0x…` |
 | `Bits.Rol8/16/32/64(value, count)`, `Bits.Ror8/16/32/64(value, count)` | Rotate within the width; the result is zero-extended |
 | `Bits.Bswap16/32/64(value)` | Byte swap |

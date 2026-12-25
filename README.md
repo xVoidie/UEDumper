@@ -77,7 +77,7 @@
 <p style="padding-left: 40px;"><span style="text-decoration: underline;">Modifying the engine</span></p>
 <p style="padding-left: 40px;">Manually defined Unreal Engine types (<code>FName</code>, <code>TArray</code>, <code>TMap</code>, <code>TSet</code>, the delegates and so on) are in <strong>PredefinedStructs.cpp</strong> (Source/Core/Dump), and their C++ definitions in <strong>BasicType.cpp</strong> (Source/Core/Export). Changes for a specific game should go into its engine config first.</p>
 <h2>Usage</h2>
-<p>Once the game is running, you can start. Here is a short overview of the tool.</p>
+<p>Once the game is running, you can start. Here is a short overview of the tool. The <a href="Docs/Guide.md">guide</a> goes through it step by step.</p>
 <ol>
 <li>Hello window
 <ul>
@@ -131,6 +131,8 @@
 <p>&nbsp;</p>
 <h2>Documentation</h2>
 <ul>
+<li><a href="Docs/Guide.md">Guide</a>: from the first dump to decryption, Lua scripts and your own C++ program, with troubleshooting.</li>
+<li><a href="Examples/README.md">Examples</a>: configs, decryption scripts, Lua scripts and C++ programs to start from.</li>
 <li><a href="Docs/EngineConfig.md">Engine config</a>: the config file, how the offsets are found, and decryption.</li>
 <li><a href="Docs/CommandLine.md">Command line</a>: every <code>UEDumperCLI</code> command and option.</li>
 <li><a href="Docs/Lua.md">Lua</a>: the scripting API and exporting scripts to C++.</li>
