@@ -2,6 +2,7 @@
 
 #if UEDUMPER_LINUX
 
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/System/Process.hpp"
 
 #include <algorithm>
@@ -34,14 +35,6 @@ namespace
 		std::string permissions;
 		std::string path;
 	};
-
-	std::string ToLower(std::string text)
-	{
-		std::ranges::transform(text, text.begin(), [](const unsigned char character)
-		                       { return static_cast<char>(std::tolower(character)); });
-
-		return text;
-	}
 
 	std::string BaseName(const std::string& path)
 	{
@@ -129,7 +122,7 @@ namespace
 
 	std::string ReadProcessName(const uint32_t processId, const std::string& comm, const std::string& argumentZero)
 	{
-		const auto lowerComm = ToLower(comm);
+		const auto lowerComm = TextHelpers::Lowercase(comm);
 
 		const auto executableName = BaseName(ReadExecutablePath(processId));
 		const auto argumentName = BaseName(argumentZero);
@@ -137,16 +130,16 @@ namespace
 		if (executableName.starts_with("app_process") && argumentName.contains('.'))
 			return argumentName + std::string(androidPackageExtension);
 
-		if (!executableName.empty() && ToLower(executableName).starts_with(lowerComm))
+		if (!executableName.empty() && TextHelpers::Lowercase(executableName).starts_with(lowerComm))
 			return executableName;
 
-		if (!argumentName.empty() && ToLower(argumentName).starts_with(lowerComm))
+		if (!argumentName.empty() && TextHelpers::Lowercase(argumentName).starts_with(lowerComm))
 			return argumentName;
 
-		if (comm.size() >= commLength && ToLower(argumentName).ends_with(lowerComm))
+		if (comm.size() >= commLength && TextHelpers::Lowercase(argumentName).ends_with(lowerComm))
 			return argumentName;
 
-		if (ToLower(argumentName).ends_with(".exe"))
+		if (TextHelpers::Lowercase(argumentName).ends_with(".exe"))
 			return argumentName;
 
 		return comm;
@@ -181,7 +174,7 @@ namespace
 		if (candidate.empty())
 			return false;
 
-		const auto candidateLower = ToLower(candidate);
+		const auto candidateLower = TextHelpers::Lowercase(candidate);
 
 		return candidateLower == wantedLower || candidateLower == wantedLower + ".exe" ||
 		       candidateLower + ".exe" == wantedLower;
@@ -195,7 +188,7 @@ namespace
 		if (NameMatches(BaseName(ReadExecutablePath(processId)), wantedLower))
 			return true;
 
-		const auto comm = ToLower(ReadComm(processId));
+		const auto comm = TextHelpers::Lowercase(ReadComm(processId));
 
 		return comm.size() >= commLength && wantedLower.starts_with(comm);
 	}
@@ -406,7 +399,7 @@ namespace
 	uint64_t FindMainModuleBase(
 	    const uint32_t processId, const std::vector<Mapping>& mappings, const std::string& processName)
 	{
-		const auto wantedLower = ToLower(processName);
+		const auto wantedLower = TextHelpers::Lowercase(processName);
 		const auto executablePath = ReadExecutablePath(processId);
 
 		const auto lowestImage = [&](const auto& matches)
@@ -471,7 +464,7 @@ std::vector<RunningProcess> Process::NativeList()
 
 uint32_t Process::NativeFind(const std::string& processName)
 {
-	auto wantedLower = ToLower(processName);
+	auto wantedLower = TextHelpers::Lowercase(processName);
 
 	if (wantedLower.ends_with(androidPackageExtension))
 		wantedLower.resize(wantedLower.size() - androidPackageExtension.size());

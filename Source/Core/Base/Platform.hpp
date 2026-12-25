@@ -1,11 +1,9 @@
 #pragma once
 
-#include <algorithm>
-#include <cctype>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
-#include <string_view>
 
 #if defined(_WIN32)
 #define UEDUMPER_WINDOWS 1
@@ -36,12 +34,6 @@ namespace Platform
 #endif
 
 		return result;
-	}
-
-	inline bool EqualsIgnoreCase(const std::string_view left, const std::string_view right)
-	{
-		return std::ranges::equal(left, right, [](const unsigned char leftCharacter, const unsigned char rightCharacter)
-		                          { return std::tolower(leftCharacter) == std::tolower(rightCharacter); });
 	}
 
 	template <size_t Size, typename... Arguments>

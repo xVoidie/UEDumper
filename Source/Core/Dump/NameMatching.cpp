@@ -1,5 +1,6 @@
 #include "Core/Dump/NameMatching.hpp"
 
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/Reflection/FieldType.hpp"
 
 #include <nlohmann/json.hpp>
@@ -278,12 +279,6 @@ namespace
 		return poolNames;
 	}
 
-	bool EqualIgnoringCase(const std::string& left, const std::string& right)
-	{
-		return std::ranges::equal(left, right, [](const unsigned char leftCharacter, const unsigned char rightCharacter)
-		                          { return std::tolower(leftCharacter) == std::tolower(rightCharacter); });
-	}
-
 	bool IsIdentifier(const std::string& name)
 	{
 		if (name.empty() || !(std::isalpha(static_cast<unsigned char>(name.front())) || name.front() == '_'))
@@ -291,14 +286,6 @@ namespace
 
 		return std::ranges::all_of(name, [](const unsigned char character)
 		                           { return std::isalnum(character) || character == '_'; });
-	}
-
-	std::string Lowercase(std::string text)
-	{
-		std::ranges::transform(text, text.begin(), [](const unsigned char character)
-		                       { return static_cast<char>(std::tolower(character)); });
-
-		return text;
 	}
 
 	std::string NumberSuffix(const std::string& name)
@@ -422,12 +409,12 @@ namespace
 				const auto best = std::ranges::max_element(candidates, {}, &std::pair<const std::string, int>::second);
 
 				const bool contested = std::ranges::any_of(candidates, [&](const auto& candidate)
-				                                           { return candidate.first != best->first && candidate.second == best->second && !EqualIgnoringCase(candidate.first, best->first); });
+				                                           { return candidate.first != best->first && candidate.second == best->second && !TextHelpers::EqualsIgnoreCase(candidate.first, best->first); });
 
 				if (contested)
 					continue;
 
-				auto [claim, inserted] = claims.try_emplace(Lowercase(best->first), Claim{ poolName, best->first, best->second });
+				auto [claim, inserted] = claims.try_emplace(TextHelpers::Lowercase(best->first), Claim{ poolName, best->first, best->second });
 
 				if (inserted || best->second < claim->second.votes)
 					continue;
@@ -518,7 +505,7 @@ namespace
 			}
 
 			std::ranges::stable_sort(orderedReference, std::ranges::greater{}, [](const ReferenceFunction* referenceFunction)
-			                         { return Lowercase(referenceFunction->name); });
+			                         { return TextHelpers::Lowercase(referenceFunction->name); });
 
 			std::vector<const Reflection::Function*> functions;
 			std::vector<std::string> mappedNames;

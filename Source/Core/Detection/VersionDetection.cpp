@@ -1,3 +1,4 @@
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/Detection/VersionDetection.hpp"
 
 #include <algorithm>
@@ -329,9 +330,7 @@ std::expected<EngineVersion, std::string> VersionDetection::Run(const Process& p
 
 	for (const auto& gameModule : process.GameModules())
 	{
-		std::string lowercaseName = gameModule.name;
-		std::ranges::transform(lowercaseName, lowercaseName.begin(), [](const unsigned char character)
-		                       { return static_cast<char>(std::tolower(character)); });
+		const auto lowercaseName = TextHelpers::Lowercase(gameModule.name);
 
 		if (lowercaseName.contains("-buildsettings-") || lowercaseName.contains("-core-"))
 			modules.push_back(gameModule);

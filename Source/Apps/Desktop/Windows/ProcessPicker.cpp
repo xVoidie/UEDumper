@@ -1,6 +1,7 @@
 #include "Apps/Desktop/Windows/ProcessPicker.hpp"
 
 #include "Core/Base/Platform.hpp"
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/System/Process.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/HelloWindow.hpp"
@@ -35,15 +36,6 @@ namespace
 		    left.begin(), left.end(), right.begin(), right.end(),
 		    [](const unsigned char leftCharacter, const unsigned char rightCharacter)
 		    { return std::tolower(leftCharacter) <=> std::tolower(rightCharacter); });
-	}
-
-	bool ContainsIgnoreCase(const std::string_view text, const std::string_view part)
-	{
-		const auto match = std::ranges::search(
-		    text, part, [](const unsigned char textCharacter, const unsigned char partCharacter)
-		    { return std::tolower(textCharacter) == std::tolower(partCharacter); });
-
-		return !match.empty();
 	}
 
 	bool StartsWithIgnoreCase(const std::string_view text, const std::string_view prefix)
@@ -105,7 +97,7 @@ namespace
 		if (filter.empty())
 			return true;
 
-		return ContainsIgnoreCase(process.name, filter) || ContainsIgnoreCase(process.mainThreadName, filter) ||
+		return TextHelpers::ContainsIgnoreCase(process.name, filter) || TextHelpers::ContainsIgnoreCase(process.mainThreadName, filter) ||
 		       std::to_string(process.processId).starts_with(filter);
 	}
 

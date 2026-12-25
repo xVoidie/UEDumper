@@ -50,6 +50,8 @@ private:
 public:
 	static void Log(LogLevel level, const std::string& origin, const char* format, ...) UEDUMPER_PRINTF_FORMAT(3, 4);
 
+	static std::string LevelName(LogLevel level);
+
 	static int GetRevision();
 
 	static LogLevel GetLogLevel();

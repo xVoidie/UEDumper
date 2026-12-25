@@ -5,6 +5,7 @@
 #include "Core/Engine/Decryption.hpp"
 #include "Core/Export/BasicType.hpp"
 #include "Core/Export/DecryptionWriter.hpp"
+#include "Core/Export/ExportHelpers.hpp"
 #include "Core/Export/Identifier.hpp"
 #include "Core/Export/MdkTemplate.hpp"
 #include "Core/Export/PackageSorter.hpp"
@@ -82,33 +83,6 @@ namespace MdkGenerator
 				return "&MDKDecryption::FNameRecord";
 
 			return {};
-		}
-
-		void WriteCredits(std::ostream& stream)
-		{
-			stream << R"(
-/********************************************************
-*                                                       *
-*   Package generated using UEDumper by Spuckwaffel.    *
-*                                                       *
-********************************************************/
-
-)";
-		}
-
-		bool PrepareDirectory(const std::filesystem::path& directory)
-		{
-			std::error_code errorCode;
-			std::filesystem::remove_all(directory, errorCode);
-			std::filesystem::create_directories(directory, errorCode);
-
-			if (errorCode)
-			{
-				Logger::Log(LogLevel::Error, "MDK GEN", "Failed to create directory %s: %s", directory.string().c_str(), errorCode.message().c_str());
-				return false;
-			}
-
-			return true;
 		}
 
 		bool IsStructType(const Reflection::FieldType& type)
@@ -287,32 +261,6 @@ namespace MdkGenerator
 			WriteEnums(stream, package.enums, allNames);
 		}
 
-		bool WriteTemplate(const std::filesystem::path& mdkRoot)
-		{
-			for (const auto& file : MdkTemplate::Files())
-			{
-				const auto path = mdkRoot / std::filesystem::path(file.path);
-
-				std::error_code errorCode;
-				std::filesystem::create_directories(path.parent_path(), errorCode);
-
-				std::ofstream stream(path, std::ios::binary);
-				if (!stream)
-				{
-					Logger::Log(LogLevel::Error, "MDK GEN", "Failed to open %s", path.string().c_str());
-					return false;
-				}
-
-				stream.write(file.contents.data(), static_cast<std::streamsize>(file.contents.size()));
-				stream.close();
-
-				if (path.extension() == ".sh")
-					std::filesystem::permissions(path, std::filesystem::perms::owner_exec | std::filesystem::perms::group_exec | std::filesystem::perms::others_exec, std::filesystem::perm_options::add, errorCode);
-			}
-
-			return true;
-		}
-
 		bool HasLevelCollection(const Reflection::Database& database)
 		{
 			for (const auto& package : database.Packages())
@@ -408,9 +356,6 @@ namespace MdkGenerator
 			stream << "namespace MDKLayout\n{\n";
 			stream << "\tenum class NamePoolKind\n\t{\n\t\tPool,\n\t\tLegacyFlat,\n\t\tLegacyChunked,\n\t\tLegacyChunkTable,\n\t};\n\n";
 
-			const auto hex = [](const int64_t value)
-			{ return value < 0 ? std::format("-0x{:X}", -value) : std::format("0x{:X}", value); };
-
 			stream << std::format("\tconstexpr uint64_t gObjectsRva = 0x{:X};\n", testTarget.gObjectsRva);
 			stream << std::format("\tconstexpr uint64_t gNamesRva = 0x{:X};\n", testTarget.gNamesRva);
 			stream << std::format("\tconstexpr uint64_t gWorldRva = 0x{:X};\n", testTarget.gWorldRva);
@@ -423,22 +368,22 @@ namespace MdkGenerator
 			stream << std::format("\tconstexpr bool objectsChunked = {};\n", objectArray.chunked);
 			stream << std::format("\tconstexpr bool objectsInlineChunks = {};\n", objectArray.inlineChunks);
 			stream << std::format("\tconstexpr bool objectsPackedItems = {};\n", objectArray.packedItems);
-			stream << std::format("\tconstexpr int objectsOffset = {};\n", hex(objectArray.objectsOffset));
-			stream << std::format("\tconstexpr int numElementsOffset = {};\n", hex(objectArray.numElementsOffset));
+			stream << std::format("\tconstexpr int objectsOffset = {};\n", ExportHelpers::SignedHex(objectArray.objectsOffset));
+			stream << std::format("\tconstexpr int numElementsOffset = {};\n", ExportHelpers::SignedHex(objectArray.numElementsOffset));
 			stream << std::format("\tconstexpr int elementsPerChunk = 0x{:X};\n", objectArray.elementsPerChunk);
 			stream << std::format("\tconstexpr int itemStride = {};\n", objectArray.itemStride);
-			stream << std::format("\tconstexpr int objectPointerOffset = {};\n", hex(objectArray.objectPointerOffset));
+			stream << std::format("\tconstexpr int objectPointerOffset = {};\n", ExportHelpers::SignedHex(objectArray.objectPointerOffset));
 			stream << std::format("\tconstexpr uint64_t chunkPadding = 0x{:X};\n", objectArray.chunkPadding);
 			stream << std::format("\tconstexpr uint64_t pointerXorKey = 0x{:X};\n\n", objectArray.pointerXorKey);
 
 			stream << std::format("\tconstexpr NamePoolKind namePoolKind = NamePoolKind::{};\n", namePoolKindName);
-			stream << std::format("\tconstexpr int blocksOffset = {};\n", hex(namePool.blocksOffset));
-			stream << std::format("\tconstexpr int entryHeaderOffset = {};\n", hex(namePool.entryHeaderOffset));
+			stream << std::format("\tconstexpr int blocksOffset = {};\n", ExportHelpers::SignedHex(namePool.blocksOffset));
+			stream << std::format("\tconstexpr int entryHeaderOffset = {};\n", ExportHelpers::SignedHex(namePool.entryHeaderOffset));
 			stream << std::format("\tconstexpr int lengthShift = {};\n", namePool.lengthShift);
 			stream << std::format("\tconstexpr int entryStride = {};\n", namePool.entryStride);
 			stream << std::format("\tconstexpr int blockBits = {};\n", namePool.blockBits);
-			stream << std::format("\tconstexpr int legacyChunksOffset = {};\n", hex(namePool.legacyChunksOffset));
-			stream << std::format("\tconstexpr int legacyNameOffset = {};\n", hex(namePool.legacyNameOffset));
+			stream << std::format("\tconstexpr int legacyChunksOffset = {};\n", ExportHelpers::SignedHex(namePool.legacyChunksOffset));
+			stream << std::format("\tconstexpr int legacyNameOffset = {};\n", ExportHelpers::SignedHex(namePool.legacyNameOffset));
 			stream << std::format("\tconstexpr bool casePreservingName = {};\n\n", config.features.casePreservingName);
 
 			stream << std::format("\tconstexpr int nameSize = {};\n", offsets.name.record.size);
@@ -446,10 +391,10 @@ namespace MdkGenerator
 			stream << std::format("\tconstexpr int nameNumberOffset = {};\n", offsets.name.DecodedNumberOffset());
 			stream << std::format("\tconstexpr int nameDisplayIndexOffset = {};\n\n", offsets.name.displayIndex);
 
-			stream << std::format("\tconstexpr int objectClassOffset = {};\n", hex(offsets.object.classPrivate));
-			stream << std::format("\tconstexpr int objectOuterOffset = {};\n", hex(offsets.object.outerPrivate));
-			stream << std::format("\tconstexpr int objectNameOffset = {};\n", hex(offsets.object.namePrivate));
-			stream << std::format("\tconstexpr int structSuperOffset = {};\n", hex(offsets.structure.superStruct));
+			stream << std::format("\tconstexpr int objectClassOffset = {};\n", ExportHelpers::SignedHex(offsets.object.classPrivate));
+			stream << std::format("\tconstexpr int objectOuterOffset = {};\n", ExportHelpers::SignedHex(offsets.object.outerPrivate));
+			stream << std::format("\tconstexpr int objectNameOffset = {};\n", ExportHelpers::SignedHex(offsets.object.namePrivate));
+			stream << std::format("\tconstexpr int structSuperOffset = {};\n", ExportHelpers::SignedHex(offsets.structure.superStruct));
 			stream << std::format("\tconstexpr int worldLevelCollectionsOffset = {};\n", WorldLevelCollectionsOffset(database));
 			stream << "}\n";
 
@@ -496,7 +441,7 @@ namespace MdkGenerator
 					missingDefinitions.erase(it);
 			}
 
-			WriteCredits(stream);
+			ExportHelpers::WriteCredits(stream);
 			stream << "#pragma once\n\n";
 			stream << "/// This file contains all definitions of structs that werent defined automatically.\n\n";
 			stream << "\n\n";
@@ -524,10 +469,10 @@ namespace MdkGenerator
 		const auto mdkRoot = outputDirectory / "MDK";
 		const auto packageDirectory = mdkRoot / "Packages";
 
-		if (!PrepareDirectory(mdkRoot) || !PrepareDirectory(packageDirectory))
+		if (!ExportHelpers::PrepareDirectory(mdkRoot, "MDK GEN") || !ExportHelpers::PrepareDirectory(packageDirectory, "MDK GEN"))
 			return false;
 
-		if (!WriteTemplate(mdkRoot) || !WriteContainerLayout(mdkRoot / "Library" / "Include" / "MDK" / "ContainerLayout.hpp", database) || !WriteGameInfo(mdkRoot / "Test" / "GameInfo.hpp", database, config, testTarget))
+		if (!ExportHelpers::WriteTemplate(mdkRoot, MdkTemplate::Files(), "MDK GEN") || !WriteContainerLayout(mdkRoot / "Library" / "Include" / "MDK" / "ContainerLayout.hpp", database) || !WriteGameInfo(mdkRoot / "Test" / "GameInfo.hpp", database, config, testTarget))
 			return false;
 
 		auto offsets = MemberOffsets::Compute(config);
@@ -587,7 +532,7 @@ namespace MdkGenerator
 			else
 			{
 				std::ofstream packageStream(packageDirectory / (packageName + ".h"));
-				WriteCredits(packageStream);
+				ExportHelpers::WriteCredits(packageStream);
 				packageStream << "#pragma once\n";
 				WritePackage(packageStream, merged->package, allNames, memberDecryption);
 			}
@@ -600,5 +545,4 @@ namespace MdkGenerator
 		progress.Finish();
 		return true;
 	}
-
 }

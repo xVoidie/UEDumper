@@ -2,8 +2,10 @@
 
 #include "Core/Base/EngineName.hpp"
 #include "Core/Base/Logger.hpp"
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/Engine/Engine.hpp"
 #include "Core/Export/BasicType.hpp"
+#include "Core/Export/ExportHelpers.hpp"
 #include "Core/Export/FeatureFlags.hpp"
 #include "Core/Export/Identifier.hpp"
 #include "Core/Export/PackageSorter.hpp"
@@ -117,11 +119,6 @@ namespace SdkGenerator
 			return escaped;
 		}
 
-		bool IsIdentifierCharacter(const char character)
-		{
-			return std::isalnum(static_cast<unsigned char>(character)) || character == '_';
-		}
-
 		std::string QualifyTypeNames(const std::string& type, const std::unordered_set<std::string>& memberNames)
 		{
 			if (memberNames.empty())
@@ -132,7 +129,7 @@ namespace SdkGenerator
 
 			while (index < type.size())
 			{
-				if (!IsIdentifierCharacter(type[index]))
+				if (!TextHelpers::IsIdentifierCharacter(type[index]))
 				{
 					qualified += type[index++];
 					continue;
@@ -140,7 +137,7 @@ namespace SdkGenerator
 
 				size_t end = index;
 
-				while (end < type.size() && IsIdentifierCharacter(type[end]))
+				while (end < type.size() && TextHelpers::IsIdentifierCharacter(type[end]))
 					end++;
 
 				const auto word = type.substr(index, end - index);
@@ -187,18 +184,6 @@ namespace SdkGenerator
 
 )";
 
-		void WriteCredits(std::ostream& stream)
-		{
-			stream << R"(
-/********************************************************
-*                                                       *
-*   Package generated using UEDumper by Spuckwaffel.    *
-*                                                       *
-********************************************************/
-
-)";
-		}
-
 		bool DerivesFrom(const Reflection::Struct* structure, const Reflection::Struct* base)
 		{
 			for (; structure; structure = structure->supers.empty() ? nullptr : structure->supers.front())
@@ -219,21 +204,6 @@ namespace SdkGenerator
 
 			return std::ranges::any_of(structure.definedMembers, [base](const Reflection::Member& member)
 			                           { return member.offset == 0 && member.type.info && DerivesFrom(member.type.info->structure, base); });
-		}
-
-		bool PrepareDirectory(const std::filesystem::path& directory)
-		{
-			std::error_code errorCode;
-			std::filesystem::remove_all(directory, errorCode);
-			std::filesystem::create_directories(directory, errorCode);
-
-			if (errorCode)
-			{
-				Logger::Log(LogLevel::Error, "SDK GEN", "Failed to create directory %s: %s", directory.string().c_str(), errorCode.message().c_str());
-				return false;
-			}
-
-			return true;
 		}
 
 		class PackageWriter
@@ -1066,7 +1036,7 @@ namespace SdkGenerator
 			stream << "#include <locale>" << std::endl;
 			stream << "#include <string>" << std::endl;
 
-			WriteCredits(stream);
+			ExportHelpers::WriteCredits(stream);
 			stream << "/// This file contains all definitions of structs that werent defined automatically.\n\n";
 			stream << "\n\n";
 
@@ -1083,32 +1053,6 @@ namespace SdkGenerator
 			{
 				stream << "/// Definition for " << definition.name << "\n";
 				stream << definition.definition << "\n\n";
-			}
-
-			return true;
-		}
-
-		bool WriteTemplate(const std::filesystem::path& sdkRoot)
-		{
-			for (const auto& file : SdkTemplate::Files())
-			{
-				const auto path = sdkRoot / std::filesystem::path(file.path);
-
-				std::error_code errorCode;
-				std::filesystem::create_directories(path.parent_path(), errorCode);
-
-				std::ofstream stream(path, std::ios::binary);
-				if (!stream)
-				{
-					Logger::Log(LogLevel::Error, "SDK GEN", "Failed to open %s", path.string().c_str());
-					return false;
-				}
-
-				stream.write(file.contents.data(), static_cast<std::streamsize>(file.contents.size()));
-				stream.close();
-
-				if (path.extension() == ".sh")
-					std::filesystem::permissions(path, std::filesystem::perms::owner_exec | std::filesystem::perms::group_exec | std::filesystem::perms::others_exec, std::filesystem::perm_options::add, errorCode);
 			}
 
 			return true;
@@ -1139,9 +1083,6 @@ namespace SdkGenerator
 			const auto& objectArray = config.objectArray;
 			const auto& namePool = config.namePool;
 
-			const auto hex = [](const int64_t value)
-			{ return value < 0 ? std::format("-0x{:X}", -value) : std::format("0x{:X}", value); };
-
 			const auto boolText = [](const bool value)
 			{ return value ? "true" : "false"; };
 
@@ -1155,10 +1096,10 @@ namespace SdkGenerator
 			stream << std::format("\tinline constexpr uintptr_t GWorld = 0x{:X};\n", runtimeTarget.gWorldRva);
 			stream << std::format("\tinline constexpr uintptr_t GEngine = 0x{:X};\n", runtimeTarget.gEngineRva);
 			stream << std::format("\tinline constexpr uintptr_t WorldSignificanceManagers = 0x{:X};\n", runtimeTarget.worldSignificanceManagersRva);
-			stream << std::format("\tinline constexpr int ProcessEventIndex = {};\n", hex(runtimeTarget.processEventIndex));
+			stream << std::format("\tinline constexpr int ProcessEventIndex = {};\n", ExportHelpers::SignedHex(runtimeTarget.processEventIndex));
 			stream << std::format("\tinline constexpr uintptr_t ProcessEvent = 0x{:X};\n", runtimeTarget.processEventRva);
 			stream << std::format("\tinline constexpr uintptr_t DrawTransition = 0x{:X};\n", runtimeTarget.drawTransitionRva);
-			stream << std::format("\tinline constexpr int DrawTransitionIndex = {};\n\n", hex(runtimeTarget.drawTransitionIndex));
+			stream << std::format("\tinline constexpr int DrawTransitionIndex = {};\n\n", ExportHelpers::SignedHex(runtimeTarget.drawTransitionIndex));
 			stream << std::format("\tinline constexpr const char* GObjectsModule = \"{}\";\n", runtimeTarget.gObjectsModule);
 			stream << std::format("\tinline constexpr const char* GNamesModule = \"{}\";\n", runtimeTarget.gNamesModule);
 			stream << std::format("\tinline constexpr const char* GWorldModule = \"{}\";\n", runtimeTarget.gWorldModule);
@@ -1170,11 +1111,11 @@ namespace SdkGenerator
 			stream << "\tnamespace ObjectArray\n\t{\n";
 			stream << std::format("\t\tinline constexpr bool Chunked = {};\n", boolText(objectArray.chunked));
 			stream << std::format("\t\tinline constexpr bool InlineChunks = {};\n", boolText(objectArray.inlineChunks));
-			stream << std::format("\t\tinline constexpr int ObjectsOffset = {};\n", hex(objectArray.objectsOffset));
-			stream << std::format("\t\tinline constexpr int NumElementsOffset = {};\n", hex(objectArray.numElementsOffset));
-			stream << std::format("\t\tinline constexpr int ElementsPerChunk = {};\n", hex(objectArray.elementsPerChunk));
-			stream << std::format("\t\tinline constexpr int ItemStride = {};\n", hex(objectArray.itemStride));
-			stream << std::format("\t\tinline constexpr int ObjectPointerOffset = {};\n", hex(objectArray.objectPointerOffset));
+			stream << std::format("\t\tinline constexpr int ObjectsOffset = {};\n", ExportHelpers::SignedHex(objectArray.objectsOffset));
+			stream << std::format("\t\tinline constexpr int NumElementsOffset = {};\n", ExportHelpers::SignedHex(objectArray.numElementsOffset));
+			stream << std::format("\t\tinline constexpr int ElementsPerChunk = {};\n", ExportHelpers::SignedHex(objectArray.elementsPerChunk));
+			stream << std::format("\t\tinline constexpr int ItemStride = {};\n", ExportHelpers::SignedHex(objectArray.itemStride));
+			stream << std::format("\t\tinline constexpr int ObjectPointerOffset = {};\n", ExportHelpers::SignedHex(objectArray.objectPointerOffset));
 			stream << std::format("\t\tinline constexpr bool PackedItems = {};\n", boolText(objectArray.packedItems));
 			stream << std::format("\t\tinline constexpr uintptr_t ChunkPadding = 0x{:X};\n", objectArray.chunkPadding);
 			stream << std::format("\t\tinline constexpr uintptr_t PointerXorKey = 0x{:X};\n", objectArray.pointerXorKey);
@@ -1183,30 +1124,30 @@ namespace SdkGenerator
 			stream << "\tnamespace NamePool\n\t{\n";
 			stream << "\t\tenum class Kind\n\t\t{\n\t\t\tPool,\n\t\t\tLegacyFlat,\n\t\t\tLegacyChunked,\n\t\t\tLegacyChunkTable,\n\t\t};\n\n";
 			stream << std::format("\t\tinline constexpr Kind PoolKind = Kind::{};\n", poolKindNames[static_cast<size_t>(namePool.kind)]);
-			stream << std::format("\t\tinline constexpr int BlocksOffset = {};\n", hex(namePool.blocksOffset));
-			stream << std::format("\t\tinline constexpr int EntryHeaderOffset = {};\n", hex(namePool.entryHeaderOffset));
+			stream << std::format("\t\tinline constexpr int BlocksOffset = {};\n", ExportHelpers::SignedHex(namePool.blocksOffset));
+			stream << std::format("\t\tinline constexpr int EntryHeaderOffset = {};\n", ExportHelpers::SignedHex(namePool.entryHeaderOffset));
 			stream << std::format("\t\tinline constexpr int LengthShift = {};\n", namePool.lengthShift);
 			stream << std::format("\t\tinline constexpr int EntryStride = {};\n", namePool.entryStride);
 			stream << std::format("\t\tinline constexpr int BlockBits = {};\n", namePool.blockBits);
-			stream << std::format("\t\tinline constexpr int LegacyChunksOffset = {};\n", hex(namePool.legacyChunksOffset));
-			stream << std::format("\t\tinline constexpr int LegacyNameOffset = {};\n", hex(namePool.legacyNameOffset));
+			stream << std::format("\t\tinline constexpr int LegacyChunksOffset = {};\n", ExportHelpers::SignedHex(namePool.legacyChunksOffset));
+			stream << std::format("\t\tinline constexpr int LegacyNameOffset = {};\n", ExportHelpers::SignedHex(namePool.legacyNameOffset));
 			stream << "\t}\n\n";
 
 			stream << "\tnamespace Name\n\t{\n";
-			stream << std::format("\t\tinline constexpr int ComparisonIndex = {};\n", hex(memberOffsets.name.comparisonIndex));
-			stream << std::format("\t\tinline constexpr int Number = {};\n", hex(memberOffsets.name.DecodedNumberOffset()));
-			stream << std::format("\t\tinline constexpr int DisplayIndex = {};\n", hex(memberOffsets.name.displayIndex));
+			stream << std::format("\t\tinline constexpr int ComparisonIndex = {};\n", ExportHelpers::SignedHex(memberOffsets.name.comparisonIndex));
+			stream << std::format("\t\tinline constexpr int Number = {};\n", ExportHelpers::SignedHex(memberOffsets.name.DecodedNumberOffset()));
+			stream << std::format("\t\tinline constexpr int DisplayIndex = {};\n", ExportHelpers::SignedHex(memberOffsets.name.displayIndex));
 			stream << std::format("\t\tinline constexpr int Size = {};\n", memberOffsets.name.record.size);
 			stream << "\t}\n\n";
 
 			stream << "\tnamespace Object\n\t{\n";
-			stream << std::format("\t\tinline constexpr int Class = {};\n", hex(memberOffsets.object.classPrivate));
-			stream << std::format("\t\tinline constexpr int Name = {};\n", hex(memberOffsets.object.namePrivate));
-			stream << std::format("\t\tinline constexpr int Outer = {};\n", hex(memberOffsets.object.outerPrivate));
+			stream << std::format("\t\tinline constexpr int Class = {};\n", ExportHelpers::SignedHex(memberOffsets.object.classPrivate));
+			stream << std::format("\t\tinline constexpr int Name = {};\n", ExportHelpers::SignedHex(memberOffsets.object.namePrivate));
+			stream << std::format("\t\tinline constexpr int Outer = {};\n", ExportHelpers::SignedHex(memberOffsets.object.outerPrivate));
 			stream << "\t}\n\n";
 
 			stream << "\tnamespace Struct\n\t{\n";
-			stream << std::format("\t\tinline constexpr int SuperStruct = {};\n", hex(memberOffsets.structure.superStruct));
+			stream << std::format("\t\tinline constexpr int SuperStruct = {};\n", ExportHelpers::SignedHex(memberOffsets.structure.superStruct));
 			stream << "\t}\n";
 			stream << "}\n";
 
@@ -1259,12 +1200,12 @@ namespace SdkGenerator
 		const auto sdkRoot = outputDirectory / OutputFolderName(featureFlags);
 		const auto packageDirectory = sdkRoot / "SDK";
 
-		if (!PrepareDirectory(sdkRoot) || !PrepareDirectory(packageDirectory))
+		if (!ExportHelpers::PrepareDirectory(sdkRoot, "SDK GEN") || !ExportHelpers::PrepareDirectory(packageDirectory, "SDK GEN"))
 			return false;
 
 		const bool isInternal = featureFlags & FeatureFlags::Sdk::FunctionBodies;
 
-		if (isInternal && (!WriteTemplate(sdkRoot) || !WriteOffsets(packageDirectory / "Offsets.h", config, runtimeTarget) || !WriteDecryption(packageDirectory / "Decryption.h", config, runtimeTarget)))
+		if (isInternal && (!ExportHelpers::WriteTemplate(sdkRoot, SdkTemplate::Files(), "SDK GEN") || !WriteOffsets(packageDirectory / "Offsets.h", config, runtimeTarget) || !WriteDecryption(packageDirectory / "Decryption.h", config, runtimeTarget)))
 			return false;
 
 		std::ofstream masterHeader(sdkRoot / "SDK.h");
@@ -1324,17 +1265,17 @@ namespace SdkGenerator
 			else
 			{
 				std::ofstream packageStream(packageDirectory / (packageName + ".h"));
-				WriteCredits(packageStream);
+				ExportHelpers::WriteCredits(packageStream);
 				writer.Write(packageStream, merged->package);
 
 				if (isInternal && writer.HasCallableCode(merged->package))
 				{
 					std::ofstream parametersStream(packageDirectory / (packageName + "_parameters.h"));
-					WriteCredits(parametersStream);
+					ExportHelpers::WriteCredits(parametersStream);
 					writer.WriteParameters(parametersStream, merged->package);
 
 					std::ofstream sourceStream(packageDirectory / (packageName + ".cpp"));
-					WriteCredits(sourceStream);
+					ExportHelpers::WriteCredits(sourceStream);
 					writer.WriteSource(sourceStream, merged->package, packageName);
 				}
 			}
@@ -1357,7 +1298,7 @@ namespace SdkGenerator
 			return false;
 		}
 
-		WriteCredits(stream);
+		ExportHelpers::WriteCredits(stream);
 		stream << "/// Package " + package.packageName << ".\n\n";
 
 		const std::unordered_map<std::string, std::string> noMergedPackages;

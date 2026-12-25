@@ -1,5 +1,6 @@
 #include "Core/Base/Logger.hpp"
 #include "Core/Base/Platform.hpp"
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/Dump/NameDump.hpp"
 #include "Core/Dump/NameMatching.hpp"
 #include "Core/Dump/ObjectDump.hpp"
@@ -467,9 +468,7 @@ download-config:
 
 		for (const auto& process : processes)
 		{
-			const bool matches = options.filter.empty() || std::ranges::search(process.name, options.filter, [](const unsigned char left, const unsigned char right)
-			                                                                   { return std::tolower(left) == std::tolower(right); })
-			                                                       .begin() != process.name.end();
+			const bool matches = options.filter.empty() || TextHelpers::ContainsIgnoreCase(process.name, options.filter);
 
 			if (!matches)
 				continue;
@@ -898,20 +897,17 @@ download-config:
 
 		const auto search = OffsetFinder::FindAll(*process, *config, *decryption);
 
-		const auto location = [](const std::string& module, const uint64_t rva)
-		{ return module.empty() ? std::format("0x{:X}", rva) : std::format("{}+0x{:X}", module, rva); };
-
 		for (const auto& found : search.found)
 		{
 			const auto* configured = config->FindOffset(found.name);
 			const std::string configuredModule = configured ? configured->module : std::string();
 			const uint64_t configuredRva = Engine::ResolveRva(*config, &*process, found.name);
-			const bool matches = configuredRva == found.rva && Platform::EqualsIgnoreCase(configuredModule, found.module);
+			const bool matches = configuredRva == found.rva && TextHelpers::EqualsIgnoreCase(configuredModule, found.module);
 
-			const std::string comparison = matches ? "matches the config" : configuredRva ? std::format("the config has {}", location(configuredModule, configuredRva))
+			const std::string comparison = matches ? "matches the config" : configuredRva ? std::format("the config has {}", TextHelpers::OffsetText(configuredModule, configuredRva))
 			                                                                              : "not in the config";
 
-			std::printf("%-25s %-12s %s; %s\n", found.name.c_str(), location(found.module, found.rva).c_str(), found.method.c_str(), comparison.c_str());
+			std::printf("%-25s %-12s %s; %s\n", found.name.c_str(), TextHelpers::OffsetText(found.module, found.rva).c_str(), found.method.c_str(), comparison.c_str());
 		}
 
 		for (const auto& failure : search.failures)
@@ -984,9 +980,7 @@ download-config:
 
 			for (const auto& entry : *entries)
 			{
-				const bool matches = options.filter.empty() || std::ranges::search(entry.gameName, options.filter, [](const unsigned char left, const unsigned char right)
-				                                                                   { return std::tolower(left) == std::tolower(right); })
-				                                                       .begin() != entry.gameName.end();
+				const bool matches = options.filter.empty() || TextHelpers::ContainsIgnoreCase(entry.gameName, options.filter);
 
 				if (matches)
 					std::printf("%-40s  %-9s  %-16s  %s\n", entry.gameName.c_str(), entry.platform.c_str(), entry.uploader.c_str(), entry.hasDecryption ? "yes" : "no");

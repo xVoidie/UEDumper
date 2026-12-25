@@ -1,3 +1,4 @@
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/NamePool/NamePool.hpp"
 
 #include <cstring>
@@ -7,60 +8,6 @@ namespace
 	constexpr int maximumNameLength = 4095;
 	constexpr int legacyElementsPerChunk = 0x4000;
 	constexpr int legacyNameLength = 1024;
-
-	void AppendUtf8(std::string& text, const uint32_t codePoint)
-	{
-		if (codePoint < 0x80)
-		{
-			text += static_cast<char>(codePoint);
-		}
-		else if (codePoint < 0x800)
-		{
-			text += static_cast<char>(0xC0 | (codePoint >> 6));
-			text += static_cast<char>(0x80 | (codePoint & 0x3F));
-		}
-		else if (codePoint < 0x10000)
-		{
-			text += static_cast<char>(0xE0 | (codePoint >> 12));
-			text += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F));
-			text += static_cast<char>(0x80 | (codePoint & 0x3F));
-		}
-		else
-		{
-			text += static_cast<char>(0xF0 | (codePoint >> 18));
-			text += static_cast<char>(0x80 | ((codePoint >> 12) & 0x3F));
-			text += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F));
-			text += static_cast<char>(0x80 | (codePoint & 0x3F));
-		}
-	}
-
-	std::string Utf16ToUtf8(const char16_t* wideText, const size_t length)
-	{
-		std::string text;
-		text.reserve(length);
-
-		for (size_t index = 0; index < length; index++)
-		{
-			uint32_t codePoint = wideText[index];
-
-			const bool isHighSurrogate = codePoint >= 0xD800 && codePoint <= 0xDBFF;
-
-			if (isHighSurrogate && index + 1 < length)
-			{
-				const uint32_t lowSurrogate = wideText[index + 1];
-
-				if (lowSurrogate >= 0xDC00 && lowSurrogate <= 0xDFFF)
-				{
-					codePoint = 0x10000 + ((codePoint - 0xD800) << 10) + (lowSurrogate - 0xDC00);
-					index++;
-				}
-			}
-
-			AppendUtf8(text, codePoint);
-		}
-
-		return text;
-	}
 }
 
 NamePool::NamePool(
@@ -140,7 +87,7 @@ std::string NamePool::ReadPoolEntry(const uint32_t index) const
 	std::u16string wideName(bytes.size() / sizeof(char16_t), u'\0');
 	std::memcpy(wideName.data(), bytes.data(), wideName.size() * sizeof(char16_t));
 
-	return Utf16ToUtf8(wideName.data(), wideName.size());
+	return TextHelpers::Utf16ToUtf8(wideName);
 }
 
 std::string NamePool::ReadLegacyEntry(const uint32_t index) const

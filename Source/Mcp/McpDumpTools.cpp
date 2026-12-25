@@ -1,6 +1,7 @@
 #include "Mcp/McpTools.hpp"
 
 #include "Core/Base/EngineName.hpp"
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/Dump/DumpProgress.hpp"
 #include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Dump/NameDump.hpp"
@@ -25,7 +26,6 @@
 #include "Script/GameTypes.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <expected>
 #include <format>
 #include <stdexcept>
@@ -46,34 +46,14 @@ namespace
 
 	const std::vector<std::string> generateOutputs{ "sdk", "internal_sdk", "mdk", "dumpspace", "ida_mappings", "names", "objects", "vtables" };
 
-	std::string Lowercase(std::string_view text)
+	std::string Join(const std::vector<std::string>& values)
 	{
-		std::string lowered(text);
-
-		std::ranges::transform(lowered, lowered.begin(), [](const unsigned char character)
-		                       { return static_cast<char>(std::tolower(character)); });
-
-		return lowered;
+		return values.empty() ? "none" : TextHelpers::JoinNames(values);
 	}
 
 	bool ContainsLowercase(std::string_view text, const std::string& loweredQuery)
 	{
-		return Lowercase(text).find(loweredQuery) != std::string::npos;
-	}
-
-	std::string Join(const std::vector<std::string>& values)
-	{
-		std::string joined;
-
-		for (const auto& value : values)
-			joined += (joined.empty() ? "" : ", ") + value;
-
-		return joined.empty() ? "none" : joined;
-	}
-
-	std::string OffsetText(const std::string& module, const uint64_t rva)
-	{
-		return module.empty() ? std::format("0x{:X}", rva) : std::format("{}+0x{:X}", module, rva);
+		return TextHelpers::Lowercase(std::string(text)).find(loweredQuery) != std::string::npos;
 	}
 
 	int ResultCount(const Json& arguments)
@@ -510,7 +490,7 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 	    [sessionProvider](const Json& arguments) -> McpToolResult
 	    {
 		    const auto& database = RequireDatabase(sessionProvider());
-		    const auto query = Lowercase(arguments.at("query").get<std::string>());
+		    const auto query = TextHelpers::Lowercase(arguments.at("query").get<std::string>());
 		    const auto kinds = arguments.value("kinds", std::vector<std::string>{ "class", "struct", "enum", "function" });
 		    const auto limit = static_cast<size_t>(ResultCount(arguments));
 
@@ -615,7 +595,7 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 	    [sessionProvider](const Json& arguments) -> McpToolResult
 	    {
 		    auto& engine = RequireEngine(sessionProvider());
-		    const auto loweredName = Lowercase(arguments.value("name", std::string()));
+		    const auto loweredName = TextHelpers::Lowercase(arguments.value("name", std::string()));
 		    const auto className = arguments.value("class", std::string());
 		    const auto path = arguments.value("path", std::string());
 		    const bool subclasses = arguments.value("subclasses", false);
@@ -746,7 +726,7 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 		    {
 			    const auto rva = Engine::ResolveRva(config, process, offset.name);
 
-			    text += rva ? std::format("# {} = {}\n", offset.name, OffsetText(offset.module, rva)) : std::format("# {} = not found\n", offset.name);
+			    text += rva ? std::format("# {} = {}\n", offset.name, TextHelpers::OffsetText(offset.module, rva)) : std::format("# {} = not found\n", offset.name);
 		    }
 
 		    auto memberOffsets = context.engine ? context.engine->Offsets() : MemberOffsets::Compute(config);
@@ -903,7 +883,7 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 		    if (!entries)
 			    return { entries.error(), true };
 
-		    const auto filter = Lowercase(arguments.value("filter", std::string()));
+		    const auto filter = TextHelpers::Lowercase(arguments.value("filter", std::string()));
 
 		    std::string text;
 
@@ -951,12 +931,12 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 			    const auto* configured = config.FindOffset(found.name);
 			    const std::string configuredModule = configured ? configured->module : std::string();
 			    const uint64_t configuredRva = Engine::ResolveRva(config, &process, found.name);
-			    const bool matches = configuredRva == found.rva && Lowercase(configuredModule) == Lowercase(found.module);
+			    const bool matches = configuredRva == found.rva && TextHelpers::EqualsIgnoreCase(configuredModule, found.module);
 
-			    const std::string comparison = matches ? "matches the config" : configuredRva ? std::format("the config has {}", OffsetText(configuredModule, configuredRva))
+			    const std::string comparison = matches ? "matches the config" : configuredRva ? std::format("the config has {}", TextHelpers::OffsetText(configuredModule, configuredRva))
 				                                                                              : "not in the config";
 
-			    text += std::format("{} {} ({}; {})\n", found.name, OffsetText(found.module, found.rva), found.method, comparison);
+			    text += std::format("{} {} ({}; {})\n", found.name, TextHelpers::OffsetText(found.module, found.rva), found.method, comparison);
 		    }
 
 		    for (const auto& failure : search.failures)

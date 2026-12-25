@@ -1200,13 +1200,6 @@ namespace CppExporter
 				Line(std::format("return {};", *converted));
 			}
 
-			static std::string EngineClassName(const Reflection::Struct& structure)
-			{
-				const auto nameStart = structure.fullName.find_last_of('.');
-
-				return nameStart == std::string::npos ? structure.fullName : structure.fullName.substr(nameStart + 1);
-			}
-
 			std::string MdkInstance(const Value& object, const Reflection::Struct& owner) const
 			{
 				if (object.type.kind == Kind::Struct)
@@ -1530,7 +1523,7 @@ namespace CppExporter
 					}
 
 					if (IsMdk())
-						return Value{ std::format("ScriptRuntime::FindObject<{}>({}, \"{}\")", GameTypes::CppName(*structure), WithoutParentheses(arguments->front().code), EngineClassName(*structure)), MakeType(Kind::Object, structure) };
+						return Value{ std::format("ScriptRuntime::FindObject<{}>({}, \"{}\")", GameTypes::CppName(*structure), WithoutParentheses(arguments->front().code), GameTypes::ClassName(*structure)), MakeType(Kind::Object, structure) };
 
 					return Value{ std::format("ScriptRuntime::FindObject<{}>({})", GameTypes::CppName(*structure), WithoutParentheses(arguments->front().code)), MakeType(Kind::Object, structure) };
 				}
@@ -1666,7 +1659,7 @@ namespace CppExporter
 						return std::unexpected(structure.error());
 
 					if (IsMdk())
-						return Value{ std::format("ScriptRuntime::IsA({}, \"{}\")", pointer, EngineClassName(**structure)), MakeType(Kind::Boolean) };
+						return Value{ std::format("ScriptRuntime::IsA({}, \"{}\")", pointer, GameTypes::ClassName(**structure)), MakeType(Kind::Boolean) };
 
 					return Value{ std::format("{}->IsA({}::StaticClass())", object->code, GameTypes::CppName(**structure)), MakeType(Kind::Boolean) };
 				}
@@ -1678,7 +1671,7 @@ namespace CppExporter
 						return std::unexpected(structure.error());
 
 					if (IsMdk())
-						return Value{ std::format("ScriptRuntime::Cast<{}>({}, \"{}\")", GameTypes::CppName(**structure), pointer, EngineClassName(**structure)), MakeType(Kind::Object, *structure) };
+						return Value{ std::format("ScriptRuntime::Cast<{}>({}, \"{}\")", GameTypes::CppName(**structure), pointer, GameTypes::ClassName(**structure)), MakeType(Kind::Object, *structure) };
 
 					return Value{ std::format("ScriptRuntime::Cast<{}>({})", GameTypes::CppName(**structure), pointer), MakeType(Kind::Object, *structure) };
 				}

@@ -1,6 +1,7 @@
 #include "Core/System/Process.hpp"
 
 #include "Core/Base/Platform.hpp"
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/System/MemoryProvider.hpp"
 
 #include <algorithm>
@@ -8,7 +9,6 @@
 #include <cstring>
 #include <mutex>
 #include <unordered_map>
-#include <cctype>
 #include <filesystem>
 #include <utility>
 
@@ -30,14 +30,6 @@ namespace
 	constexpr uint32_t elfLoadableSegment = 1;
 	constexpr uint64_t elfSegmentFlagsField = 0x4;
 	constexpr uint32_t elfExecutableFlag = 1;
-
-	std::string Lowercase(std::string text)
-	{
-		std::ranges::transform(text, text.begin(), [](const unsigned char character)
-		                       { return static_cast<char>(std::tolower(character)); });
-
-		return text;
-	}
 }
 
 std::vector<RunningProcess> Process::List()
@@ -55,13 +47,13 @@ uint32_t Process::Find(const std::string& processName)
 	if (!memoryProvider)
 		return NativeFind(processName);
 
-	const auto wantedName = Lowercase(processName);
+	const auto wantedName = TextHelpers::Lowercase(processName);
 
 	for (const auto& running : memoryProvider->ListProcesses())
 	{
-		const auto runningName = Lowercase(running.name);
+		const auto runningName = TextHelpers::Lowercase(running.name);
 
-		if (runningName == wantedName || Lowercase(std::filesystem::path(running.name).stem().string()) == wantedName)
+		if (runningName == wantedName || TextHelpers::Lowercase(std::filesystem::path(running.name).stem().string()) == wantedName)
 			return running.processId;
 	}
 
@@ -304,17 +296,17 @@ const Module* Process::GameModuleAt(const uint64_t address) const
 
 std::optional<Module> Process::FindModule(const std::string_view moduleName) const
 {
-	const auto wantedName = Lowercase(std::string(moduleName));
+	const auto wantedName = TextHelpers::Lowercase(std::string(moduleName));
 
 	for (const auto& module : gameModules)
 	{
-		if (Lowercase(module.name) == wantedName)
+		if (TextHelpers::Lowercase(module.name) == wantedName)
 			return module;
 	}
 
 	for (auto& module : Modules())
 	{
-		if (Lowercase(module.name) == wantedName)
+		if (TextHelpers::Lowercase(module.name) == wantedName)
 			return std::move(module);
 	}
 
@@ -326,19 +318,19 @@ void Process::LoadGameModules()
 	gameModules = { mainImage };
 	arm64 = ReadIsArm64(mainImage.baseAddress);
 
-	const auto processFileName = Lowercase(std::filesystem::path(processName).filename().string());
-	const auto processStem = Lowercase(std::filesystem::path(processName).stem().string());
+	const auto processFileName = TextHelpers::Lowercase(std::filesystem::path(processName).filename().string());
+	const auto processStem = TextHelpers::Lowercase(std::filesystem::path(processName).stem().string());
 	const auto targetPrefix = processStem.substr(0, processStem.find('-')) + "-";
 
 	for (auto& module : Modules())
 	{
-		auto moduleStem = Lowercase(std::filesystem::path(module.name).stem().string());
+		auto moduleStem = TextHelpers::Lowercase(std::filesystem::path(module.name).stem().string());
 
 		if (moduleStem.starts_with("lib"))
 			moduleStem.erase(0, 3);
 
 		const bool overlapsMainImage = module.baseAddress < mainImage.baseAddress + mainImage.size && mainImage.baseAddress < module.baseAddress + module.size;
-		const bool isMainFile = Lowercase(module.name) == processFileName;
+		const bool isMainFile = TextHelpers::Lowercase(module.name) == processFileName;
 
 		if (!overlapsMainImage && !isMainFile && moduleStem.starts_with(targetPrefix))
 			gameModules.push_back(std::move(module));

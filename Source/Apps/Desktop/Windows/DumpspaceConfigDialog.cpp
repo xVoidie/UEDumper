@@ -2,13 +2,14 @@
 
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/State.hpp"
+#include "Apps/Desktop/Windows/WindowHelpers.hpp"
 #include "Core/Base/Logger.hpp"
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/Dumpspace/DumpspaceConfigs.hpp"
 
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/StringUtilities.h>
 
-#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <future>
@@ -45,20 +46,6 @@ namespace
 	std::future<ListResult> listJob;
 	std::future<DownloadResult> downloadJob;
 	int downloadingIndex = -1;
-
-	bool IsReady(const auto& job)
-	{
-		return job.valid() && job.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
-	}
-
-	bool ContainsIgnoreCase(const std::string_view text, const std::string_view part)
-	{
-		const auto match = std::ranges::search(
-		    text, part, [](const unsigned char textCharacter, const unsigned char partCharacter)
-		    { return std::tolower(textCharacter) == std::tolower(partCharacter); });
-
-		return !match.empty();
-	}
 
 	Rml::String EngineShortName(const std::string& engineFolder)
 	{
@@ -111,7 +98,7 @@ namespace
 		{
 			const auto& entry = entries[index];
 
-			if (!filter.empty() && !ContainsIgnoreCase(entry.gameName, filter) && !ContainsIgnoreCase(entry.platform, filter) && !ContainsIgnoreCase(entry.uploader, filter))
+			if (!filter.empty() && !TextHelpers::ContainsIgnoreCase(entry.gameName, filter) && !TextHelpers::ContainsIgnoreCase(entry.platform, filter) && !TextHelpers::ContainsIgnoreCase(entry.uploader, filter))
 				continue;
 
 			configRows.push_back({ entry.gameName, entry.platform, EngineShortName(entry.engine), entry.uploader, entry.hasDecryption, static_cast<int>(index) });
@@ -286,7 +273,7 @@ void DumpspaceConfigDialog::Update(Rml::DataModelHandle model)
 	if (model.IsVariableDirty("ds_filter"))
 		RefreshRows();
 
-	if (IsReady(listJob))
+	if (WindowHelpers::IsReady(listJob))
 	{
 		auto listed = listJob.get();
 
@@ -305,7 +292,7 @@ void DumpspaceConfigDialog::Update(Rml::DataModelHandle model)
 		RefreshRows();
 	}
 
-	if (IsReady(downloadJob))
+	if (WindowHelpers::IsReady(downloadJob))
 	{
 		auto downloaded = downloadJob.get();
 

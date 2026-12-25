@@ -1,5 +1,6 @@
 #include "Core/Live/Containers.hpp"
 
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/Live/Layout.hpp"
 
 #include <algorithm>
@@ -23,35 +24,6 @@ namespace
 			return std::nullopt;
 
 		return (size + alignment - 1) & ~(alignment - 1);
-	}
-
-	void AppendUtf8(std::string& output, const char32_t codePoint)
-	{
-		if (codePoint < 0x80)
-		{
-			output.push_back(static_cast<char>(codePoint));
-			return;
-		}
-
-		if (codePoint < 0x800)
-		{
-			output.push_back(static_cast<char>(0xC0 | (codePoint >> 6)));
-			output.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
-			return;
-		}
-
-		if (codePoint < 0x10000)
-		{
-			output.push_back(static_cast<char>(0xE0 | (codePoint >> 12)));
-			output.push_back(static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F)));
-			output.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
-			return;
-		}
-
-		output.push_back(static_cast<char>(0xF0 | (codePoint >> 18)));
-		output.push_back(static_cast<char>(0x80 | ((codePoint >> 12) & 0x3F)));
-		output.push_back(static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F)));
-		output.push_back(static_cast<char>(0x80 | (codePoint & 0x3F)));
 	}
 }
 
@@ -211,12 +183,12 @@ std::string Live::DecodeUtf16(const std::span<const std::byte> bytes)
 
 		if (unit >= 0xD800 && unit <= 0xDBFF && index + 1 < length && text[index + 1] >= 0xDC00 && text[index + 1] <= 0xDFFF)
 		{
-			AppendUtf8(output, 0x10000 + ((unit - 0xD800) << 10) + (static_cast<char32_t>(text[index + 1]) - 0xDC00));
+			TextHelpers::AppendUtf8(output, 0x10000 + ((unit - 0xD800) << 10) + (static_cast<char32_t>(text[index + 1]) - 0xDC00));
 			index++;
 			continue;
 		}
 
-		AppendUtf8(output, unit >= 0xD800 && unit <= 0xDFFF ? char32_t{ 0xFFFD } : unit);
+		TextHelpers::AppendUtf8(output, unit >= 0xD800 && unit <= 0xDFFF ? char32_t{ 0xFFFD } : unit);
 	}
 
 	return output;

@@ -64,20 +64,12 @@ Live::Layout::Layout(const Reflection::Database& database, const int nameSize) :
 
 Reflection::Struct* Live::Layout::FindStruct(const std::string& cppName) const
 {
-	const auto info = database.FindType(cppName);
-	if (!info || (info->kind != Reflection::TypeKind::Struct && info->kind != Reflection::TypeKind::Class))
-		return nullptr;
-
-	return info->structure;
+	return database.FindStructByCppName(cppName);
 }
 
 Reflection::Enum* Live::Layout::FindEnum(const std::string& cppName) const
 {
-	const auto info = database.FindType(cppName);
-	if (!info || info->kind != Reflection::TypeKind::Enum)
-		return nullptr;
-
-	return info->enumeration;
+	return database.FindEnumByCppName(cppName);
 }
 
 int Live::Layout::TypeSize(const Reflection::FieldType& type) const

@@ -1,6 +1,6 @@
 #include "Apps/Desktop/Workspace.hpp"
+#include "Core/Base/TextHelpers.hpp"
 
-#include <algorithm>
 #include <cctype>
 #include <format>
 #include <ranges>
@@ -180,17 +180,11 @@ namespace
 		return std::isalpha(static_cast<unsigned char>(character)) || character == '_';
 	}
 
-	bool IsIdentifierCharacter(const char character)
-	{
-		return std::isalnum(static_cast<unsigned char>(character)) || character == '_';
-	}
-
 	bool StartsWithEngineTypePrefix(const std::string& word, const std::string_view prefixes)
 	{
 		return word.size() > 1 && prefixes.find(word[0]) != std::string_view::npos &&
 		       std::isupper(static_cast<unsigned char>(word[1]));
 	}
-
 }
 
 void Workspace::Populate(const Reflection::Database& database)
@@ -359,7 +353,7 @@ std::vector<Workspace::TypeToken> Workspace::TypeTokens(const std::string& type)
 			continue;
 		}
 
-		while (position < type.size() && IsIdentifierCharacter(type[position]))
+		while (position < type.size() && TextHelpers::IsIdentifierCharacter(type[position]))
 			position++;
 
 		auto word = type.substr(start, position - start);

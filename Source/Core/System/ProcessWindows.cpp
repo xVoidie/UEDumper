@@ -2,6 +2,7 @@
 
 #if UEDUMPER_WINDOWS
 
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/System/Process.hpp"
 
 #include <algorithm>
@@ -27,14 +28,6 @@ namespace
 
 		std::string text(static_cast<size_t>(size - 1), '\0');
 		WideCharToMultiByte(CP_UTF8, 0, wideText, -1, text.data(), size, nullptr, nullptr);
-
-		return text;
-	}
-
-	std::string ToLower(std::string text)
-	{
-		std::ranges::transform(text, text.begin(), [](const unsigned char character)
-		                       { return static_cast<char>(std::tolower(character)); });
 
 		return text;
 	}
@@ -116,14 +109,14 @@ std::vector<RunningProcess> Process::NativeList()
 
 uint32_t Process::NativeFind(const std::string& processName)
 {
-	const auto wantedLower = ToLower(processName);
+	const auto wantedLower = TextHelpers::Lowercase(processName);
 
 	uint32_t foundProcessId = 0;
 	size_t foundWorkingSet = 0;
 
 	for (const auto& process : List())
 	{
-		const auto candidateLower = ToLower(process.name);
+		const auto candidateLower = TextHelpers::Lowercase(process.name);
 
 		if (candidateLower != wantedLower && candidateLower != wantedLower + ".exe")
 			continue;

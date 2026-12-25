@@ -5,9 +5,11 @@
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/VirtualList.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
+#include "Apps/Desktop/Windows/WindowHelpers.hpp"
 #include "Apps/Desktop/Workspace.hpp"
 #include "Core/Base/EngineName.hpp"
 #include "Core/Base/Logger.hpp"
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Live/LiveMemory.hpp"
 #include "Core/Live/Values.hpp"
@@ -19,7 +21,6 @@
 #include <RmlUi/Core/StringUtilities.h>
 
 #include <algorithm>
-#include <cctype>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -337,14 +338,6 @@ namespace
 		return std::format("{}dp", fullDepth * indentStep + deepDepth * deepIndentStep);
 	}
 
-	std::string Lowercase(std::string text)
-	{
-		std::ranges::transform(text, text.begin(), [](const unsigned char character)
-		                       { return static_cast<char>(std::tolower(character)); });
-
-		return text;
-	}
-
 	Reflection::Struct* FindStruct(const std::string& cppName)
 	{
 		return reader ? reader->GetLayout().FindStruct(cppName) : nullptr;
@@ -653,7 +646,7 @@ namespace
 	{
 		const auto found = containerFilters.find(key);
 
-		return found == containerFilters.end() ? std::string() : Lowercase(found->second);
+		return found == containerFilters.end() ? std::string() : TextHelpers::Lowercase(found->second);
 	}
 
 	void ShowContainerFilter(LiveRow& row, const std::string& key, const bool isExpanded)
@@ -676,7 +669,7 @@ namespace
 	{
 		for (const auto* text : { &row.detail, &row.realClass, &row.value, &row.label, &row.summary })
 		{
-			if (Lowercase(*text).find(filter) != std::string::npos)
+			if (TextHelpers::Lowercase(*text).find(filter) != std::string::npos)
 				return true;
 		}
 
@@ -2086,7 +2079,7 @@ namespace
 			if (EngineName::Equals(className, "Field") || EngineName::Equals(className, "Package"))
 				classInfo.holdsInstances = false;
 
-			classInfo.lowercaseChain.push_back(Lowercase(className));
+			classInfo.lowercaseChain.push_back(TextHelpers::Lowercase(className));
 
 			current = current.Super();
 		}
@@ -2155,8 +2148,8 @@ namespace
 		classInfos.clear();
 		outerPaths.clear();
 		matchingObjects.clear();
-		appliedFilter = Lowercase(objectFilter);
-		appliedClassFilter = Lowercase(Rml::StringUtilities::StripWhitespace(objectClassFilter));
+		appliedFilter = TextHelpers::Lowercase(objectFilter);
+		appliedClassFilter = TextHelpers::Lowercase(Rml::StringUtilities::StripWhitespace(objectClassFilter));
 		filterDueTime.reset();
 
 		SetPickedObject(0);
@@ -2196,7 +2189,7 @@ namespace
 
 				fullName += objectName;
 
-				auto lowercaseName = Lowercase(fullName);
+				auto lowercaseName = TextHelpers::Lowercase(fullName);
 
 				objectEntries.push_back({ object.Address(), std::move(fullName), std::move(lowercaseName), &classInfo });
 
@@ -2211,8 +2204,8 @@ namespace
 
 	void FilterObjects()
 	{
-		auto filter = Lowercase(objectFilter);
-		auto classFilter = Lowercase(Rml::StringUtilities::StripWhitespace(objectClassFilter));
+		auto filter = TextHelpers::Lowercase(objectFilter);
+		auto classFilter = TextHelpers::Lowercase(Rml::StringUtilities::StripWhitespace(objectClassFilter));
 		const auto terms = FilterTerms(filter);
 
 		const bool narrowsPrevious = classFilter == appliedClassFilter && filter.starts_with(appliedFilter);
@@ -2439,16 +2432,6 @@ namespace
 		liveRowsChanged = true;
 	}
 
-	Rml::String ArgumentString(const Rml::VariantList& arguments, const size_t index)
-	{
-		return index < arguments.size() ? arguments[index].Get<Rml::String>() : Rml::String();
-	}
-
-	int ArgumentInt(const Rml::VariantList& arguments, const size_t index)
-	{
-		return index < arguments.size() ? arguments[index].Get<int>() : -1;
-	}
-
 	const EditTarget* FindEditTarget(const std::string& key, const PropertyKind kind, const std::string& requestedValue)
 	{
 		const auto found = editTargets.find(key);
@@ -2476,14 +2459,14 @@ namespace
 
 	void LiveAction(Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& arguments)
 	{
-		const auto action = ArgumentString(arguments, 0);
+		const auto action = WindowHelpers::ArgumentString(arguments, 0);
 
 		if (action == "toggle")
-			ToggleKey(ArgumentString(arguments, 1));
+			ToggleKey(WindowHelpers::ArgumentString(arguments, 1));
 		else if (action == "filter_container")
 		{
-			const auto key = ArgumentString(arguments, 1);
-			const auto filter = Rml::StringUtilities::StripWhitespace(ArgumentString(arguments, 2));
+			const auto key = WindowHelpers::ArgumentString(arguments, 1);
+			const auto filter = Rml::StringUtilities::StripWhitespace(WindowHelpers::ArgumentString(arguments, 2));
 
 			if (filter.empty())
 				containerFilters.erase(key);
@@ -2497,14 +2480,14 @@ namespace
 		}
 		else if (action == "select_inspector")
 		{
-			activeIndex = ArgumentInt(arguments, 1);
+			activeIndex = WindowHelpers::ArgumentInt(arguments, 1);
 			RefreshAll();
 		}
 		else if (action == "remove_inspector")
 		{
 			event.StopPropagation();
 
-			const int index = ArgumentInt(arguments, 1);
+			const int index = WindowHelpers::ArgumentInt(arguments, 1);
 			if (index < 0 || index >= static_cast<int>(inspectors.size()))
 				return;
 
@@ -2523,33 +2506,33 @@ namespace
 		else if (action == "set_value")
 		{
 			const bool committed = arguments.size() > 3 && arguments[3].Get<bool>();
-			const auto text = Rml::StringUtilities::StripWhitespace(ArgumentString(arguments, 2));
+			const auto text = Rml::StringUtilities::StripWhitespace(WindowHelpers::ArgumentString(arguments, 2));
 
 			if (!committed)
 				return;
 
-			if (const auto* target = FindEditTarget(ArgumentString(arguments, 1), PropertyKind::Unknown, text))
+			if (const auto* target = FindEditTarget(WindowHelpers::ArgumentString(arguments, 1), PropertyKind::Unknown, text))
 				ApplyEdit(WriteNumber(*target, text));
 		}
 		else if (action == "set_bool")
 		{
-			const bool checked = !ArgumentString(arguments, 2).empty();
+			const bool checked = !WindowHelpers::ArgumentString(arguments, 2).empty();
 
-			if (const auto* target = FindEditTarget(ArgumentString(arguments, 1), PropertyKind::BoolProperty, checked ? "true" : "false"))
+			if (const auto* target = FindEditTarget(WindowHelpers::ArgumentString(arguments, 1), PropertyKind::BoolProperty, checked ? "true" : "false"))
 				ApplyEdit(WriteBool(*target, checked));
 		}
 		else if (action == "set_enum")
 		{
-			const auto value = ArgumentString(arguments, 2);
+			const auto value = WindowHelpers::ArgumentString(arguments, 2);
 
-			if (const auto* target = FindEditTarget(ArgumentString(arguments, 1), PropertyKind::EnumProperty, value))
+			if (const auto* target = FindEditTarget(WindowHelpers::ArgumentString(arguments, 1), PropertyKind::EnumProperty, value))
 				ApplyEdit(WriteEnum(*target, value));
 		}
 		else if (action == "add_inspector")
 			OpenAddInspector("address", {}, {});
 		else if (action == "inspector_tab")
 		{
-			addTab = ArgumentString(arguments, 1);
+			addTab = WindowHelpers::ArgumentString(arguments, 1);
 			addError.clear();
 
 			if (addTab == "objects" && objectEntries.empty() && !ReadingObjects() && liveEngine)
@@ -2561,10 +2544,10 @@ namespace
 		else if (action == "reload_objects" && liveEngine)
 			StartReadingObjects();
 		else if (action == "pick_object")
-			PickObject(ArgumentInt(arguments, 1));
+			PickObject(WindowHelpers::ArgumentInt(arguments, 1));
 		else if (action == "add_object")
 		{
-			PickObject(ArgumentInt(arguments, 1));
+			PickObject(WindowHelpers::ArgumentInt(arguments, 1));
 			ConfirmInspector();
 		}
 		else if (action == "confirm_inspector")
@@ -2572,10 +2555,10 @@ namespace
 		else if (action == "open_search")
 			OpenSearch();
 		else if (action == "pick_target")
-			PickTarget(ArgumentString(arguments, 1), ArgumentString(arguments, 2));
+			PickTarget(WindowHelpers::ArgumentString(arguments, 1), WindowHelpers::ArgumentString(arguments, 2));
 		else if (action == "toggle_path")
 		{
-			const int index = ArgumentInt(arguments, 1);
+			const int index = WindowHelpers::ArgumentInt(arguments, 1);
 
 			expandedPath = expandedPath == index ? -1 : index;
 
@@ -2583,7 +2566,7 @@ namespace
 			State::Dirty("path_views");
 		}
 		else if (action == "inspect_hop")
-			InspectHop(ArgumentInt(arguments, 1), ArgumentInt(arguments, 2));
+			InspectHop(WindowHelpers::ArgumentInt(arguments, 1), WindowHelpers::ArgumentInt(arguments, 2));
 		else if (action == "editing")
 			editingValue = arguments.size() > 1 && arguments[1].Get<bool>();
 	}

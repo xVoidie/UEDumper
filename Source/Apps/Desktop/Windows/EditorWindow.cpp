@@ -1,8 +1,10 @@
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
 
+#include "Apps/Desktop/Windows/WindowHelpers.hpp"
 #include "Core/Base/Logger.hpp"
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/Workspace.hpp"
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/Export/SdkGenerator.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/VirtualList.hpp"
@@ -245,11 +247,6 @@ namespace
 		return "Enums";
 	}
 
-	Rml::String Lowercase(const Rml::String& text)
-	{
-		return Rml::StringUtilities::ToLower(text);
-	}
-
 	Tab* ActiveTab()
 	{
 		if (activeTabIndex < 0 || activeTabIndex >= static_cast<int>(tabs.size()))
@@ -314,10 +311,10 @@ namespace
 		if (query.empty())
 			return false;
 
-		const auto lowerQuery = Lowercase(query);
+		const auto lowerQuery = TextHelpers::Lowercase(query);
 
-		return Lowercase(member.name).find(lowerQuery) != std::string::npos ||
-		       Lowercase(member.type).find(lowerQuery) != std::string::npos;
+		return TextHelpers::Lowercase(member.name).find(lowerQuery) != std::string::npos ||
+		       TextHelpers::Lowercase(member.type).find(lowerQuery) != std::string::npos;
 	}
 
 	DetailView Detail(const Rml::String& label, const Rml::String& value, const Rml::String& copyValue = {}, const Rml::String& copyToast = {})
@@ -541,7 +538,7 @@ namespace
 
 	void RefreshPackages()
 	{
-		const auto query = Lowercase(Rml::StringUtilities::StripWhitespace(packageFilter));
+		const auto query = TextHelpers::Lowercase(Rml::StringUtilities::StripWhitespace(packageFilter));
 		const auto* tab = ActiveTab();
 		const auto& packages = Workspace::Packages();
 
@@ -549,7 +546,7 @@ namespace
 
 		for (const auto& packageEntry : packages)
 		{
-			if (!query.empty() && Lowercase(packageEntry.name).find(query) == std::string::npos)
+			if (!query.empty() && TextHelpers::Lowercase(packageEntry.name).find(query) == std::string::npos)
 				continue;
 
 			packageRows.push_back({ packageEntry.name, static_cast<int>(packageEntry.ItemCount()), tab && tab->packageName == packageEntry.name });
@@ -713,7 +710,7 @@ namespace
 		crumbPackage = tab->packageName;
 		crumbKind = KindLabel(tab->kind);
 		crumbHasObject = !tab->item.empty();
-		crumbCurrent = tab->item.empty() ? "All " + Lowercase(crumbKind) : tab->item;
+		crumbCurrent = tab->item.empty() ? "All " + TextHelpers::Lowercase(crumbKind) : tab->item;
 		findEnabled = tab->kind == "classes" || tab->kind == "structs";
 		findText = tab->find;
 
@@ -757,8 +754,8 @@ namespace
 
 		if (allEntries.empty())
 		{
-			viewerEmptyTitle = "No " + Lowercase(KindLabel(tab->kind));
-			viewerEmptyText = tab->packageName + " has no " + Lowercase(KindLabel(tab->kind)) + ".";
+			viewerEmptyTitle = "No " + TextHelpers::Lowercase(KindLabel(tab->kind));
+			viewerEmptyText = tab->packageName + " has no " + TextHelpers::Lowercase(KindLabel(tab->kind)) + ".";
 		}
 
 		const std::string key = tab->packageName + '\n' + tab->kind + '\n' + tab->item;
@@ -801,20 +798,20 @@ namespace
 		for (const auto* kind : kindKeys)
 			kindTabs.push_back({ kind, KindLabel(kind), static_cast<int>(KindCount(*packageEntry, kind)), contentsKind == kind });
 
-		const auto query = Lowercase(Rml::StringUtilities::StripWhitespace(contentsFilter));
+		const auto query = TextHelpers::Lowercase(Rml::StringUtilities::StripWhitespace(contentsFilter));
 		const bool sameKind = tab->kind == contentsKind;
 
 		contentsRows.push_back({
 		    .type = "show-all",
 		    .id = {},
-		    .label = "All " + Lowercase(KindLabel(contentsKind)),
+		    .label = "All " + TextHelpers::Lowercase(KindLabel(contentsKind)),
 		    .function = false,
 		    .empty = false,
 		    .selected = sameKind && tab->item.empty(),
 		});
 
 		const auto matches = [&query](const std::string& text)
-		{ return query.empty() || Lowercase(text).find(query) != std::string::npos; };
+		{ return query.empty() || TextHelpers::Lowercase(text).find(query) != std::string::npos; };
 
 		if (contentsKind == "functions")
 		{
@@ -915,16 +912,6 @@ namespace
 		contentsFilter.clear();
 
 		RefreshAll();
-	}
-
-	Rml::String ArgumentString(const Rml::VariantList& arguments, const size_t index)
-	{
-		return index < arguments.size() ? arguments[index].Get<Rml::String>() : Rml::String();
-	}
-
-	int ArgumentInt(const Rml::VariantList& arguments, const size_t index)
-	{
-		return index < arguments.size() ? arguments[index].Get<int>() : -1;
 	}
 
 	OverrideRow NewOverrideRow(const Workspace::Member& member)
@@ -1186,22 +1173,22 @@ namespace
 
 	void EditorAction(Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& arguments)
 	{
-		const auto action = ArgumentString(arguments, 0);
+		const auto action = WindowHelpers::ArgumentString(arguments, 0);
 
 		if (action == "back" || action == "forward")
 			EditorWindow::StepHistory(action == "back" ? -1 : 1);
 		else if (action == "open_package")
-			OpenPackage(ArgumentString(arguments, 1));
+			OpenPackage(WindowHelpers::ArgumentString(arguments, 1));
 		else if (action == "open_object")
 		{
-			const auto name = ArgumentString(arguments, 1);
+			const auto name = WindowHelpers::ArgumentString(arguments, 1);
 
 			if (Workspace::HasObject(name) || Workspace::FindFunction(name))
 				EditorWindow::OpenObject(name);
 		}
 		else if (action == "select_tab")
 		{
-			activeTabIndex = ArgumentInt(arguments, 1);
+			activeTabIndex = WindowHelpers::ArgumentInt(arguments, 1);
 
 			if (const auto* tab = ActiveTab())
 				contentsKind = tab->kind;
@@ -1213,7 +1200,7 @@ namespace
 		{
 			event.StopPropagation();
 
-			const int index = ArgumentInt(arguments, 1);
+			const int index = WindowHelpers::ArgumentInt(arguments, 1);
 			if (index < 0 || index >= static_cast<int>(tabs.size()))
 				return;
 
@@ -1234,7 +1221,7 @@ namespace
 		{
 			if (auto* tab = ActiveTab())
 			{
-				const auto kind = ArgumentString(arguments, 1);
+				const auto kind = WindowHelpers::ArgumentString(arguments, 1);
 
 				NavigateTab(*tab, kind, {});
 				contentsKind = kind;
@@ -1245,13 +1232,13 @@ namespace
 		{
 			if (auto* tab = ActiveTab())
 			{
-				NavigateTab(*tab, ArgumentString(arguments, 1), ArgumentString(arguments, 2));
+				NavigateTab(*tab, WindowHelpers::ArgumentString(arguments, 1), WindowHelpers::ArgumentString(arguments, 2));
 				RefreshAll();
 			}
 		}
 		else if (action == "contents_kind")
 		{
-			const auto kind = ArgumentString(arguments, 1);
+			const auto kind = WindowHelpers::ArgumentString(arguments, 1);
 			const auto* tab = ActiveTab();
 			const auto* packageEntry = tab ? Workspace::FindPackage(tab->packageName) : nullptr;
 
@@ -1263,7 +1250,7 @@ namespace
 			}
 		}
 		else if (action == "edit_member" || action == "edit_bit")
-			OpenEditDialog(ArgumentString(arguments, 1), ArgumentInt(arguments, 2), action == "edit_bit");
+			OpenEditDialog(WindowHelpers::ArgumentString(arguments, 1), WindowHelpers::ArgumentInt(arguments, 2), action == "edit_bit");
 		else if (action == "add_override_row")
 		{
 			const auto* structEntry = Workspace::FindStruct(editStructName);
@@ -1275,7 +1262,7 @@ namespace
 		}
 		else if (action == "remove_override_row")
 		{
-			const int index = ArgumentInt(arguments, 1);
+			const int index = WindowHelpers::ArgumentInt(arguments, 1);
 
 			if (index >= 0 && index < static_cast<int>(overrideRows.size()))
 				overrideRows.erase(overrideRows.begin() + index);
@@ -1303,7 +1290,7 @@ namespace
 		if (event.GetParameter<int>("button", 0) != 1)
 			return;
 
-		const auto* packageEntry = Workspace::FindPackage(ArgumentString(arguments, 0));
+		const auto* packageEntry = Workspace::FindPackage(WindowHelpers::ArgumentString(arguments, 0));
 		if (!packageEntry)
 			return;
 
@@ -1505,7 +1492,7 @@ void EditorWindow::Bind(Rml::DataModelConstructor& constructor)
 
 	contentsList.Bind(constructor, "contents_top", "contents_bottom");
 	constructor.BindFunc("contents_placeholder", [](Rml::Variant& value)
-	                     { value = "Filter " + Lowercase(KindLabel(contentsKind)); });
+	                     { value = "Filter " + TextHelpers::Lowercase(KindLabel(contentsKind)); });
 	constructor.BindFunc("contents_kind", [](Rml::Variant& value)
 	                     { value = Rml::String(contentsKind); });
 

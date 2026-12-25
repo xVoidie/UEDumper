@@ -130,17 +130,6 @@ namespace
 		}
 	}
 
-	Rml::String LevelName(const LogLevel level)
-	{
-		switch (level)
-		{
-		case LogLevel::Debug: return "debug";
-		case LogLevel::Warning: return "warning";
-		case LogLevel::Error: return "error";
-		default: return "info";
-		}
-	}
-
 	void RefreshVisibleLines()
 	{
 		const auto first = static_cast<int>(logList.First());
@@ -152,7 +141,7 @@ namespace
 
 		for (auto& entry : Logger::GetEntries(first, count))
 		{
-			logLines.push_back({ entry.index, std::move(entry.time), std::move(entry.origin), std::move(entry.message), LevelName(entry.level), row, IsSelected(row) });
+			logLines.push_back({ entry.index, std::move(entry.time), std::move(entry.origin), std::move(entry.message), Logger::LevelName(entry.level), row, IsSelected(row) });
 			row++;
 		}
 	}
@@ -165,7 +154,7 @@ namespace
 		const auto lastEntry = Logger::GetLastEntry();
 		lastMessage = lastEntry.origin + " · " + lastEntry.message;
 		lastMessageText = lastEntry.message;
-		lastLevel = LevelName(lastEntry.level);
+		lastLevel = Logger::LevelName(lastEntry.level);
 	}
 
 	void SetLogLevel(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList& arguments)

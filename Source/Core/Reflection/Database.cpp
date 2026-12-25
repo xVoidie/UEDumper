@@ -65,6 +65,20 @@ namespace Reflection
 		return found != typeInfosByEngineName.end() ? &found->second : nullptr;
 	}
 
+	Struct* Database::FindStructByCppName(const std::string& cppName) const
+	{
+		const auto* info = FindType(cppName);
+
+		return info ? info->structure : nullptr;
+	}
+
+	Enum* Database::FindEnumByCppName(const std::string& cppName) const
+	{
+		const auto* info = FindType(cppName);
+
+		return info ? info->enumeration : nullptr;
+	}
+
 	std::unordered_map<uint64_t, int> Database::CustomExecCounts() const
 	{
 		std::unordered_map<uint64_t, int> counts;

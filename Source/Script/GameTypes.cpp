@@ -43,20 +43,12 @@ namespace GameTypes
 
 	const Reflection::Struct* FindStruct(const Reflection::Database& database, const std::string_view cppName)
 	{
-		const auto* info = database.FindType(std::string(cppName));
-		if (!info || (info->kind != Reflection::TypeKind::Struct && info->kind != Reflection::TypeKind::Class))
-			return nullptr;
-
-		return info->structure;
+		return database.FindStructByCppName(std::string(cppName));
 	}
 
 	const Reflection::Enum* FindEnum(const Reflection::Database& database, const std::string_view cppName)
 	{
-		const auto* info = database.FindType(std::string(cppName));
-		if (!info || info->kind != Reflection::TypeKind::Enum)
-			return nullptr;
-
-		return info->enumeration;
+		return database.FindEnumByCppName(std::string(cppName));
 	}
 
 	std::optional<int64_t> EnumValue(const Reflection::Enum& enumeration, const std::string_view key)

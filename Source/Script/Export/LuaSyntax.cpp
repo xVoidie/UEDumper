@@ -1,3 +1,4 @@
+#include "Core/Base/TextHelpers.hpp"
 #include "Script/Export/LuaSyntax.hpp"
 
 #include <array>
@@ -120,32 +121,6 @@ namespace LuaSyntax
 		public:
 			SyntaxError(const int line, const std::string& message) : std::runtime_error(std::format("line {}: {}", line, message)) {}
 		};
-
-		void AppendUtf8(std::string& text, const uint32_t codePoint)
-		{
-			if (codePoint < 0x80)
-			{
-				text += static_cast<char>(codePoint);
-			}
-			else if (codePoint < 0x800)
-			{
-				text += static_cast<char>(0xC0 | (codePoint >> 6));
-				text += static_cast<char>(0x80 | (codePoint & 0x3F));
-			}
-			else if (codePoint < 0x10000)
-			{
-				text += static_cast<char>(0xE0 | (codePoint >> 12));
-				text += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F));
-				text += static_cast<char>(0x80 | (codePoint & 0x3F));
-			}
-			else
-			{
-				text += static_cast<char>(0xF0 | (codePoint >> 18));
-				text += static_cast<char>(0x80 | ((codePoint >> 12) & 0x3F));
-				text += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F));
-				text += static_cast<char>(0x80 | (codePoint & 0x3F));
-			}
-		}
 
 		class Lexer
 		{
@@ -444,7 +419,7 @@ namespace LuaSyntax
 
 					Advance();
 
-					AppendUtf8(text, static_cast<uint32_t>(std::stoul(digits, nullptr, 16)));
+					TextHelpers::AppendUtf8(text, static_cast<uint32_t>(std::stoul(digits, nullptr, 16)));
 					return;
 				}
 

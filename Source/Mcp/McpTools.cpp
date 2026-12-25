@@ -1,6 +1,7 @@
 #include "Mcp/McpTools.hpp"
 
 #include "Core/Base/Logger.hpp"
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/Engine/Engine.hpp"
 #include "Script/Export/CppExporter.hpp"
 
@@ -50,17 +51,6 @@ namespace
 		}
 
 		return dump;
-	}
-
-	std::string LevelName(const LogLevel level)
-	{
-		switch (level)
-		{
-		case LogLevel::Debug: return "debug";
-		case LogLevel::Warning: return "warning";
-		case LogLevel::Error: return "error";
-		default: return "info";
-		}
 	}
 }
 
@@ -146,19 +136,13 @@ void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEng
 	    {
 		    const auto& process = RequireProcess(processProvider);
 
-		    auto filter = arguments.value("filter", std::string());
-		    std::ranges::transform(filter, filter.begin(), [](const unsigned char character)
-			                       { return std::tolower(character); });
+		    const auto filter = arguments.value("filter", std::string());
 
 		    Json modules = Json::array();
 
 		    for (const auto& module : process.Modules())
 		    {
-			    auto lowerName = module.name;
-			    std::ranges::transform(lowerName, lowerName.begin(), [](const unsigned char character)
-				                       { return std::tolower(character); });
-
-			    if (lowerName.contains(filter))
+			    if (filter.empty() || TextHelpers::ContainsIgnoreCase(module.name, filter))
 				    modules.push_back(ModuleJson(module));
 		    }
 
@@ -326,7 +310,7 @@ void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEng
 		    std::string text;
 
 		    for (const auto& entry : Logger::GetEntries(std::max(0, entryCount - count), count))
-			    text += std::format("{} [{}] {} {}: {}\n", entry.index, entry.time, LevelName(entry.level), entry.origin, entry.message);
+			    text += std::format("{} [{}] {} {}: {}\n", entry.index, entry.time, Logger::LevelName(entry.level), entry.origin, entry.message);
 
 		    return { text.empty() ? "The log is empty." : text };
 	    },

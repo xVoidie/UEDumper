@@ -1,11 +1,11 @@
 #include "Core/Dumpspace/DumpspaceConfigs.hpp"
 
 #include "Core/Base/Logger.hpp"
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/Engine/EngineConfig.hpp"
 #include "Core/System/Http.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <fstream>
 #include <system_error>
 
@@ -16,30 +16,6 @@ namespace
 	constexpr std::string_view dataRoot = "https://raw.githubusercontent.com/Spuckwaffel/dumpspace/refs/heads/main/";
 	constexpr std::string_view configFileName = "UEDumper.toml";
 	constexpr std::string_view decryptionFileName = "UEDumper.lua";
-
-	bool EqualsIgnoreCase(const std::string_view left, const std::string_view right)
-	{
-		return std::ranges::equal(left, right, [](const unsigned char leftCharacter, const unsigned char rightCharacter)
-		                          { return std::tolower(leftCharacter) == std::tolower(rightCharacter); });
-	}
-
-	bool ContainsIgnoreCase(const std::string_view text, const std::string_view part)
-	{
-		const auto match = std::ranges::search(text, part, [](const unsigned char textCharacter, const unsigned char partCharacter)
-		                                       { return std::tolower(textCharacter) == std::tolower(partCharacter); });
-
-		return !match.empty();
-	}
-
-	std::string JoinNames(const std::vector<std::string>& names)
-	{
-		std::string joined;
-
-		for (const auto& name : names)
-			joined += (joined.empty() ? "" : ", ") + name;
-
-		return joined;
-	}
 
 	bool IsInsideDirectory(const std::filesystem::path& relativePath)
 	{
@@ -125,7 +101,7 @@ namespace DumpspaceConfigs
 
 		for (const auto& entry : entries)
 		{
-			if (EqualsIgnoreCase(entry.gameName, game))
+			if (TextHelpers::EqualsIgnoreCase(entry.gameName, game))
 				candidates.push_back(&entry);
 		}
 
@@ -133,7 +109,7 @@ namespace DumpspaceConfigs
 		{
 			for (const auto& entry : entries)
 			{
-				if (ContainsIgnoreCase(entry.gameName, game))
+				if (TextHelpers::ContainsIgnoreCase(entry.gameName, game))
 					candidates.push_back(&entry);
 			}
 		}
@@ -150,7 +126,7 @@ namespace DumpspaceConfigs
 		}
 
 		if (gameNames.size() > 1)
-			return std::unexpected("\"" + std::string(game) + "\" matches " + JoinNames(gameNames) + ". Use the full name.");
+			return std::unexpected("\"" + std::string(game) + "\" matches " + TextHelpers::JoinNames(gameNames) + ". Use the full name.");
 
 		std::vector<std::string> platforms;
 
@@ -160,16 +136,16 @@ namespace DumpspaceConfigs
 		if (platform.empty())
 		{
 			if (candidates.size() > 1)
-				return std::unexpected(gameNames.front() + " has configs for " + JoinNames(platforms) + ". Pick a platform.");
+				return std::unexpected(gameNames.front() + " has configs for " + TextHelpers::JoinNames(platforms) + ". Pick a platform.");
 
 			return *candidates.front();
 		}
 
 		const auto found = std::ranges::find_if(candidates, [platform](const Entry* candidate)
-		                                        { return EqualsIgnoreCase(candidate->platform, platform); });
+		                                        { return TextHelpers::EqualsIgnoreCase(candidate->platform, platform); });
 
 		if (found == candidates.end())
-			return std::unexpected(gameNames.front() + " has configs for " + JoinNames(platforms) + ", not " + std::string(platform));
+			return std::unexpected(gameNames.front() + " has configs for " + TextHelpers::JoinNames(platforms) + ", not " + std::string(platform));
 
 		return **found;
 	}

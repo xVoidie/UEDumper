@@ -4,7 +4,9 @@
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
+#include "Apps/Desktop/Windows/WindowHelpers.hpp"
 #include "Core/Base/Logger.hpp"
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/Dumpspace/DumpspaceUpload.hpp"
 
 #include <RmlUi/Core/Event.h>
@@ -12,7 +14,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <chrono>
 #include <format>
 #include <future>
@@ -74,35 +75,6 @@ namespace
 	uint64_t seenRevision = 0;
 	DumpspaceUpload::Status uploadStatus;
 
-	bool IsReady(const auto& job)
-	{
-		return job.valid() && job.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
-	}
-
-	bool EqualsIgnoreCase(const std::string_view left, const std::string_view right)
-	{
-		return std::ranges::equal(left, right, [](const unsigned char leftCharacter, const unsigned char rightCharacter)
-		                          { return std::tolower(leftCharacter) == std::tolower(rightCharacter); });
-	}
-
-	bool ContainsIgnoreCase(const std::string_view text, const std::string_view part)
-	{
-		const auto match = std::ranges::search(text, part, [](const unsigned char textCharacter, const unsigned char partCharacter)
-		                                       { return std::tolower(textCharacter) == std::tolower(partCharacter); });
-
-		return !match.empty();
-	}
-
-	std::string JoinNames(const std::vector<std::string>& names)
-	{
-		std::string joined;
-
-		for (const auto& name : names)
-			joined += (joined.empty() ? "" : ", ") + name;
-
-		return joined;
-	}
-
 	std::string FormatSize(const uintmax_t bytes)
 	{
 		constexpr double kilobyte = 1000.0;
@@ -154,7 +126,7 @@ namespace
 		const auto folder = DumpspaceUpload::GameFolder(gameName);
 
 		const auto found = std::ranges::find_if(games, [&](const DumpspaceUpload::Game& game)
-		                                        { return game.engine == engine && EqualsIgnoreCase(game.folder, folder); });
+		                                        { return game.engine == engine && TextHelpers::EqualsIgnoreCase(game.folder, folder); });
 
 		if (found == games.end())
 			return;
@@ -179,12 +151,12 @@ namespace
 			{
 				const auto& game = games[gameIndex];
 
-				if (!ContainsIgnoreCase(game.name, trimmedName) && !ContainsIgnoreCase(game.folder, folder))
+				if (!TextHelpers::ContainsIgnoreCase(game.name, trimmedName) && !TextHelpers::ContainsIgnoreCase(game.folder, folder))
 					continue;
 
 				gameMatches.push_back({
 				    .name = game.name,
-				    .detail = game.engine + " · " + JoinNames(game.platforms),
+				    .detail = game.engine + " · " + TextHelpers::JoinNames(game.platforms),
 				    .gameIndex = static_cast<int>(gameIndex),
 				});
 			}
@@ -216,7 +188,7 @@ namespace
 
 			const bool hasPlatform = std::ranges::find(listedGame->platforms, platform) != listedGame->platforms.end();
 
-			gameState = hasPlatform ? "Updates " + listedGame->name + " (" + platform + ") on Dumpspace." : "Adds " + platform + " to " + listedGame->name + ", which is on Dumpspace for " + JoinNames(listedGame->platforms) + ".";
+			gameState = hasPlatform ? "Updates " + listedGame->name + " (" + platform + ") on Dumpspace." : "Adds " + platform + " to " + listedGame->name + ", which is on Dumpspace for " + TextHelpers::JoinNames(listedGame->platforms) + ".";
 		}
 
 		State::Dirty("dsu_matches");
@@ -516,7 +488,7 @@ void DumpspaceUploadDialog::Update(Rml::DataModelHandle model)
 	if (model.IsVariableDirty("open_menu"))
 		model.DirtyVariable("dsu_ready");
 
-	if (IsReady(gamesJob))
+	if (WindowHelpers::IsReady(gamesJob))
 	{
 		auto listed = gamesJob.get();
 

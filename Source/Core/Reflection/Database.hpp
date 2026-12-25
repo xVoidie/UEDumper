@@ -24,6 +24,10 @@ namespace Reflection
 
 		[[nodiscard]] const TypeInfo* FindType(const std::string& cppName) const;
 
+		[[nodiscard]] Struct* FindStructByCppName(const std::string& cppName) const;
+
+		[[nodiscard]] Enum* FindEnumByCppName(const std::string& cppName) const;
+
 		[[nodiscard]] Struct* FindStruct(const std::string& fullName);
 
 		[[nodiscard]] std::unordered_map<uint64_t, int> CustomExecCounts() const;

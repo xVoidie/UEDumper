@@ -40,6 +40,17 @@ void Logger::Log(const LogLevel level, const std::string& origin, const char* fo
 	revision++;
 }
 
+std::string Logger::LevelName(const LogLevel level)
+{
+	switch (level)
+	{
+	case LogLevel::Debug: return "debug";
+	case LogLevel::Warning: return "warning";
+	case LogLevel::Error: return "error";
+	default: return "info";
+	}
+}
+
 int Logger::GetRevision()
 {
 	const std::scoped_lock lock(logMutex);

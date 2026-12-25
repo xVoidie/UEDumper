@@ -2,6 +2,7 @@
 
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/State.hpp"
+#include "Apps/Desktop/Windows/WindowHelpers.hpp"
 #include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Layout/MemberOffsets.hpp"
 #include "Core/System/BytePattern.hpp"
@@ -10,7 +11,6 @@
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/StringUtilities.h>
 
-#include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <format>
@@ -570,7 +570,7 @@ bool EngineConfigDialog::IsFinding()
 
 void EngineConfigDialog::Update()
 {
-	if (!findJob.valid() || findJob.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+	if (!WindowHelpers::IsReady(findJob))
 		return;
 
 	const auto search = findJob.get();

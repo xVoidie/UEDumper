@@ -2,6 +2,7 @@
 
 #include "Core/Base/EngineName.hpp"
 #include "Core/Base/Logger.hpp"
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/Detection/NamePoolDetection.hpp"
 #include "Core/Detection/ObjectArrayDetection.hpp"
 #include "Core/Detection/PointerValidation.hpp"
@@ -15,7 +16,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cstring>
 #include <format>
 #include <functional>
@@ -1011,12 +1011,6 @@ namespace
 
 	std::optional<Module> FindEngineModule(const Process& process, const std::string_view engineModule)
 	{
-		const auto sameText = [](const std::string_view left, const std::string_view right)
-		{
-			return std::ranges::equal(left, right, [](const unsigned char leftCharacter, const unsigned char rightCharacter)
-			                          { return std::tolower(leftCharacter) == std::tolower(rightCharacter); });
-		};
-
 		for (const auto& module : process.GameModules())
 		{
 			std::string_view stem = module.name;
@@ -1032,7 +1026,7 @@ namespace
 			const size_t segmentEnd = stem.find('-', targetEnd + 1);
 			const auto segment = stem.substr(targetEnd + 1, segmentEnd == std::string_view::npos ? std::string_view::npos : segmentEnd - targetEnd - 1);
 
-			if (sameText(segment, engineModule))
+			if (TextHelpers::EqualsIgnoreCase(segment, engineModule))
 				return module;
 		}
 

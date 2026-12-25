@@ -1,6 +1,7 @@
 #include "Core/Dumpspace/DumpspaceUpload.hpp"
 
 #include "Core/Base/Logger.hpp"
+#include "Core/Base/TextHelpers.hpp"
 #include "Core/System/Gzip.hpp"
 #include "Core/System/Http.hpp"
 
@@ -65,15 +66,9 @@ namespace
 	constexpr int maximumPollFailures = 3;
 	constexpr auto watchDuration = std::chrono::minutes(16);
 
-	bool EqualsIgnoreCase(const std::string_view left, const std::string_view right)
-	{
-		return std::ranges::equal(left, right, [](const unsigned char leftCharacter, const unsigned char rightCharacter)
-		                          { return std::toupper(leftCharacter) == std::toupper(rightCharacter); });
-	}
-
 	bool EndsWithIgnoreCase(const std::string_view text, const std::string_view ending)
 	{
-		return text.size() >= ending.size() && EqualsIgnoreCase(text.substr(text.size() - ending.size()), ending);
+		return text.size() >= ending.size() && TextHelpers::EqualsIgnoreCase(text.substr(text.size() - ending.size()), ending);
 	}
 
 	std::string StringField(const nlohmann::json& document, const char* key)
@@ -356,7 +351,7 @@ namespace DumpspaceUpload
 		const auto folder = GameFolder(game);
 
 		if (std::ranges::any_of(reservedNames, [&](const std::string_view reserved)
-		                        { return EqualsIgnoreCase(folder, reserved); }))
+		                        { return TextHelpers::EqualsIgnoreCase(folder, reserved); }))
 			return "\"" + game + "\" is a reserved name on Windows";
 
 		if (std::ranges::any_of(platforms, [&](const std::string_view platform)
