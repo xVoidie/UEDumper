@@ -269,6 +269,22 @@ namespace
 
 		return offsets;
 	}
+
+	bool HasOutlineNumber(const EngineConfig& config)
+	{
+		if (config.features.outlineNumber)
+			return true;
+
+		const auto& overrides = config.memberOffsetOverrides;
+
+		const auto number = overrides.find("FName.Number");
+		if (number == overrides.end())
+			return false;
+
+		const auto comparisonIndex = overrides.find("FName.ComparisonIndex");
+
+		return number->second == (comparisonIndex != overrides.end() ? comparisonIndex->second : 0);
+	}
 }
 
 MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
@@ -285,7 +301,7 @@ MemberOffsets MemberOffsets::Compute(const EngineConfig& config)
 	RecordBuilder name(abi);
 	offsets.name.comparisonIndex = name.Add(4, 4);
 
-	if (version >= EngineVersion::UE5_01 && !features.outlineNumber)
+	if (version >= EngineVersion::UE5_01 && !HasOutlineNumber(config))
 		offsets.name.number = name.Add(4, 4);
 
 	if (features.casePreservingName)

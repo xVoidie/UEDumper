@@ -135,7 +135,7 @@ namespace
 			{ { false, PropertyKind::IntProperty, "int" }, "ComparisonIndex", offsets.name.comparisonIndex, 4 },
 		};
 
-		if (offsets.name.number >= 0)
+		if (offsets.name.HasSeparateNumber())
 			name.definedMembers.push_back({ { false, PropertyKind::IntProperty, "int" }, "Number", offsets.name.number, 4 });
 
 		if (offsets.name.displayIndex >= 0)

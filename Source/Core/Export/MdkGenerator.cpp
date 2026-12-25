@@ -261,6 +261,9 @@ namespace MdkGenerator
 
 					std::string name = Identifier::Sanitize(memberName);
 
+					if (name.empty())
+						name = "noname";
+
 					if (std::ranges::find(usedNames, name) != usedNames.end())
 						name += std::to_string(memberNumber);
 

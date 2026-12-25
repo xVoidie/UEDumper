@@ -829,6 +829,9 @@ namespace PackageGenerator
 					return false;
 				}
 
+				if (EngineName::StartsWith(object.NameString(), "Default__"))
+					continue;
+
 				const bool isClass = object.IsA("Class");
 
 				if (isClass || object.IsA("ScriptStruct"))

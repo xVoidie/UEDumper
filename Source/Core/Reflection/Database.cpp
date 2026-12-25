@@ -42,7 +42,6 @@ namespace Reflection
 			switch (info.kind)
 			{
 			case TypeKind::Enum: return info.enumeration->owningPackage;
-			case TypeKind::Function: return info.function->owningStruct->owningPackage;
 			default: return info.structure->owningPackage;
 			}
 		}
@@ -359,6 +358,11 @@ namespace Reflection
 			addUnknownMember(0, members.front().offset, 7);
 		}
 
+		const auto& firstMember = members[firstOwned];
+
+		if (firstMember.isBit)
+			addUnknownBits(firstMember.offset, firstMember.offset, 0, firstMember.bitOffset);
+
 		for (size_t index = firstOwned; index + 1 < members.size(); index++)
 		{
 			auto& currentMember = members[index];
@@ -479,11 +483,6 @@ namespace Reflection
 						function.owningVectorIndex = static_cast<int>(functionIndex);
 						function.owningStruct = &structure;
 						package.functions.push_back(&function);
-
-						TypeInfo functionInfo;
-						functionInfo.kind = TypeKind::Function;
-						functionInfo.function = &function;
-						typeInfos.try_emplace(function.cppName, functionInfo);
 					}
 
 					if (!structure.isClass && structure.maxSize == 0)

@@ -384,7 +384,7 @@ namespace SdkGenerator
 
 					stream << "/// Enum " << enumeration.fullName << std::endl;
 					stream << "/// " << std::format("Size: 0x{:02} ({} bytes)", enumeration.size, enumeration.size) << std::endl;
-					stream << "enum class " << enumeration.cppName << " : " << enumeration.type << std::endl;
+					stream << "enum class " << Identifier::Sanitize(enumeration.cppName) << " : " << enumeration.type << std::endl;
 					stream << "{" << std::endl;
 
 					size_t memberNumber = 0;
@@ -395,6 +395,9 @@ namespace SdkGenerator
 						memberNumber++;
 
 						std::string name = Identifier::Sanitize(memberName);
+
+						if (name.empty())
+							name = "noname";
 
 						if (std::ranges::find(usedNames, name) != usedNames.end())
 							name += std::to_string(memberNumber);

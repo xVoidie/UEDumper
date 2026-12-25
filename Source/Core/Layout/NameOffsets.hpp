@@ -9,9 +9,11 @@ struct NameOffsets
 	int displayIndex = -1;
 	RecordSize record;
 
+	[[nodiscard]] bool HasSeparateNumber() const { return number >= 0 && number != comparisonIndex; }
+
 	[[nodiscard]] int DecodedNumberOffset() const
 	{
-		if (number < 0 || number != comparisonIndex)
+		if (number < 0 || HasSeparateNumber())
 			return number;
 
 		return comparisonIndex >= 4 ? comparisonIndex - 4 : comparisonIndex + 4;

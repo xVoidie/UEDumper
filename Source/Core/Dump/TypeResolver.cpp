@@ -82,6 +82,14 @@ namespace
 		return kind;
 	}
 
+	std::string PrefixedName(const std::string_view prefix, std::string name)
+	{
+		if (!name.empty() && name.front() >= 'a' && name.front() <= 'z')
+			name.front() = static_cast<char>(name.front() - 'a' + 'A');
+
+		return std::string(prefix) + name;
+	}
+
 	std::string ClassCppName(const UObject& classObject)
 	{
 		return classObject ? TypeResolver::CppName(classObject) : std::string("UObject");
@@ -430,7 +438,7 @@ namespace TypeResolver
 			return "nil";
 
 		if (!object.IsA("Class"))
-			return "F" + object.NameString();
+			return PrefixedName("F", object.NameString());
 
 		std::string prefix;
 		const auto pathName = object.PathName();
@@ -470,7 +478,7 @@ namespace TypeResolver
 			prefix = "U";
 		}
 
-		return prefix + object.NameString();
+		return PrefixedName(prefix, object.NameString());
 	}
 
 	std::string PackageName(const UObject& object)
