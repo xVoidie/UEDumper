@@ -6,7 +6,7 @@ Both listen on `127.0.0.1:7878` by default, advertise the Modules, Regions and W
 
 ## C++
 
-Standalone CMake project, C++20, Windows and Linux. The OS-specific code lives in `BackendWindows.cpp` / `BackendLinux.cpp`.
+Standalone CMake project, C++20, Windows and Linux. The OS-specific code lives in `BackendWindows.cpp` / `BackendLinux.cpp`. On Windows it also builds `MemhvProvider`, which shares everything but the backend (`BackendMemhv.cpp`) and shows what swapping one looks like.
 
 ```sh
 cmake -S Cpp -B build

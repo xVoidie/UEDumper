@@ -11,9 +11,18 @@ The provider handles process listing, attaching, module and region lists, reads 
 
 UEDumper connects when it first needs the process list or attaches. If the connection drops, the next request reconnects and attaches to the same process ID again.
 
+## Ready-made providers
+
+The Releases page has two providers for Windows as separate downloads, each with its setup in `README.md`:
+
+| Download | Reads through |
+|---|---|
+| `MemProcFSProvider` | A DMA card, with [MemProcFS](https://github.com/ufrisk/MemProcFS). |
+| `MemhvProvider` | The [memhv](https://github.com/SamuelTulach/memhv) hypervisor on AMD processors. Read-only and experimental. |
+
 ## Using a DMA card
 
-Run the provider on the machine that has the DMA card, next to UEDumper, and implement the requests with your DMA library (for example MemProcFS: `VMMDLL_PidList` for the process list, `VMMDLL_Map_GetModule` for modules, `VMMDLL_Map_GetVad` for regions, `VMMDLL_Scatter_*` for reads). The game runs on the other machine, and UEDumper never touches it directly.
+`MemProcFSProvider` does this already. To write your own, run the provider on the machine that has the DMA card, next to UEDumper, and implement the requests with your DMA library (for example MemProcFS: `VMMDLL_PidList` for the process list, `VMMDLL_Map_GetModule` for modules, `VMMDLL_Map_GetVad` for regions, `VMMDLL_Scatter_*` for reads). The game runs on the other machine, and UEDumper never touches it directly.
 
 - Reads arrive in batches (see [Read](#0x06-read)), which map directly onto scatter reads.
 - UEDumper caches 4 KB pages for 100 ms, so most small reads never reach the provider. While it searches for offsets or dumps, it keeps the pages until it is done and reads the 64 KB block around a missing page.

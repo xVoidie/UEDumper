@@ -22,6 +22,7 @@ Read the document for the area you change first:
 - `Source/Core` (`uedumper_core`) is the dumper and has no UI code. `Source/Script` and `Source/Mcp` build on it, and `Source/Apps/Desktop` and `Source/Apps/Cli` are the front ends. Dependencies only point that way.
 - A feature belongs in the library, so that both the desktop app and the CLI can use it.
 - `Resources/UI`, `Resources/MDK` and `Resources/SDK` are embedded into the executables. The last two are templates for the projects UEDumper generates, so a change there ends up in users' code.
+- `Providers` holds what releases ship as separate memory provider downloads. `MemProcFSProvider.exe` is prebuilt; when it is replaced, update the SHA-256 in its README. `MemhvProvider` is built from `Examples/MemoryProvider/Cpp`.
 - `ThirdParty` is vendored. Don't edit or reformat it.
 - `Output` holds builds, and also the user's `Configs` and `Projects`. Never delete it or change files in those folders. Work on copies outside the repository.
 

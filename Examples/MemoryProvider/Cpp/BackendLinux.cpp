@@ -140,6 +140,16 @@ Backend::~Backend()
 	detach();
 }
 
+bool Backend::initialize()
+{
+	return true;
+}
+
+bool Backend::canWrite()
+{
+	return true;
+}
+
 std::vector<ProcessEntry> Backend::listProcesses()
 {
 	std::vector<ProcessEntry> processes;

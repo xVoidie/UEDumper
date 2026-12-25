@@ -128,6 +128,9 @@ int main(int argumentCount, char** arguments)
 		return 1;
 	}
 
+	if (!Backend::initialize())
+		return 1;
+
 #ifdef _WIN32
 	WSADATA winsockData;
 	if (WSAStartup(MAKEWORD(2, 2), &winsockData) != 0)

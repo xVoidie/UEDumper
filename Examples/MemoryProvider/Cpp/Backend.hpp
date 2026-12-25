@@ -52,6 +52,8 @@ public:
 	Backend(const Backend&) = delete;
 	Backend& operator=(const Backend&) = delete;
 
+	static bool initialize();
+	static bool canWrite();
 	static std::vector<ProcessEntry> listProcesses();
 
 	Status attach(std::uint32_t processId, AttachResult& attachResult);
@@ -67,4 +69,5 @@ private:
 	std::uint32_t attachedProcessId = 0;
 	void* processHandle = nullptr;
 	int memoryFile = -1;
+	std::uint64_t directoryBase = 0;
 };

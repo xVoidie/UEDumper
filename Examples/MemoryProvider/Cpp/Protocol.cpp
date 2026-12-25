@@ -102,7 +102,7 @@ static std::vector<std::uint8_t> handleHello(RequestReader& reader)
 	ResponseWriter writer;
 	writer.writeU8(static_cast<std::uint8_t>(Status::Ok));
 	writer.writeU32(ProtocolVersion);
-	writer.writeU32(CapabilityModules | CapabilityRegions | CapabilityWrite);
+	writer.writeU32(CapabilityModules | CapabilityRegions | (Backend::canWrite() ? CapabilityWrite : 0));
 	return writer.bytes;
 }
 
@@ -168,6 +168,8 @@ static std::vector<std::uint8_t> handleRegions(const Backend& backend, RequestRe
 		return statusOnly(Status::NotFound);
 
 	const std::vector<RegionEntry> regions = backend.regions();
+	if (regions.empty())
+		return statusOnly(Status::Failed);
 
 	ResponseWriter writer;
 	writer.writeU8(static_cast<std::uint8_t>(Status::Ok));

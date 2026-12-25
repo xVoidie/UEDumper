@@ -137,7 +137,7 @@
 <li><a href="Docs/CommandLine.md">Command line</a>: every <code>UEDumperCLI</code> command and option.</li>
 <li><a href="Docs/Lua.md">Lua</a>: the scripting API and exporting scripts to C++.</li>
 <li><a href="Docs/Mcp.md">MCP server</a>: the tools it offers.</li>
-<li><a href="Docs/MemoryProvider.md">Memory provider</a>: the protocol for your own memory backend, with C++ and Python examples.</li>
+<li><a href="Docs/MemoryProvider.md">Memory provider</a>: ready-made providers for DMA cards and memhv, and the protocol for your own, with C++ and Python examples.</li>
 <li><a href="Docs/Development.md">Development</a>: dependencies, source layout and notes on RmlUi.</li>
 </ul>
 <h2>Building</h2>

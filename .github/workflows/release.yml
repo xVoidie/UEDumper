@@ -44,6 +44,12 @@ jobs:
       - name: Build for Windows
         run: ./build.sh release --windows
 
+      - name: Build the memhv provider
+        run: |
+          cmake -S Examples/MemoryProvider/Cpp -B Output/Cache/providers -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/CMake/Toolchains/MinGW-x86_64.cmake"
+          cmake --build Output/Cache/providers --target MemhvProvider
+
       - name: Pack the archives
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
@@ -60,9 +66,20 @@ jobs:
             cp -r README.md LICENSE Docs Examples "Packages/$folder"
           done
 
+          memProcFSFolder="MemProcFSProvider-$TAG-windows-x64"
+          memhvFolder="MemhvProvider-$TAG-windows-x64"
+
+          mkdir -p "Packages/$memProcFSFolder" "Packages/$memhvFolder"
+
+          cp Providers/MemProcFS/MemProcFSProvider.exe Providers/MemProcFS/README.md "Packages/$memProcFSFolder"
+          x86_64-w64-mingw32-strip -o "Packages/$memhvFolder/MemhvProvider.exe" Output/Cache/providers/MemhvProvider.exe
+          cp Providers/Memhv/README.md LICENSE "Packages/$memhvFolder"
+
           cd Packages
           tar -czf "$linuxFolder.tar.gz" "$linuxFolder"
           zip -qr "$windowsFolder.zip" "$windowsFolder"
+          zip -qr "$memProcFSFolder.zip" "$memProcFSFolder"
+          zip -qr "$memhvFolder.zip" "$memhvFolder"
 
       - name: Publish the release
         env:
