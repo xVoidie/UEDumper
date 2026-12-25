@@ -1,5 +1,6 @@
 #include "Script/GameTypes.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Export/Identifier.hpp"
 #include "Core/Reflection/BasicTypes.hpp"
 
@@ -66,7 +67,7 @@ namespace GameTypes
 		{
 			const auto name = Identifier::Sanitize(memberName);
 
-			if (name == key || (name.starts_with(prefix) && std::string_view(name).substr(prefix.size()) == key))
+			if (EngineName::Equals(name, key) || (EngineName::StartsWith(name, prefix) && EngineName::Equals(std::string_view(name).substr(prefix.size()), key)))
 				return value;
 		}
 
@@ -186,7 +187,7 @@ namespace GameTypes
 
 			for (const auto& member : current->definedMembers)
 			{
-				if (member.missed || Identifier::Sanitize(member.name) != name)
+				if (member.missed || !EngineName::Equals(Identifier::Sanitize(member.name), name))
 					continue;
 
 				found = &member;
@@ -198,7 +199,7 @@ namespace GameTypes
 
 			if (found)
 			{
-				if (Identifier::Sanitize(found->name, true) != name)
+				if (!EngineName::Equals(Identifier::Sanitize(found->name, true), name))
 					return std::unexpected(std::format("{}.{} has no valid C++ name", CppName(*current), found->name));
 
 				if (found->arrayDim > 1)
@@ -208,7 +209,7 @@ namespace GameTypes
 				if (!field)
 					return std::unexpected(std::format("{}.{}: {}", CppName(*current), name, field.error()));
 
-				return ResolvedMember{ .member = found, .owner = current, .name = std::string(name), .field = *field };
+				return ResolvedMember{ .member = found, .owner = current, .name = Identifier::Sanitize(found->name), .field = *field };
 			}
 
 			current = superIndex < structure.supers.size() ? structure.supers[superIndex++] : nullptr;

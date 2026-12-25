@@ -1,5 +1,6 @@
 #include "Core/Detection/NamePoolDetection.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Base/Logger.hpp"
 #include "Core/Detection/PointerValidation.hpp"
 
@@ -21,7 +22,7 @@ namespace
 		std::array<char, 4> text{};
 		process.Read(entry + nameOffset, text.data(), text.size());
 
-		return std::string_view(text.data(), text.size()) == "None";
+		return EngineName::Equals(std::string_view(text.data(), text.size()), "None");
 	}
 
 	bool IsIdentifierAt(const Process& process, const uint64_t entry, const int nameOffset)
@@ -134,8 +135,8 @@ std::vector<int> NamePoolDetection::FindValidatedStrides(const Process& process,
 			if (!name)
 				continue;
 
-			foundByteProperty |= *name == "ByteProperty";
-			foundIntProperty |= *name == "IntProperty";
+			foundByteProperty |= EngineName::Equals(*name, "ByteProperty");
+			foundIntProperty |= EngineName::Equals(*name, "IntProperty");
 		}
 
 		if (foundByteProperty && foundIntProperty)

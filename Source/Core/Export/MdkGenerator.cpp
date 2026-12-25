@@ -1,5 +1,6 @@
 #include "Core/Export/MdkGenerator.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Base/Logger.hpp"
 #include "Core/Engine/Decryption.hpp"
 #include "Core/Export/BasicType.hpp"
@@ -315,11 +316,11 @@ namespace MdkGenerator
 			{
 				for (const auto* structure : package.combinedStructsAndClasses)
 				{
-					if (structure->fullName != "/Script/Engine.LevelCollection")
+					if (!EngineName::Equals(structure->fullName, "/Script/Engine.LevelCollection"))
 						continue;
 
 					return std::ranges::any_of(structure->definedMembers, [](const Reflection::Member& member)
-					                           { return member.name == "PersistentLevel" && !member.missed; });
+					                           { return EngineName::Equals(member.name, "PersistentLevel") && !member.missed; });
 				}
 			}
 
@@ -366,12 +367,12 @@ namespace MdkGenerator
 			{
 				for (const auto* structure : package.combinedStructsAndClasses)
 				{
-					if (structure->fullName != "/Script/Engine.World")
+					if (!EngineName::Equals(structure->fullName, "/Script/Engine.World"))
 						continue;
 
 					for (const auto& member : structure->definedMembers)
 					{
-						if (member.name == "LevelCollections" && !member.missed)
+						if (EngineName::Equals(member.name, "LevelCollections") && !member.missed)
 							return member.offset;
 					}
 				}

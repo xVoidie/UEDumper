@@ -1,5 +1,6 @@
 #include "Core/Dump/PackageGenerator.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Base/Logger.hpp"
 #include "Core/Detection/PointerValidation.hpp"
 #include "Core/Dump/PredefinedStructs.hpp"
@@ -106,7 +107,7 @@ namespace
 			if (firstName.empty())
 				firstName = name;
 
-			foundCorePackage = foundCorePackage || name == corePackageName;
+			foundCorePackage = foundCorePackage || EngineName::Equals(name, corePackageName);
 		}
 
 		if (!foundCorePackage)
@@ -140,11 +141,12 @@ namespace
 			const UObject object(&engine, objectAddress);
 			const auto name = object.NameString();
 
-			const auto wanted = std::ranges::find(wantedClasses, name, &std::pair<std::string_view, int*>::first);
+			const auto wanted = std::ranges::find_if(wantedClasses, [&name](const auto& wantedClass)
+			                                         { return EngineName::Equals(wantedClass.first, name); });
 			if (wanted == wantedClasses.end() || *wanted->second > 0)
 				continue;
 
-			if (object.PathName() != std::string(coreUObjectPath) + name || !object.IsA("Class"))
+			if (!EngineName::Equals(object.PathName(), std::string(coreUObjectPath) + name) || !object.IsA("Class"))
 				continue;
 
 			*wanted->second = object.As<UStruct>().PropertiesSize();
@@ -417,7 +419,7 @@ namespace
 
 			const UObject object(&engine, objectAddress);
 
-			if (object.Class().Address() == level.memoryAddress && !object.NameString().starts_with("Default__"))
+			if (object.Class().Address() == level.memoryAddress && !EngineName::StartsWith(object.NameString(), "Default__"))
 			{
 				levelAddress = objectAddress;
 				break;
@@ -500,7 +502,7 @@ namespace
 		}
 
 		const bool hasActors = std::ranges::any_of(level->definedMembers, [](const Reflection::Member& member)
-		                                           { return member.name == "Actors"; });
+		                                           { return EngineName::Equals(member.name, "Actors"); });
 
 		if (hasActors)
 			return;
@@ -535,7 +537,8 @@ namespace
 	{
 		const auto memberOffset = [&actor](const std::string_view name)
 		{
-			const auto member = std::ranges::find(actor.definedMembers, name, &Reflection::Member::name);
+			const auto member = std::ranges::find_if(actor.definedMembers, [name](const Reflection::Member& candidate)
+			                                         { return EngineName::Equals(candidate.name, name); });
 
 			return member != actor.definedMembers.end() ? member->offset : 0;
 		};
@@ -586,7 +589,7 @@ namespace
 			if (!object.IsA(actorClass))
 				continue;
 
-			if (!object.NameString().starts_with("Default__"))
+			if (!EngineName::StartsWith(object.NameString(), "Default__"))
 				actors.push_back(objectAddress);
 			else if (defaultActors.size() < sampledActorCount)
 				defaultActors.push_back(objectAddress);
@@ -595,7 +598,8 @@ namespace
 		if (actors.empty())
 			actors = std::move(defaultActors);
 
-		const auto rootMember = std::ranges::find(actor.definedMembers, std::string("RootComponent"), &Reflection::Member::name);
+		const auto rootMember = std::ranges::find_if(actor.definedMembers, [](const Reflection::Member& member)
+		                                             { return EngineName::Equals(member.name, "RootComponent"); });
 		const int rootOffset = rootMember != actor.definedMembers.end() ? rootMember->offset : -1;
 
 		const auto isComponentOf = [&](const uint64_t candidate, const uint64_t owner)
@@ -681,7 +685,7 @@ namespace
 		}
 
 		const bool hasOwnedComponents = std::ranges::any_of(actor->definedMembers, [](const Reflection::Member& member)
-		                                                    { return member.name == "OwnedComponents"; });
+		                                                    { return EngineName::Equals(member.name, "OwnedComponents"); });
 
 		if (hasOwnedComponents)
 			return;
@@ -746,7 +750,8 @@ namespace PackageGenerator
 		if (!CacheNames(engine, objectAddresses, progress))
 			return false;
 
-		const bool usesLowercaseStruct = !engine.FindClass("Struct").has_value() && engine.FindClass("struct").has_value();
+		const auto structClass = engine.FindClass("Struct");
+		const bool usesLowercaseStruct = structClass && structClass->NameString() == "struct";
 		const std::string_view structClassName = usesLowercaseStruct ? "struct" : "Struct";
 
 		Logger::Log(LogLevel::Debug, "ENGINECORE", "reading overriding structs....");
@@ -836,7 +841,7 @@ namespace PackageGenerator
 					{
 						Logger::Log(LogLevel::Debug, "CORE", "%s %s is predefined!", naming, cppName.c_str());
 
-						if (overriding->second.cppName == cppName)
+						if (EngineName::Equals(overriding->second.cppName, cppName))
 						{
 							overriding->second.memoryAddress = object.Address();
 							structures.push_back(overriding->second);

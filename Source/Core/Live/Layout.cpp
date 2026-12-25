@@ -1,5 +1,6 @@
 #include "Core/Live/Layout.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Live/Containers.hpp"
 #include "Core/Reflection/BasicTypes.hpp"
 
@@ -155,7 +156,8 @@ const Reflection::Member* Live::Layout::FindMember(const Reflection::Struct* str
 
 	const auto findIn = [&memberName](const Reflection::Struct* owner) -> const Reflection::Member*
 	{
-		const auto member = std::ranges::find(owner->definedMembers, memberName, &Reflection::Member::name);
+		const auto member = std::ranges::find_if(owner->definedMembers, [&memberName](const Reflection::Member& candidate)
+		                                         { return EngineName::Equals(candidate.name, memberName); });
 		return member != owner->definedMembers.end() ? &*member : nullptr;
 	};
 

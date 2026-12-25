@@ -1,5 +1,6 @@
 #include "Core/Dump/TypeResolver.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Base/Logger.hpp"
 #include "Core/Objects/UClass.hpp"
 #include "Core/Properties/ArrayProperty.hpp"
@@ -434,9 +435,9 @@ namespace TypeResolver
 		std::string prefix;
 		const auto pathName = object.PathName();
 
-		if (pathName == objectPathName)
+		if (EngineName::Equals(pathName, objectPathName))
 			prefix = "U";
-		else if (pathName == actorPathName)
+		else if (EngineName::Equals(pathName, actorPathName))
 			prefix = "A";
 		else
 		{
@@ -445,15 +446,15 @@ namespace TypeResolver
 			for (int depth = 0; structure && depth < maximumSuperDepth; depth++)
 			{
 				const auto superName = structure.NameString();
-				const auto superPathName = superName == "Actor" || superName == "Object" ? structure.PathName() : std::string();
+				const auto superPathName = EngineName::Equals(superName, "Actor") || EngineName::Equals(superName, "Object") ? structure.PathName() : std::string();
 
-				if (superPathName == actorPathName)
+				if (EngineName::Equals(superPathName, actorPathName))
 				{
 					prefix = "A";
 					break;
 				}
 
-				if (superPathName == objectPathName)
+				if (EngineName::Equals(superPathName, objectPathName))
 				{
 					prefix = "U";
 					break;

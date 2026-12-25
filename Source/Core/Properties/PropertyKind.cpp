@@ -1,5 +1,7 @@
 #include "Core/Properties/PropertyKind.hpp"
 
+#include "Core/Base/EngineName.hpp"
+
 #include <array>
 #include <utility>
 
@@ -48,7 +50,7 @@ PropertyKind PropertyKindFromClassName(const std::string_view className)
 {
 	for (const auto& [name, kind] : classNameKinds)
 	{
-		if (name == className)
+		if (EngineName::Equals(name, className))
 			return kind;
 	}
 

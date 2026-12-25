@@ -48,6 +48,14 @@ namespace MDKRuntime
 			return state;
 		}
 
+		inline bool IsSameName(const std::string_view left, const std::string_view right)
+		{
+			const auto fold = [](const char character)
+			{ return character >= 'A' && character <= 'Z' ? static_cast<char>(character - 'A' + 'a') : character; };
+
+			return std::ranges::equal(left, right, {}, fold, fold);
+		}
+
 		inline uint64_t ReadPointer(const uint64_t address)
 		{
 			return Memory::Read<uint64_t>(address);
@@ -518,7 +526,7 @@ namespace MDKRuntime
 
 		for (int depth = 0; currentClass && depth < Detail::maximumSuperDepth; depth++)
 		{
-			if (Detail::ClassName(currentClass) == className)
+			if (Detail::IsSameName(Detail::ClassName(currentClass), className))
 				return true;
 
 			currentClass = SuperOf(currentClass);
@@ -534,10 +542,10 @@ namespace MDKRuntime
 
 		for (const uint64_t object : Objects())
 		{
-			if (!object || NameOf(object) != objectName)
+			if (!object || !Detail::IsSameName(NameOf(object), objectName))
 				continue;
 
-			if (PathName(object) == pathName)
+			if (Detail::IsSameName(PathName(object), pathName))
 				return object;
 		}
 
@@ -561,7 +569,7 @@ namespace MDKRuntime
 
 			const uint64_t objectClass = ClassOf(object);
 
-			if (objectClass && Detail::ClassName(objectClass) == className)
+			if (objectClass && Detail::IsSameName(Detail::ClassName(objectClass), className))
 				matches.push_back(object);
 		}
 
@@ -627,7 +635,7 @@ namespace MDKRuntime
 
 		for (const uint64_t world : FindObjectsOfClass("World"))
 		{
-			if (NameOf(world).starts_with("Default__"))
+			if (Detail::IsSameName(NameOf(world).substr(0, 9), "Default__"))
 				continue;
 
 			if constexpr (MDKLayout::worldLevelCollectionsOffset < 0)

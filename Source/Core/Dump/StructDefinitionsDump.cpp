@@ -1,5 +1,6 @@
 #include "Core/Dump/StructDefinitionsDump.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Base/Logger.hpp"
 
 #include <fstream>
@@ -20,7 +21,7 @@ namespace
 		file << "{" << BoolText(type.clickable) << ", PropertyKind::" << PropertyKindName(type.kind) << ", \"" << type.name << "\"";
 	}
 
-	void WriteStructs(std::ofstream& file, const std::unordered_map<std::string, Reflection::Struct>& structures)
+	void WriteStructs(std::ofstream& file, const EngineName::Map<Reflection::Struct>& structures)
 	{
 		for (const auto& structure : structures | std::views::values)
 		{
@@ -92,7 +93,7 @@ namespace StructDefinitionsDump
 		file << "/// overrideStructs\n\n";
 		WriteStructs(file, database.OverridingStructs());
 
-		std::unordered_map<std::string, Reflection::Struct> customStructs;
+		EngineName::Map<Reflection::Struct> customStructs;
 
 		for (const auto& structure : database.CustomStructs())
 			customStructs.try_emplace(structure.fullName, structure);

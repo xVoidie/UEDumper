@@ -1,5 +1,6 @@
 #include "Core/Export/SdkGenerator.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Base/Logger.hpp"
 #include "Core/Engine/Engine.hpp"
 #include "Core/Export/BasicType.hpp"
@@ -540,7 +541,7 @@ namespace SdkGenerator
 				std::unordered_set<std::string> usedFunctionNames(memberNames.begin(), memberNames.end());
 				usedFunctionNames.insert(Identifier::Sanitize(structure.cppName));
 
-				if (structure.fullName == ObjectClassPath)
+				if (EngineName::Equals(structure.fullName, ObjectClassPath))
 				{
 					for (const auto* runtimeName : { "ObjectCount", "ObjectAt", "FindObjectByPath", "FindObject", "GetName", "GetPathName", "IsA", "ProcessEvent" })
 						usedFunctionNames.insert(runtimeName);
@@ -627,7 +628,7 @@ namespace SdkGenerator
 				if (classPlan == classPlans.end())
 					return;
 
-				if (structure.fullName == ObjectClassPath)
+				if (EngineName::Equals(structure.fullName, ObjectClassPath))
 					stream << ObjectRuntimeDeclarations;
 
 				if (classPlan->second.hasStaticClass)

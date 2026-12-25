@@ -1,5 +1,6 @@
 #include "Core/Reflection/Database.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Base/Logger.hpp"
 #include "Core/Reflection/BasicTypes.hpp"
 
@@ -57,9 +58,12 @@ namespace Reflection
 
 	const TypeInfo* Database::FindType(const std::string& cppName) const
 	{
-		const auto found = typeInfos.find(cppName);
+		if (const auto found = typeInfos.find(cppName); found != typeInfos.end())
+			return &found->second;
 
-		return found != typeInfos.end() ? &found->second : nullptr;
+		const auto found = typeInfosByEngineName.find(cppName);
+
+		return found != typeInfosByEngineName.end() ? &found->second : nullptr;
 	}
 
 	int Database::ContainerSize() const
@@ -75,13 +79,13 @@ namespace Reflection
 		{
 			for (auto& structure : package.structs)
 			{
-				if (structure.fullName == fullName)
+				if (EngineName::Equals(structure.fullName, fullName))
 					return &structure;
 			}
 
 			for (auto& structure : package.classes)
 			{
-				if (structure.fullName == fullName)
+				if (EngineName::Equals(structure.fullName, fullName))
 					return &structure;
 			}
 		}
@@ -322,7 +326,7 @@ namespace Reflection
 
 			if (superStruct->maxSize < members[firstOwned].offset)
 			{
-				if (superStruct->maxSize == 0 && superStruct->fullName == objectStructFullName)
+				if (superStruct->maxSize == 0 && EngineName::Equals(superStruct->fullName, objectStructFullName))
 					Logger::Log(LogLevel::Error, "ENGINECORE", "%s maxSize is zero! SDK for %s may not work correctly!", superStruct->fullName.c_str(), structure.fullName.c_str());
 
 				addUnknownMember(superStruct->maxSize, members[firstOwned].offset, 8);
@@ -393,6 +397,7 @@ namespace Reflection
 	void Database::Finish()
 	{
 		typeInfos.clear();
+		typeInfosByEngineName.clear();
 
 		for (auto& package : packages)
 		{
@@ -442,6 +447,7 @@ namespace Reflection
 					info.kind = structure.isClass ? TypeKind::Class : TypeKind::Struct;
 					info.structure = &structure;
 					typeInfos.try_emplace(structure.cppName, info);
+					typeInfosByEngineName.try_emplace(structure.cppName, info);
 
 					package.combinedStructsAndClasses.push_back(&structure);
 
@@ -479,6 +485,7 @@ namespace Reflection
 				info.kind = TypeKind::Enum;
 				info.enumeration = &enumeration;
 				typeInfos.try_emplace(enumeration.cppName, info);
+				typeInfosByEngineName.try_emplace(enumeration.cppName, info);
 			}
 		}
 
@@ -625,7 +632,7 @@ namespace Reflection
 			{
 				for (const auto& member : structure->definedMembers)
 				{
-					if (!member.type.clickable || typeInfos.contains(member.type.name) || std::ranges::find(unknownTypes, member.type.name) != unknownTypes.end())
+					if (!member.type.clickable || FindType(member.type.name) || std::ranges::find(unknownTypes, member.type.name) != unknownTypes.end())
 						continue;
 
 					unknownTypes.push_back(member.type.name);
@@ -638,6 +645,7 @@ namespace Reflection
 	{
 		packages.clear();
 		typeInfos.clear();
+		typeInfosByEngineName.clear();
 		unknownTypes.clear();
 		overridingStructs.clear();
 		customStructs.clear();

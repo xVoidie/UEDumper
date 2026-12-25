@@ -1,5 +1,6 @@
 #include "Core/Objects/UObject.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Objects/UClass.hpp"
 
 #include <vector>
@@ -126,7 +127,7 @@ bool UObject::IsA(const std::string_view className) const
 
 	for (int depth = 0; currentClass && depth < maximumSuperDepth; depth++)
 	{
-		if (currentClass.NameString() == className)
+		if (EngineName::Equals(currentClass.NameString(), className))
 			return true;
 
 		currentClass = currentClass.Super();

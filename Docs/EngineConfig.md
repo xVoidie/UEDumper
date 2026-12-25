@@ -49,7 +49,7 @@ Map = "Names/Game.toml"         # relative to the Configs folder: obfuscated nam
 
 Member offsets (`UObject`, `UStruct`, `UFunction`, `UEnum`, `FField`, the property classes and so on) are computed for the version and match the Win64 shipping layouts of the engine sources from 4.0 to 6.0. With `Version = "Auto"`, the version is read from an engine version string in the game: a branch name (`++UE4+Release-4.27`, `++depot+UE4-Releases+4.10`, `++UE4+4.26-Mordhau`, `++unreal+4.22+UE4-Gunfire`), the full engine version (`4.13.2-0+UE4`, `5.8.3-58210709+++UE5+Release-5.8`, `5.7.4-++UE5+Release-5.7-CL-51494982`, `5.4.4-UE5-CL-0`, `6.0.0-61568780+++Fortnite+Release-44.10`), or on 5.3+ the crash session copy of it, which also covers custom branches (`5.7.4-1479628+pioneer_2.10.x`), and the member offsets are then found on the live objects, so games that changed the engine's layout dump without hand-written offsets. The version itself isn't needed and nothing falls back to it: whether properties are UObjects or FFields is read from the objects, the FName field order and flags from the names, and whether the game is Unreal Engine 4 or 5 from `FVector` (doubles mean 5). A member that can't be found is left unknown and reported, and a name pool or object array layout that can't be detected stops the setup with an error. `[MemberOffsets]` overrides single members and always wins; overridden members, and members the decryption script hooks, aren't searched for.
 
-The search follows known objects and their relations:
+The search follows known objects and their relations. Names are compared without case, as the engine does, because a game can register one with a different spelling first (`GUID` for `Guid`):
 
 | Members | Found from |
 |---|---|

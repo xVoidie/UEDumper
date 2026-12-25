@@ -1,5 +1,6 @@
 #include "Core/Engine/Engine.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Base/Logger.hpp"
 #include "Core/Detection/LayoutDetection.hpp"
 #include "Core/Detection/MemberDetection.hpp"
@@ -244,7 +245,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(
 	{
 		const uint64_t firstNameAddress = objects->ObjectAddress(0) + offsets.object.namePrivate + offsets.name.comparisonIndex;
 
-		if (names->Resolve(process.Read<uint32_t>(firstNameAddress)) != "/Script/CoreUObject")
+		if (!EngineName::Equals(names->Resolve(process.Read<uint32_t>(firstNameAddress)), "/Script/CoreUObject"))
 		{
 			Logger::Log(LogLevel::Info, "DETECTION", "The engine config's layouts don't match the game anymore, detecting them again");
 
@@ -547,7 +548,7 @@ std::vector<UObject> Engine::FindObjectsNamed(const std::string_view name)
 	{
 		const UObject object(this, objectAddress);
 
-		if (objectAddress && object.NameString() == name)
+		if (objectAddress && EngineName::Equals(object.NameString(), name))
 			found.push_back(object);
 	}
 
@@ -561,7 +562,7 @@ std::optional<UObject> Engine::FindObject(const std::string_view fullName)
 
 	for (const auto& object : FindObjectsNamed(name))
 	{
-		if (object.FullName() == fullName)
+		if (EngineName::Equals(object.FullName(), fullName))
 			return object;
 	}
 
@@ -574,10 +575,10 @@ std::optional<UClass> Engine::FindClass(const std::string_view className)
 	{
 		const UObject object(this, objectAddress);
 
-		if (!objectAddress || object.NameString() != className)
+		if (!objectAddress || !EngineName::Equals(object.NameString(), className))
 			continue;
 
-		if (object.Class().NameString() == "Class")
+		if (EngineName::Equals(object.Class().NameString(), "Class"))
 			return object.As<UClass>();
 	}
 

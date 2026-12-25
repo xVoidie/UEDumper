@@ -1,5 +1,6 @@
 #include "Script/GameBindings.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Live/Containers.hpp"
 #include "Core/Objects/UObject.hpp"
 #include "Script/GameTypes.hpp"
@@ -436,7 +437,7 @@ namespace
 			    {
 				    const UObject object(context.engine, objects.ObjectAddress(index));
 
-				    if (!object || object.NameString() != objectName || object.PathName() != pathName)
+				    if (!object || !EngineName::Equals(object.NameString(), objectName) || !EngineName::Equals(object.PathName(), pathName))
 					    continue;
 
 				    if (!object.IsA(GameTypes::ClassName(*structure)))

@@ -1,5 +1,6 @@
 #include "Mcp/McpTools.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Dump/DumpProgress.hpp"
 #include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Dump/NameDump.hpp"
@@ -108,7 +109,8 @@ namespace
 		{
 			for (const auto* structures : { &package.structs, &package.classes })
 			{
-				const auto found = std::ranges::find(*structures, name, &Reflection::Struct::fullName);
+				const auto found = std::ranges::find_if(*structures, [&name](const Reflection::Struct& structure)
+				                                        { return EngineName::Equals(structure.fullName, name); });
 
 				if (found != structures->end())
 					return &*found;
@@ -125,7 +127,8 @@ namespace
 
 		for (const auto& package : database.Packages())
 		{
-			const auto found = std::ranges::find(package.enums, name, &Reflection::Enum::fullName);
+			const auto found = std::ranges::find_if(package.enums, [&name](const Reflection::Enum& enumeration)
+			                                        { return EngineName::Equals(enumeration.fullName, name); });
 
 			if (found != package.enums.end())
 				return &*found;
@@ -144,7 +147,8 @@ namespace
 
 			for (const auto& package : database.Packages())
 			{
-				const auto found = std::ranges::find(package.classes, path, &Reflection::Struct::fullName);
+				const auto found = std::ranges::find_if(package.classes, [&path](const Reflection::Struct& structure)
+				                                        { return EngineName::Equals(structure.fullName, path); });
 
 				if (found != package.classes.end())
 					return &*found;
@@ -630,7 +634,7 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 			    const auto [cached, inserted] = classMatches.try_emplace(objectClass.Address());
 
 			    if (inserted)
-				    cached->second = subclasses ? object.IsA(className) : objectClass.NameString() == className;
+				    cached->second = subclasses ? object.IsA(className) : EngineName::Equals(objectClass.NameString(), className);
 
 			    return cached->second;
 		    };
@@ -643,7 +647,7 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 			        if (!loweredName.empty() && !ContainsLowercase(objectName, loweredName))
 				        return;
 
-			        if (!path.empty() && (!path.ends_with(objectName) || object.PathName() != path))
+			        if (!path.empty() && (!EngineName::EndsWith(path, objectName) || !EngineName::Equals(object.PathName(), path)))
 				        return;
 
 			        if (!className.empty() && !matchesClass(object))

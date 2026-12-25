@@ -6,6 +6,7 @@
 #include <array>
 #include <cstring>
 #include <string>
+#include <string_view>
 
 #ifdef _WIN32
 extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char* moduleName);
@@ -21,6 +22,14 @@ namespace
 	constexpr int maximumNameLength = 4095;
 	constexpr int legacyElementsPerChunk = 0x4000;
 	constexpr int legacyNameLength = 1024;
+
+	bool IsSameName(const std::string_view left, const std::string_view right)
+	{
+		const auto fold = [](const char character)
+		{ return character >= 'A' && character <= 'Z' ? static_cast<char>(character - 'A' + 'a') : character; };
+
+		return std::ranges::equal(left, right, {}, fold, fold);
+	}
 
 #ifdef _WIN32
 	uintptr_t FindModuleBase(const char* moduleName)
@@ -380,10 +389,10 @@ UObject* UObject::FindObjectByPath(const std::string& pathName)
 	for (int32_t index = 0; index < objectCount; index++)
 	{
 		auto* object = ObjectAt(index);
-		if (!object || object->GetName() != objectName)
+		if (!object || !IsSameName(object->GetName(), objectName))
 			continue;
 
-		if (object->GetPathName() == pathName)
+		if (IsSameName(object->GetPathName(), pathName))
 			return object;
 	}
 

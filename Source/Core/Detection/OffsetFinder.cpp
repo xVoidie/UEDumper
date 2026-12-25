@@ -1,5 +1,6 @@
 #include "Core/Detection/OffsetFinder.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Base/Logger.hpp"
 #include "Core/Detection/NamePoolDetection.hpp"
 #include "Core/Detection/ObjectArrayDetection.hpp"
@@ -830,7 +831,7 @@ namespace
 
 	bool IsCoreUObjectName(const std::string& name)
 	{
-		return name == "CoreUObject" || name == "/Script/CoreUObject";
+		return EngineName::Equals(name, "CoreUObject") || EngineName::Equals(name, "/Script/CoreUObject");
 	}
 
 	bool IsNamedCoreUObject(const Process& process, NamePool& names, const uint64_t objectAddress)
@@ -847,7 +848,7 @@ namespace
 				continue;
 
 			const bool packageClass = std::ranges::any_of(objectClassOffsets, [&](const int classOffset)
-			                                              { return ObjectNameAt(process, names, process.Read<uint64_t>(objectAddress + classOffset), nameOffset) == "Package"; });
+			                                              { return EngineName::Equals(ObjectNameAt(process, names, process.Read<uint64_t>(objectAddress + classOffset), nameOffset), "Package"); });
 
 			if (packageClass)
 				return true;
@@ -1405,7 +1406,7 @@ namespace
 
 		engine.ForEachObject([&](const UObject& object)
 		                     {
-			                     if (object.IsA(*worldClass) && !object.NameString().starts_with("Default__"))
+			                     if (object.IsA(*worldClass) && !EngineName::StartsWith(object.NameString(), "Default__"))
 				                     worlds.insert(object.Address()); });
 
 		if (worlds.empty())
@@ -1462,7 +1463,7 @@ namespace
 
 		engine.ForEachObject([&](const UObject& object)
 		                     {
-			                     if (object.IsA(*engineClass) && !object.NameString().starts_with("Default__"))
+			                     if (object.IsA(*engineClass) && !EngineName::StartsWith(object.NameString(), "Default__"))
 				                     engines.insert(object.Address()); });
 
 		if (engines.empty())
@@ -1550,7 +1551,7 @@ namespace
 		                     {
 			                     objects.insert(object.Address());
 
-			                     if (object.IsA(*worldClass) && !object.NameString().starts_with("Default__"))
+			                     if (object.IsA(*worldClass) && !EngineName::StartsWith(object.NameString(), "Default__"))
 				                     worlds.insert(object.Address()); });
 
 		if (worlds.empty())
@@ -1629,7 +1630,7 @@ namespace
 
 		engine.ForEachObject([&](const UObject& object)
 		                     {
-			                     if (!defaultViewport && object.NameString() == "Default__GameViewportClient" && object.Class().NameString() == "GameViewportClient")
+			                     if (!defaultViewport && EngineName::Equals(object.NameString(), "Default__GameViewportClient") && EngineName::Equals(object.Class().NameString(), "GameViewportClient"))
 				                     defaultViewport = object.Address(); });
 
 		if (!defaultViewport)

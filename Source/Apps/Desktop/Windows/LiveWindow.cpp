@@ -6,6 +6,7 @@
 #include "Apps/Desktop/VirtualList.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
 #include "Apps/Desktop/Workspace.hpp"
+#include "Core/Base/EngineName.hpp"
 #include "Core/Base/Logger.hpp"
 #include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Live/LiveMemory.hpp"
@@ -217,13 +218,13 @@ namespace
 	constexpr int objectsPerClockCheck = 64;
 	constexpr auto filterDelay = std::chrono::milliseconds(150);
 
-	const std::set<std::string> genericGraphTargets{ "UObject", "UClass", "UStruct", "UField", "UFunction", "UEnum" };
-	const std::set<std::string> vectorStructs{ "FVector", "FVector2D", "FVector4", "FRotator", "FQuat", "FIntPoint", "FIntVector" };
+	const std::unordered_set<std::string, EngineName::Hash, EngineName::Equal> genericGraphTargets{ "UObject", "UClass", "UStruct", "UField", "UFunction", "UEnum" };
+	const std::unordered_set<std::string, EngineName::Hash, EngineName::Equal> vectorStructs{ "FVector", "FVector2D", "FVector4", "FRotator", "FQuat", "FIntPoint", "FIntVector" };
 
 	std::unique_ptr<Live::ValueReader> reader;
 	std::unique_ptr<Live::LiveMemory> liveMemory;
 	Engine* liveEngine = nullptr;
-	std::unordered_map<std::string, const Reflection::Struct*> structsByPath;
+	EngineName::Map<const Reflection::Struct*> structsByPath;
 	std::unordered_map<uint64_t, std::string> runtimeClassCache;
 	std::unordered_map<const Reflection::Struct*, bool> structEdgeCache;
 	std::set<uint64_t> heldBlocks;
@@ -963,7 +964,7 @@ namespace
 			return;
 		}
 
-		if (structure->cppName == "FLinearColor")
+		if (EngineName::Equals(structure->cppName, "FLinearColor"))
 		{
 			const auto toByte = [](const float channel)
 			{ return static_cast<int>(std::clamp(channel, 0.0f, 1.0f) * 255.0f + 0.5f); };
@@ -2082,7 +2083,7 @@ namespace
 			if (depth == 0)
 				classInfo.name = className;
 
-			if (className == "Field" || className == "Package")
+			if (EngineName::Equals(className, "Field") || EngineName::Equals(className, "Package"))
 				classInfo.holdsInstances = false;
 
 			classInfo.lowercaseChain.push_back(Lowercase(className));
@@ -2185,7 +2186,7 @@ namespace
 					continue;
 
 				const auto objectName = object.NameString();
-				if (objectName.starts_with("Default__"))
+				if (EngineName::StartsWith(objectName, "Default__"))
 					continue;
 
 				std::string fullName = classInfo.name + ' ';

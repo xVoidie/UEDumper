@@ -1,5 +1,6 @@
 #include "Core/Objects/UStruct.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Objects/UClass.hpp"
 
 #include "Core/Properties/FField.hpp"
@@ -85,7 +86,7 @@ std::vector<Property> UStruct::Properties() const
 
 	for (const auto& field : ChildFields())
 	{
-		if (field.Class().NameString().ends_with("Property"))
+		if (EngineName::EndsWith(field.Class().NameString(), "Property"))
 			properties.emplace_back(engine, field.Address(), PropertyFamily::UObjectBased);
 	}
 

@@ -1,5 +1,6 @@
 #include "Core/Detection/MemberDetection.hpp"
 
+#include "Core/Base/EngineName.hpp"
 #include "Core/Detection/PointerValidation.hpp"
 
 #include <algorithm>
@@ -630,7 +631,7 @@ namespace
 			                           {
 				                           const bool isPropertyInstance = PointerValidation::IsPlausiblePointer(objectAddress) && ClassOf(objectAddress) == intPropertyClass;
 
-				                           return isPropertyInstance && !ObjectName(objectAddress).starts_with("Default__"); });
+				                           return isPropertyInstance && !EngineName::StartsWith(ObjectName(objectAddress), "Default__"); });
 		}
 
 		[[nodiscard]] std::string ClassNameOf(const uint64_t objectAddress) const
@@ -754,7 +755,7 @@ namespace
 		{
 			const auto className = ClassNameOf(objectAddress);
 
-			return className.ends_with("Function") || (!fieldBased && className.ends_with("Property"));
+			return EngineName::EndsWith(className, "Function") || (!fieldBased && EngineName::EndsWith(className, "Property"));
 		}
 
 		[[nodiscard]] std::optional<int> FindFieldNext() const
@@ -887,7 +888,7 @@ namespace
 			std::optional<std::pair<int, int>> classLayout;
 
 			const auto namesProperty = [&](const int classOffset, const int nameOffset)
-			{ return FieldClassName(guidField, classOffset, nameOffset).ends_with("Property") && FieldClassName(vectorField, classOffset, nameOffset).ends_with("Property"); };
+			{ return EngineName::EndsWith(FieldClassName(guidField, classOffset, nameOffset), "Property") && EngineName::EndsWith(FieldClassName(vectorField, classOffset, nameOffset), "Property"); };
 
 			if (Hooked("FFieldClass.Name"))
 			{
@@ -1446,7 +1447,7 @@ namespace
 					continue;
 
 				const auto ownerClass = ClassNameOf(objectAddress);
-				if (!ownerClass.ends_with("Class") && ownerClass != "ScriptStruct" && !ownerClass.ends_with("Function"))
+				if (!EngineName::EndsWith(ownerClass, "Class") && !EngineName::Equals(ownerClass, "ScriptStruct") && !EngineName::EndsWith(ownerClass, "Function"))
 					continue;
 
 				uint64_t field = FirstChild(objectAddress);
@@ -1506,15 +1507,15 @@ namespace
 			return found.empty() ? std::nullopt : std::optional(found.front());
 		}
 
-		[[nodiscard]] bool IsClassObject(const uint64_t address) const { return IsObject(address) && ClassNameOf(address).ends_with("Class"); }
+		[[nodiscard]] bool IsClassObject(const uint64_t address) const { return IsObject(address) && EngineName::EndsWith(ClassNameOf(address), "Class"); }
 
-		[[nodiscard]] bool IsFunctionObject(const uint64_t address) const { return IsObject(address) && ClassNameOf(address).ends_with("Function"); }
+		[[nodiscard]] bool IsFunctionObject(const uint64_t address) const { return IsObject(address) && EngineName::EndsWith(ClassNameOf(address), "Function"); }
 
-		[[nodiscard]] bool IsProperty(const uint64_t address) const { return PointerValidation::IsPlausiblePointer(address) && PropertyClassName(address).ends_with("Property"); }
+		[[nodiscard]] bool IsProperty(const uint64_t address) const { return PointerValidation::IsPlausiblePointer(address) && EngineName::EndsWith(PropertyClassName(address), "Property"); }
 
 		[[nodiscard]] bool IsFieldClass(const uint64_t address) const
 		{
-			return PointerValidation::IsPlausiblePointer(address) && !IsObject(address) && MemberName(offsets.fieldClass.name, address).ends_with("Property");
+			return PointerValidation::IsPlausiblePointer(address) && !IsObject(address) && EngineName::EndsWith(MemberName(offsets.fieldClass.name, address), "Property");
 		}
 
 		void MeasureReferenceMembers(PropertyFamilyOffsets& family)
@@ -1679,7 +1680,7 @@ namespace
 		std::vector<uint64_t> sample;
 		std::unordered_map<uint64_t, int32_t> objectIndices;
 		std::unordered_map<uint64_t, std::vector<uint64_t>> ownedObjects;
-		std::unordered_map<std::string, std::vector<uint64_t>> objectsByName;
+		EngineName::Map<std::vector<uint64_t>> objectsByName;
 		std::unordered_map<std::string, std::vector<uint64_t>> propertiesByClass;
 		std::unordered_map<uint64_t, ObjectHeader> headers;
 		std::set<std::string> hookedMembers;
