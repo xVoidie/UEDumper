@@ -1,7 +1,9 @@
 #include "Core/Export/IdaMappingGenerator.hpp"
 
 #include "Core/Base/Logger.hpp"
+#include "Core/Export/BasicType.hpp"
 #include "Core/Objects/UClass.hpp"
+#include "Core/Reflection/BasicTypes.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -32,6 +34,7 @@ namespace IdaMappingGenerator
 		constexpr uint64_t outParameterFlag = 0x100;
 		constexpr uint64_t referenceParameterFlag = 0x8000000;
 		constexpr size_t maximumStringLength = 0xFFFF;
+		constexpr int maximumNameBlocks = 0x2000;
 		constexpr char fieldSeparator = '\x1f';
 		constexpr char parameterSeparator = '\x1e';
 
@@ -89,8 +92,43 @@ namespace IdaMappingGenerator
 			uint32_t count = 0;
 		};
 
+		struct MappedMember
+		{
+			std::string type;
+			std::string name;
+			int offset = 0;
+			int elementSize = 0;
+			int elementCount = 1;
+			bool isPointer = false;
+			uint8_t bitIndex = noBitField;
+		};
+
+		struct LayoutSizes
+		{
+			int pointer = 8;
+			int softObjectPtr = 0;
+			int lazyObjectPtr = 0;
+
+			[[nodiscard]] int Of(const Reflection::Struct& structure) const
+			{
+				if (structure.cppName == "FSoftObjectPtr" || structure.cppName == "TSoftObjectPtr" || structure.cppName == "TSoftClassPtr")
+					return softObjectPtr;
+
+				if (structure.cppName == "TLazyObjectPtr")
+					return lazyObjectPtr;
+
+				return structure.size;
+			}
+		};
+
 		std::pair<std::string, bool> IdaType(const Reflection::FieldType& type)
 		{
+			if (type.name == "TEnumAsByte" && !type.subTypes.empty())
+				return IdaType(type.subTypes.front());
+
+			if (type.name == "T")
+				return { "void", true };
+
 			std::string name = type.name;
 			bool isPointer = type.IsPointer();
 
@@ -101,6 +139,9 @@ namespace IdaMappingGenerator
 			}
 
 			static const std::unordered_map<std::string_view, std::string_view> primitiveTypes{
+				{ "void", "void" },
+				{ "int", "int" },
+				{ "unsigned char", "unsigned __int8" },
 				{ "int8_t", "__int8" },
 				{ "uint8_t", "unsigned __int8" },
 				{ "int16_t", "__int16" },
@@ -132,30 +173,19 @@ namespace IdaMappingGenerator
 			return std::format("_ZN{}{}{}{}Ev", className.size(), className, functionName.size(), functionName);
 		}
 
-		std::pair<std::string, bool> SignatureType(const Reflection::FieldType& type)
-		{
-			auto text = type.ToCpp(false);
-			const bool isPointer = text.ends_with('*');
-
-			std::erase(text, '*');
-			std::erase(text, '&');
-
-			return { text, isPointer };
-		}
-
 		std::string FallbackSignature(const Reflection::Function& function)
 		{
-			const auto [returnType, returnIsPointer] = SignatureType(function.returnType);
+			const auto [returnType, returnIsPointer] = IdaType(function.returnType);
 			const bool isStatic = function.flags & staticFunctionFlag;
 
 			std::string signature = std::format("{}{}{}{}{}", returnType, fieldSeparator, returnIsPointer ? 1 : 0, fieldSeparator, isStatic ? 1 : 0);
 
 			for (const auto& parameter : function.parameters)
 			{
-				const auto [parameterType, typeIsPointer] = SignatureType(parameter.type);
+				const auto [parameterType, typeIsPointer] = IdaType(parameter.type);
 				const bool isReference = parameter.propertyFlags & (outParameterFlag | referenceParameterFlag);
 
-				signature += std::format("{}{}{}{}{}{}{}1", parameterSeparator, parameterType, fieldSeparator, parameter.name, fieldSeparator, typeIsPointer || isReference ? 1 : 0, fieldSeparator);
+				signature += std::format("{}{}{}{}{}{}{}{}", parameterSeparator, parameterType, fieldSeparator, parameter.name, fieldSeparator, typeIsPointer || isReference ? 1 : 0, fieldSeparator, std::max(parameter.arrayDim, 1));
 			}
 
 			return signature;
@@ -181,48 +211,151 @@ namespace IdaMappingGenerator
 			section.count++;
 		}
 
-		void WriteStruct(Section& section, StringTable& strings, const Reflection::Struct& structure)
+		void WriteLayout(Section& section, StringTable& strings, const std::string& name, const std::string& superName, const int size, const std::vector<MappedMember>& members)
+		{
+			section.writer.Write(strings.Add(name));
+			section.writer.Write(superName.empty() ? invalidStringOffset : strings.Add(superName));
+			section.writer.Write(static_cast<int32_t>(size));
+			section.writer.Write(int32_t{ 0 });
+			section.writer.Write(static_cast<int32_t>(members.size()));
+
+			for (const auto& member : members)
+			{
+				section.writer.Write(strings.Add(member.type));
+				section.writer.Write(strings.Add(member.name));
+				section.writer.Write(static_cast<int32_t>(member.offset));
+				section.writer.Write(static_cast<int32_t>(member.elementSize));
+				section.writer.Write(static_cast<int32_t>(member.elementCount));
+				section.writer.Write(static_cast<uint8_t>(member.isPointer ? 1 : 0));
+				section.writer.Write(member.bitIndex);
+			}
+
+			section.count++;
+		}
+
+		MappedMember MapMember(const Reflection::Member& member, const int localOffset, const int pointerSize)
+		{
+			const auto [typeName, typeIsPointer] = IdaType(member.type);
+
+			MappedMember mapped;
+			mapped.type = typeName;
+			mapped.name = member.name.substr(0, member.name.find('['));
+			mapped.offset = localOffset;
+			mapped.elementSize = member.size;
+
+			if (member.isBit)
+			{
+				mapped.bitIndex = static_cast<uint8_t>(member.bitOffset & 0xFF);
+				return mapped;
+			}
+
+			if (member.arrayDim > 1 && member.size % member.arrayDim == 0)
+			{
+				mapped.elementCount = member.arrayDim;
+				mapped.elementSize = member.size / member.arrayDim;
+			}
+
+			mapped.isPointer = typeIsPointer && mapped.elementSize == pointerSize;
+
+			const int basicSize = Reflection::BasicTypes::Size(member.type.name);
+			const bool holdsSeveralValues = basicSize > 0 && mapped.elementSize > basicSize && mapped.elementSize % basicSize == 0;
+
+			if (!mapped.isPointer && holdsSeveralValues)
+			{
+				mapped.elementCount *= mapped.elementSize / basicSize;
+				mapped.elementSize = basicSize;
+			}
+
+			return mapped;
+		}
+
+		void WriteStruct(Section& section, StringTable& strings, const Reflection::Struct& structure, const LayoutSizes& sizes)
 		{
 			if (structure.cppName.empty())
 				return;
 
 			const auto* super = structure.supers.empty() ? nullptr : structure.supers.front();
-			const int superSize = super ? super->size : 0;
-			const int baseSize = superSize > 0 && superSize <= structure.size ? superSize : 0;
-			const int localSize = structure.size - baseSize;
+			const int structureSize = sizes.Of(structure);
+			const int superSize = super ? sizes.Of(*super) : 0;
+			const int baseSize = superSize > 0 && superSize <= structureSize ? superSize : 0;
+			const int localSize = structureSize - baseSize;
 
-			std::vector<std::pair<const Reflection::Member*, int>> members;
+			std::vector<const Reflection::Member*> sortedMembers;
 
 			for (const auto& member : structure.definedMembers)
+				sortedMembers.push_back(&member);
+
+			std::ranges::stable_sort(sortedMembers, {}, &Reflection::Member::offset);
+
+			std::vector<MappedMember> members;
+			int occupiedEnd = 0;
+
+			for (const auto* memberEntry : sortedMembers)
 			{
+				const auto& member = *memberEntry;
 				const int localOffset = member.offset - baseSize;
 
 				const bool fits = localOffset >= 0 && localOffset <= localSize && member.size >= 0 && member.size <= localSize - localOffset;
 
-				if (!member.missed && !member.name.empty() && fits)
-					members.emplace_back(&member, localOffset);
+				if (member.missed || member.name.empty() || !fits || localOffset < occupiedEnd)
+					continue;
+
+				members.push_back(MapMember(member, localOffset, sizes.pointer));
+
+				if (!member.isBit)
+					occupiedEnd = localOffset + member.size;
 			}
 
-			section.writer.Write(strings.Add(structure.cppName));
-			section.writer.Write(super ? strings.Add(super->cppName) : invalidStringOffset);
-			section.writer.Write(static_cast<int32_t>(localSize));
-			section.writer.Write(int32_t{ 0 });
-			section.writer.Write(static_cast<int32_t>(members.size()));
+			WriteLayout(section, strings, structure.cppName, super ? super->cppName : std::string(), localSize, members);
+		}
 
-			for (const auto& [member, localOffset] : members)
+		void WriteObjectArrayStructs(Section& section, StringTable& strings, const ObjectArrayLayout& layout, const int pointerSize)
+		{
+			const MappedMember object = layout.packedItems ? MappedMember{ "unsigned __int64", "PackedObject", 0, 8 } :
+			                                                 MappedMember{ "struct UObject", "Object", layout.objectPointerOffset, pointerSize, 1, true };
+
+			WriteLayout(section, strings, "FUObjectItem", {}, layout.itemStride, { object });
+
+			const int chunkCount = layout.inlineChunks ? std::max((layout.numElementsOffset - layout.objectsOffset) / pointerSize, 1) : 1;
+			const bool pointsToChunks = layout.chunked && !layout.inlineChunks;
+
+			std::vector<MappedMember> members{
+				{ pointsToChunks ? "struct FUObjectItem*" : "struct FUObjectItem", "Objects", layout.objectsOffset, pointerSize, chunkCount, true },
+			};
+
+			const auto addCount = [&members](const std::string& name, const int offset)
 			{
-				const auto [typeName, isPointer] = IdaType(member->type);
+				const bool isTaken = std::ranges::any_of(members, [offset](const MappedMember& member)
+				                                         { return offset < member.offset + member.elementSize * member.elementCount && member.offset < offset + 4; });
 
-				section.writer.Write(strings.Add(typeName));
-				section.writer.Write(strings.Add(member->name));
-				section.writer.Write(static_cast<int32_t>(localOffset));
-				section.writer.Write(static_cast<int32_t>(member->size));
-				section.writer.Write(int32_t{ 1 });
-				section.writer.Write(static_cast<uint8_t>(isPointer ? 1 : 0));
-				section.writer.Write(member->isBit ? static_cast<uint8_t>(member->bitOffset & 0xFF) : noBitField);
+				if (offset >= 0 && !isTaken)
+					members.push_back({ "int", name, offset, 4 });
+			};
+
+			addCount("NumElements", layout.numElementsOffset);
+			addCount("MaxElements", layout.maxElementsOffset);
+
+			if (layout.chunked)
+			{
+				addCount("NumChunks", layout.numChunksOffset);
+				addCount("MaxChunks", layout.maxChunksOffset);
 			}
 
-			section.count++;
+			int arraySize = 0;
+
+			for (const auto& member : members)
+				arraySize = std::max(arraySize, member.offset + member.elementSize * member.elementCount);
+
+			arraySize = (arraySize + pointerSize - 1) / pointerSize * pointerSize;
+
+			WriteLayout(section, strings, "TUObjectArray", {}, arraySize, members);
+		}
+
+		void WriteNamePoolStruct(Section& section, StringTable& strings, const NamePoolLayout& layout, const int pointerSize)
+		{
+			const MappedMember blocks{ "void", "Blocks", layout.blocksOffset, pointerSize, maximumNameBlocks, true };
+
+			WriteLayout(section, strings, "FNamePool", {}, layout.blocksOffset + pointerSize * maximumNameBlocks, { blocks });
 		}
 
 		void WriteGlobal(Section& section, StringTable& strings, const EngineConfig& config, const std::string& name, const std::string& type, const std::string& symbol, const uint64_t imageSize)
@@ -300,7 +433,9 @@ namespace IdaMappingGenerator
 		{
 			for (const auto& function : structure.functions)
 			{
-				if (function.cppName.empty() || function.binaryOffset == 0 || function.binaryOffset >= imageSize)
+				const bool isNative = function.functionFlags.contains("Native");
+
+				if (function.cppName.empty() || !isNative || function.binaryOffset == 0 || function.binaryOffset >= imageSize)
 					continue;
 
 				section.writer.Write(strings.Add(MangledName(structure.cppName, "exec" + function.cppName)));
@@ -360,9 +495,12 @@ namespace IdaMappingGenerator
 			return false;
 		}
 
+		constexpr int pointerSize = 8;
 		const uint64_t imageSize = engine ? std::min<uint64_t>(engine->GetProcess().MainModule().size, maximumRva) : maximumRva;
 
 		progress.Begin(static_cast<int64_t>(database.Packages().size() * 2 + 1));
+
+		const LayoutSizes sizes{ pointerSize, BasicType::SoftObjectPtrSize(database), BasicType::LazyObjectPtrSize(database) };
 
 		StringTable strings;
 		Section enums;
@@ -370,6 +508,11 @@ namespace IdaMappingGenerator
 		Section globals;
 		Section vtables;
 		Section execFunctions;
+
+		WriteObjectArrayStructs(structs, strings, config.objectArray, pointerSize);
+
+		if (config.namePool.kind == NamePoolKind::Pool)
+			WriteNamePoolStruct(structs, strings, config.namePool, pointerSize);
 
 		for (const auto& package : database.Packages())
 		{
@@ -379,7 +522,7 @@ namespace IdaMappingGenerator
 				WriteEnum(enums, strings, enumeration);
 
 			for (const auto& structure : package.structs)
-				WriteStruct(structs, strings, structure);
+				WriteStruct(structs, strings, structure, sizes);
 		}
 
 		for (const auto& package : database.Packages())
@@ -388,7 +531,7 @@ namespace IdaMappingGenerator
 
 			for (const auto& structure : package.classes)
 			{
-				WriteStruct(structs, strings, structure);
+				WriteStruct(structs, strings, structure, sizes);
 				WriteExecFunctions(execFunctions, strings, structure, imageSize);
 			}
 		}
@@ -401,7 +544,7 @@ namespace IdaMappingGenerator
 		WriteGlobal(globals, strings, config, "GNames", namesType, "GNames", imageSize);
 		WriteGlobal(globals, strings, config, "GWorld", "UWorld*", "GWorld", imageSize);
 		WriteGlobal(globals, strings, config, "GEngine", "UEngine*", "GEngine", imageSize);
-		WriteGlobal(globals, strings, config, "WorldSignificanceManagers", "FScriptMap", "FSignificanceManagerModule::WorldSignificanceManagers", imageSize);
+		WriteGlobal(globals, strings, config, "WorldSignificanceManagers", "TMap", "FSignificanceManagerModule::WorldSignificanceManagers", imageSize);
 		WriteGlobal(globals, strings, config, "ProcessEvent", std::string(processEventType), "UObject::ProcessEvent", imageSize);
 
 		if (engine)
