@@ -1,12 +1,12 @@
-<h1 align="left">UEDumper Remake - Unreal Engine Dumper<br /><img src="Resources/UEDumper.png?raw=true" alt="Logo" height="250px" align="right" /></h1>
+<h1 align="left">UEDumper - Unreal Engine Dumper<br /><img src="Resources/UEDumper.png?raw=true" alt="Logo" height="250px" align="right" /></h1>
 
 <p align="left">
-  <img src="https://img.shields.io/github/license/Dumpspace-Remakes/UEDumper-Remake" alt="License">
-  <img src="https://img.shields.io/github/stars/Dumpspace-Remakes/UEDumper-Remake" alt="Stars">
-  <img src="https://img.shields.io/github/forks/Dumpspace-Remakes/UEDumper-Remake" alt="Forks">
-  <img src="https://komarev.com/ghpvc/?username=UEDumper-Remake&label=Views" alt="Views">
+  <img src="https://img.shields.io/github/license/Spuckwaffel/UEDumper" alt="License">
+  <img src="https://img.shields.io/github/stars/Spuckwaffel/UEDumper" alt="Stars">
+  <img src="https://img.shields.io/github/forks/Spuckwaffel/UEDumper" alt="Forks">
+  <img src="https://komarev.com/ghpvc/?username=UEDumper&label=Views" alt="Views">
 </p>
-<p>UEDumper Remake is an all-in-one dumper for Unreal Engine 4.0 to 6.0 on Windows and Linux. Its live editor shows the dumped types at runtime and can modify the game's memory. It is a rewrite of <a href="https://github.com/Spuckwaffel/UEDumper">UEDumper</a> by Spuckwaffel.</p>
+<p>UEDumper is an all-in-one dumper for Unreal Engine 4.0 to 6.0 on Windows and Linux. Its live editor shows the dumped types at runtime and can modify the game's memory. Version 2 is a full rewrite of the original <a href="https://github.com/Spuckwaffel/UEDumper">UEDumper</a> by Spuckwaffel.</p>
 <p><a href="#features">Features</a> &bull; 
   <a href="#getting-started">Getting Started</a> &bull; 
   <a href="#support-for-your-game">Your Game</a> &bull; 
