@@ -293,6 +293,12 @@ namespace
 				return std::nullopt;
 			}
 
+			const auto* existing = config.FindOffset(name);
+			const bool keepsSignature = existing && !existing->signature.empty() && text == OffsetText(existing);
+
+			if (keepsSignature)
+				*offset = *existing;
+
 			offset->module = std::move(module);
 			offset->ignored = ignored;
 			offsets.push_back(std::move(*offset));

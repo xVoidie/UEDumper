@@ -23,6 +23,8 @@ Signature = "48 8B 05 ? ? ? ? 48 8B 0C C8"
 Resolve = "relative"      # rip-relative: match + DisplacementOffset, then + InstructionSize
 DisplacementOffset = 3
 InstructionSize = 7
+Add = 0x10                # optional: added to the address the signature leads to, also with Resolve = "direct"
+Sub = 0x0                 # optional: subtracted from it
 
 [Offsets.GWorld]
 Ignore = true             # never searched for, e.g. when the game encrypts it; Find offsets skips it too

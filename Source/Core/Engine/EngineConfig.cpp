@@ -36,6 +36,8 @@ namespace
 		offset.signature = table["Signature"].value_or(std::string());
 		offset.displacementOffset = table["DisplacementOffset"].value_or(offset.displacementOffset);
 		offset.instructionSize = table["InstructionSize"].value_or(offset.instructionSize);
+		offset.add = table["Add"].value_or(int64_t{ 0 });
+		offset.sub = table["Sub"].value_or(int64_t{ 0 });
 		offset.ignored = table["Ignore"].value_or(false);
 
 		const auto resolve = table["Resolve"].value_or(std::string("relative"));
@@ -288,6 +290,12 @@ std::string EngineConfig::ToToml() const
 			offsetTable.insert("Resolve", offset.resolve == OffsetResolve::Relative ? "relative" : "direct");
 			offsetTable.insert("DisplacementOffset", offset.displacementOffset);
 			offsetTable.insert("InstructionSize", offset.instructionSize);
+
+			if (offset.add)
+				offsetTable.insert("Add", HexValue(offset.add));
+
+			if (offset.sub)
+				offsetTable.insert("Sub", HexValue(offset.sub));
 		}
 
 		if (offset.ignored)

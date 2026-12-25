@@ -43,6 +43,8 @@ struct OffsetLocation
 	OffsetResolve resolve = OffsetResolve::Relative;
 	int displacementOffset = 3;
 	int instructionSize = 7;
+	int64_t add = 0;
+	int64_t sub = 0;
 	bool ignored = false;
 
 	[[nodiscard]] bool IsSet() const { return rva != 0 || !signature.empty(); }

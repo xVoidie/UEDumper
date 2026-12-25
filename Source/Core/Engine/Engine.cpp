@@ -63,10 +63,11 @@ std::optional<uint64_t> Engine::ResolveOffset(const Process& process, const Offs
 		return std::nullopt;
 	}
 
-	if (offset.resolve == OffsetResolve::Direct)
-		return match;
+	const auto address = offset.resolve == OffsetResolve::Direct ? match : scanner.FollowRelative(*match, offset.displacementOffset, offset.instructionSize);
+	if (!address)
+		return std::nullopt;
 
-	return scanner.FollowRelative(*match, offset.displacementOffset, offset.instructionSize);
+	return *address + offset.add - offset.sub;
 }
 
 uint64_t Engine::ResolveRva(const EngineConfig& config, const Process* process, const std::string& offsetName)

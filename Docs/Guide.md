@@ -73,7 +73,7 @@ DisplacementOffset = 3
 InstructionSize = 7
 ```
 
-`DisplacementOffset` is where the `?` bytes start, and `InstructionSize` is the length of the whole instruction. [FindSignature.lua](../Examples/Lua/FindSignature.lua) shows how many matches a signature has and where they lead. You want one match, or several leading to the same global. It needs a working dump, so use it to replace RVAs with signatures.
+`DisplacementOffset` is where the `?` bytes start, and `InstructionSize` is the length of the whole instruction. If the address you get is a little before or after the one you need, move it with `Add = 0x10` or `Sub = 0x10`. Changing the signature in the dialog sets all of these back to their defaults. [FindSignature.lua](../Examples/Lua/FindSignature.lua) shows how many matches a signature has and where they lead. You want one match, or several leading to the same global. It needs a working dump, so use it to replace RVAs with signatures.
 
 If only a few members are wrong, override them under **Member offsets**. See [ManualOffsets.toml](../Examples/Configs/ManualOffsets.toml).
 
