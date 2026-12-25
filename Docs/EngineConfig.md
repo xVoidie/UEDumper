@@ -186,7 +186,7 @@ With `AutoDetect` on, the name and object array layouts are read from the game i
 - **Object array:** a `TArray<UObject*>` (4.0 to 4.7), chunks stored inline (4.8 to 4.10), a flat array with the counts after the array pointer (4.11 to 4.19) or in front of it, and chunked arrays (4.20 and later, with the counts reordered in 5.8). Also detected: the `FUObjectItem` stride (8 for bare `UObject*` arrays, 16 in 4.11 and 4.12), where the `UObject*` sits, and packed items.
 
 ## Obfuscated names
-Some games replace the names of properties, functions and parameters in the name pool with hashes; FragPunk turns `PlayerState` into `24516F6F1`. Class, struct and enum names stay readable. `[Names] Map` points to a TOML file of `"obfuscated" = "real"` pairs, and every name read from the name pool is replaced with its real name, so dumps, generated files, the live editor and member detection all see the real names.
+Some games replace the names of properties, functions and parameters in the name pool with hashes; FragPunk turns `PlayerState` into `24516F6F1`. Class, struct and enum names stay readable. `[Names] Map` points to a TOML file of `"obfuscated" = "real"` pairs, and every name read from the name pool is replaced with its real name, so dumps, generated files, the live editor and member detection all see the real names. When the file is missing, for example after downloading a config from Dumpspace, a warning is logged and the names stay obfuscated.
 
 `map-names` on the [command line](CommandLine.md) builds that file from an older dump of the same game that still has the real names, given as its Dumpspace files:
 

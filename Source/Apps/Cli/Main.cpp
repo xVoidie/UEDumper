@@ -558,6 +558,9 @@ download-config:
 
 			config = std::move(*loaded);
 			std::printf("Loaded %s\n", configPath.string().c_str());
+
+			if (!config.nameMap.empty() && !config.nameMapEntries)
+				std::fprintf(stderr, "Warning: the name map %s doesn't exist, so obfuscated names stay as they are.\n", config.nameMap.c_str());
 		}
 
 		if (options.engineVersion && config.version != *options.engineVersion)

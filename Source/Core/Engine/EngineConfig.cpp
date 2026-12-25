@@ -1,10 +1,13 @@
 #include "Core/Engine/EngineConfig.hpp"
 
+#include "Core/Base/Logger.hpp"
+
 #include <toml++/toml.hpp>
 
 #include <format>
 #include <fstream>
 #include <sstream>
+#include <system_error>
 
 namespace
 {
@@ -213,9 +216,18 @@ std::expected<EngineConfig, std::string> EngineConfig::Load(const std::filesyste
 	if (!config || config->nameMap.empty())
 		return config;
 
-	const std::filesystem::path mapPath(config->nameMap);
+	const std::filesystem::path mapSetting(config->nameMap);
+	const auto mapPath = mapSetting.is_absolute() ? mapSetting : path.parent_path() / mapSetting;
 
-	auto names = NameMapFile::Load(mapPath.is_absolute() ? mapPath : path.parent_path() / mapPath);
+	std::error_code errorCode;
+
+	if (std::filesystem::status(mapPath, errorCode).type() == std::filesystem::file_type::not_found)
+	{
+		Logger::Log(LogLevel::Warning, "CONFIG", "The name map %s doesn't exist, so obfuscated names stay as they are", mapPath.string().c_str());
+		return config;
+	}
+
+	auto names = NameMapFile::Load(mapPath);
 	if (!names)
 		return std::unexpected(names.error());
 
