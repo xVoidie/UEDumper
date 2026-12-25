@@ -1191,7 +1191,7 @@ namespace SdkGenerator
 
 			stream << "\tnamespace Name\n\t{\n";
 			stream << std::format("\t\tinline constexpr int ComparisonIndex = {};\n", hex(memberOffsets.name.comparisonIndex));
-			stream << std::format("\t\tinline constexpr int Number = {};\n", hex(memberOffsets.name.number));
+			stream << std::format("\t\tinline constexpr int Number = {};\n", hex(memberOffsets.name.DecodedNumberOffset()));
 			stream << std::format("\t\tinline constexpr int DisplayIndex = {};\n", hex(memberOffsets.name.displayIndex));
 			stream << std::format("\t\tinline constexpr int Size = {};\n", memberOffsets.name.record.size);
 			stream << "\t}\n\n";

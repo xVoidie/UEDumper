@@ -158,13 +158,14 @@ Hooks run in their own Lua state with the `Process` functions, `Bits`, `Hex` and
 ### Decryption in the MDK and the internal SDK
 When the config has a decryption script, generating the MDK or the internal SDK translates it to C++, into `Runtime/Decryption.hpp` (MDK) or `SDK/Decryption.h` (internal SDK, which reads memory directly). The translation fails the MDK with the line and the reason when the script uses something outside this subset:
 
-- Integers are 64-bit with Lua's wrap-around, shift, comparison, `//` and `%` rules; booleans; tables of integers indexed by integers (`{}`, `{1, 2}`, `t[k]`, `t[k] = v`, `t[k] = nil`, `t[k] == nil`). No floats, strings, `/`, `^`, `..` or `#`.
+- Integers are 64-bit with Lua's wrap-around, shift, comparison, `//` and `%` rules; booleans; tables of integers or of strings, indexed by integers (`{}`, `{1, 2}`, `t[k]`, `t[k] = v`, `t[k] = nil`, `t[k] == nil`, `#t`). No floats, `/` or `^`.
+- Strings with `#`, `..`, `==`, `byte` (one byte at a time), `sub`, `len`, `string.char` and `table.concat`. A table that starts empty holds strings when it is passed to `table.concat`, and integers otherwise.
 - `if`, `while`, numeric `for` with a constant step, `do`, `break`, `return` with several values, and `a and b or c` as a conditional value. Conditions have to be booleans.
-- Functions are defined at the top of the script, take integers, and can't call themselves. Hooks are assigned at the top as `Decrypt["Name"] = function(...)`. `Find` and `Exec` hooks are left out; only the dumper runs them.
+- Functions are defined at the top of the script, take integers or strings, and can't call themselves. Hooks are assigned at the top as `Decrypt["Name"] = function(...)`. `Find` and `Exec` hooks are left out; only the dumper runs them.
 - `Process.Base`, `Process.Read*` (integer reads), the `Bits` functions except `Pshufb`, `math.min` and `math.max`. `Log` and `print` calls are dropped.
 - Top-level constants become `constexpr`; other top-level code runs once in `MDKDecryption::Initialize()`.
 
-`GNames.Resolve` and `FName.Entry` work on strings and can't be translated; decrypt names with `FName.Character` instead. The members the MDK reads (`UObject.ClassPrivate`, FName members and any other hooked member) carry their decrypt function, so `Get` returns decrypted values.
+`GNames.Resolve` can't be translated; decrypt names with `FName.Entry` or `FName.Character` instead. The members the MDK reads (`UObject.ClassPrivate`, FName members and any other hooked member) carry their decrypt function, so `Get` returns decrypted values.
 
 The MDK also gets `Runtime/Runtime.hpp` (`MDKRuntime`), which reads GObjects and GNames through the same hooks: `Initialize`, `ObjectCount`, `ObjectAt`, `Objects`, `ResolveName`, `NameOf`, `PathName`, `FullName`, `ClassOf`, `OuterOf`, `IsA`, `FindObject(path)`, `FindObject<T>(path)`, `FindObjectsOfClass` and `FindWorld`. `FindWorld` uses GWorld when it is set, and otherwise searches GObjects for a `World` whose `LevelCollections` holds levels, for games that encrypt GWorld. The MDK test program uses it when neither `--gworld` nor `--world` is given.
 

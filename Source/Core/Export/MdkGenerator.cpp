@@ -60,7 +60,7 @@ namespace MdkGenerator
 			{
 				if (hook.starts_with("FName."))
 				{
-					memberDecryption.hasNameHooks = memberDecryption.hasNameHooks || hook != "FName.Header" && hook != "FName.Character";
+					memberDecryption.hasNameHooks = memberDecryption.hasNameHooks || hook != "FName.Header" && hook != "FName.Character" && hook != "FName.Entry";
 					continue;
 				}
 
@@ -440,7 +440,7 @@ namespace MdkGenerator
 
 			stream << std::format("\tconstexpr int nameSize = {};\n", offsets.name.record.size);
 			stream << std::format("\tconstexpr int nameComparisonIndexOffset = {};\n", offsets.name.comparisonIndex);
-			stream << std::format("\tconstexpr int nameNumberOffset = {};\n", offsets.name.number);
+			stream << std::format("\tconstexpr int nameNumberOffset = {};\n", offsets.name.DecodedNumberOffset());
 			stream << std::format("\tconstexpr int nameDisplayIndexOffset = {};\n\n", offsets.name.displayIndex);
 
 			stream << std::format("\tconstexpr int objectClassOffset = {};\n", hex(offsets.object.classPrivate));

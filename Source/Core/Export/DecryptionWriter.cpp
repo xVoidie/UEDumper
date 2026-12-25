@@ -9,6 +9,7 @@
 #include <iterator>
 #include <set>
 #include <system_error>
+#include <tuple>
 #include <utility>
 
 namespace DecryptionWriter
@@ -140,35 +141,91 @@ namespace DecryptionWriter
 		return static_cast<uint64_t>(static_cast<int64_t>(Memory::Read<T>(address)));
 	}
 
-	class Table
+	template <typename Element>
+	class BasicTable
 	{
 	public:
-		Table() = default;
+		BasicTable() = default;
 
-		Table(const std::initializer_list<uint64_t> values)
+		BasicTable(const std::initializer_list<Element> values)
 		{
 			uint64_t key = 1;
 
-			for (const auto value : values)
+			for (const auto& value : values)
 				entries[key++] = value;
 		}
 
-		[[nodiscard]] uint64_t Get(const uint64_t key) const
+		[[nodiscard]] Element Get(const uint64_t key) const
 		{
 			const auto found = entries.find(key);
 
-			return found == entries.end() ? 0 : found->second;
+			return found == entries.end() ? Element{} : found->second;
 		}
 
 		[[nodiscard]] bool Has(const uint64_t key) const { return entries.contains(key); }
 
-		void Set(const uint64_t key, const uint64_t value) { entries[key] = value; }
+		[[nodiscard]] uint64_t Length() const
+		{
+			uint64_t length = entries.size();
+
+			while (length > 0 && !Has(length))
+				length--;
+
+			return length;
+		}
+
+		void Set(const uint64_t key, Element value) { entries[key] = std::move(value); }
 
 		void Erase(const uint64_t key) { entries.erase(key); }
 
 	private:
-		std::unordered_map<uint64_t, uint64_t> entries;
+		std::unordered_map<uint64_t, Element> entries;
 	};
+
+	using Table = BasicTable<uint64_t>;
+
+	using TextTable = BasicTable<std::string>;
+
+	inline uint64_t TextPosition(const std::string& text, const uint64_t position)
+	{
+		return Signed(position) < 0 ? position + text.size() + 1 : position;
+	}
+
+	inline uint64_t TextByte(const std::string& text, const uint64_t position)
+	{
+		const uint64_t index = TextPosition(text, position) - 1;
+
+		return index < text.size() ? static_cast<uint8_t>(text[index]) : 0;
+	}
+
+	inline std::string TextPart(const std::string& text, const uint64_t first, const uint64_t last)
+	{
+		const int64_t begin = std::max<int64_t>(Signed(TextPosition(text, first)), 1);
+		const int64_t end = std::min<int64_t>(Signed(TextPosition(text, last)), static_cast<int64_t>(text.size()));
+
+		return begin > end ? std::string() : text.substr(static_cast<size_t>(begin - 1), static_cast<size_t>(end - begin + 1));
+	}
+
+	inline std::string TextCharacters(const std::initializer_list<uint64_t> characters)
+	{
+		std::string text;
+
+		for (const auto character : characters)
+			text += static_cast<char>(character);
+
+		return text;
+	}
+
+	inline std::string JoinText(const TextTable& parts, const std::string& separator)
+	{
+		const uint64_t length = parts.Length();
+		std::string text;
+
+		for (uint64_t index = 1; index <= length; index++)
+			text += (index > 1 ? separator : std::string()) + parts.Get(index);
+
+		return text;
+	}
 )";
 
 		void WriteValueFunction(std::ostream& stream, const std::string& apiName, const std::string& body)
@@ -210,7 +267,7 @@ namespace DecryptionWriter
 
 		stream << "#pragma once\n\n";
 		stream << target.includes;
-		stream << "#include <bit>\n#include <cstdint>\n#include <initializer_list>\n#include <tuple>\n#include <unordered_map>\n\n";
+		stream << "#include <algorithm>\n#include <bit>\n#include <cstdint>\n#include <initializer_list>\n#include <string>\n#include <tuple>\n#include <unordered_map>\n#include <utility>\n\n";
 
 		stream << "namespace " << target.namespaceName << "\n{\n"
 		       << target.memoryAccess << DecryptionHelpers << "}\n\n";
@@ -235,30 +292,35 @@ namespace DecryptionWriter
 		stream << (hasHook(Decryption::characterHookName) ? std::format("\t\treturn Script::{}(character, position, length, wide);\n", HookFunctionName(Decryption::characterHookName)) : "\t\treturn character;\n");
 		stream << "\t}\n";
 
+		stream << "\n\tinline std::string FNameEntry(std::string bytes, [[maybe_unused]] const uint64_t index)\n\t{\n";
+		stream << (hasHook(Decryption::nameEntryHook) ? std::format("\t\treturn Script::{}(std::move(bytes), index);\n", HookFunctionName(Decryption::nameEntryHook)) : "\t\treturn bytes;\n");
+		stream << "\t}\n";
+
 		std::string fieldCode;
 
-		const std::pair<std::string_view, int> nameFields[] = {
-			{ "FName.ComparisonIndex", offsets.name.comparisonIndex },
-			{ "FName.Number", offsets.name.number },
-			{ "FName.DisplayIndex", offsets.name.displayIndex },
+		const std::tuple<std::string_view, int, int> nameFields[] = {
+			{ "FName.ComparisonIndex", offsets.name.comparisonIndex, offsets.name.comparisonIndex },
+			{ "FName.Number", offsets.name.number, offsets.name.DecodedNumberOffset() },
+			{ "FName.DisplayIndex", offsets.name.displayIndex, offsets.name.displayIndex },
 		};
 
-		for (const auto& [fieldName, fieldOffset] : nameFields)
+		for (const auto& [fieldName, fieldOffset, decodedOffset] : nameFields)
 		{
 			if (!hasHook(fieldName) || fieldOffset < 0)
 				continue;
 
-			if (fieldOffset + 4 > 8)
+			if (fieldOffset + 4 > 8 || decodedOffset + 4 > 8)
 			{
 				Logger::Log(LogLevel::Warning, "MDK GEN", "%s is outside the first 8 bytes of FName and isn't decrypted in the MDK", std::string(fieldName).c_str());
 				continue;
 			}
 
 			const int shift = fieldOffset * 8;
+			const int decodedShift = decodedOffset * 8;
 
 			fieldCode += "\n";
-			fieldCode += std::format("\t\tconst uint64_t {0}Field = Script::{1}((record >> {2}) & 0xFFFFFFFF, address + {3}) & 0xFFFFFFFF;\n", ApiName(fieldName), HookFunctionName(fieldName), shift, fieldOffset);
-			fieldCode += std::format("\t\trecord = (record & ~(0xFFFFFFFFull << {0})) | ({1}Field << {0});\n", shift, ApiName(fieldName));
+			fieldCode += std::format("\t\tconst uint64_t {0}Field = Script::{1}((value >> {2}) & 0xFFFFFFFF, address + {3}) & 0xFFFFFFFF;\n", ApiName(fieldName), HookFunctionName(fieldName), shift, fieldOffset);
+			fieldCode += std::format("\t\trecord = (record & ~(0xFFFFFFFFull << {0})) | ({1}Field << {0});\n", decodedShift, ApiName(fieldName));
 		}
 
 		if (fieldCode.empty())

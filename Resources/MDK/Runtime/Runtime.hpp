@@ -164,7 +164,7 @@ namespace MDKRuntime
 			std::string bytes(static_cast<size_t>(length) * (isWide ? sizeof(char16_t) : sizeof(char)), '\0');
 			Memory::Read(entry + sizeof(header), bytes.data(), bytes.size());
 
-			bytes = DecryptCharacters(std::move(bytes), isWide);
+			bytes = MDKDecryption::FNameEntry(DecryptCharacters(std::move(bytes), isWide), index);
 
 			if (!isWide)
 				return bytes;
@@ -212,7 +212,7 @@ namespace MDKRuntime
 			std::string name(legacyNameLength, '\0');
 			Memory::Read(entry + MDKLayout::legacyNameOffset, name.data(), name.size());
 
-			name = DecryptCharacters(std::move(name), false);
+			name = MDKDecryption::FNameEntry(DecryptCharacters(std::move(name), false), index);
 			name.resize(strnlen(name.data(), name.size()));
 
 			return name;
@@ -422,16 +422,14 @@ namespace MDKRuntime
 
 	inline NameValue ReadName(const uint64_t address, uint64_t (*decrypt)(uint64_t, uint64_t) = &MDKDecryption::FNameRecord)
 	{
-		std::array<uint8_t, MDKLayout::nameSize> bytes{};
-		Memory::Read(address, bytes.data(), bytes.size());
-
-		constexpr size_t decryptedSize = std::min<size_t>(MDKLayout::nameSize, sizeof(uint64_t));
+		std::array<uint8_t, std::max<size_t>(MDKLayout::nameSize, sizeof(uint64_t))> bytes{};
+		Memory::Read(address, bytes.data(), MDKLayout::nameSize);
 
 		uint64_t raw = 0;
-		std::memcpy(&raw, bytes.data(), decryptedSize);
+		std::memcpy(&raw, bytes.data(), sizeof(raw));
 
 		raw = decrypt(raw, address);
-		std::memcpy(bytes.data(), &raw, decryptedSize);
+		std::memcpy(bytes.data(), &raw, sizeof(raw));
 
 		return DecodeName(bytes.data());
 	}

@@ -260,15 +260,15 @@ namespace
 			return {};
 
 		std::string bytes(reinterpret_cast<const char*>(entry + sizeof(header)), static_cast<size_t>(length) * (isWide ? sizeof(char16_t) : sizeof(char)));
-		bytes = DecryptCharacters(std::move(bytes), isWide);
+		bytes = SDKDecryption::FNameEntry(DecryptCharacters(std::move(bytes), isWide), index);
 
 		if (!isWide)
 			return bytes;
 
-		std::u16string wideName(static_cast<size_t>(length), u'\0');
-		std::memcpy(wideName.data(), bytes.data(), bytes.size());
+		std::u16string wideName(bytes.size() / sizeof(char16_t), u'\0');
+		std::memcpy(wideName.data(), bytes.data(), wideName.size() * sizeof(char16_t));
 
-		return ReadWideName(wideName.data(), length);
+		return ReadWideName(wideName.data(), static_cast<int>(wideName.size()));
 	}
 
 	std::string ReadLegacyName(const uint32_t index)
@@ -301,7 +301,7 @@ namespace
 			return {};
 
 		std::string name(reinterpret_cast<const char*>(entry + LegacyNameOffset), legacyNameLength);
-		name = DecryptCharacters(std::move(name), false);
+		name = SDKDecryption::FNameEntry(DecryptCharacters(std::move(name), false), index);
 		name.resize(strnlen(name.data(), name.size()));
 
 		return name;
@@ -311,16 +311,16 @@ namespace
 	{
 		SDKDecryption::Initialize();
 
-		std::array<uint8_t, Offsets::Name::Size> bytes{};
-		std::memcpy(bytes.data(), reinterpret_cast<const void*>(address), bytes.size());
+		constexpr size_t nameSize = Offsets::Name::Size;
 
-		constexpr size_t decryptedSize = bytes.size() < sizeof(uint64_t) ? bytes.size() : sizeof(uint64_t);
+		std::array<uint8_t, (nameSize > sizeof(uint64_t) ? nameSize : sizeof(uint64_t))> bytes{};
+		std::memcpy(bytes.data(), reinterpret_cast<const void*>(address), nameSize);
 
 		uint64_t raw = 0;
-		std::memcpy(&raw, bytes.data(), decryptedSize);
+		std::memcpy(&raw, bytes.data(), sizeof(raw));
 
 		raw = decrypt(raw, address);
-		std::memcpy(bytes.data(), &raw, decryptedSize);
+		std::memcpy(bytes.data(), &raw, sizeof(raw));
 
 		constexpr bool isPool = Offsets::NamePool::PoolKind == Offsets::NamePool::Kind::Pool;
 		constexpr bool usesDisplayIndex = !isPool && Offsets::Name::DisplayIndex >= 0;
