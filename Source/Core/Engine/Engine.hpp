@@ -84,6 +84,8 @@ public:
 
 	[[nodiscard]] std::vector<UObject> FindObjectsNamed(std::string_view name);
 
+	[[nodiscard]] bool HasCorePackage();
+
 	[[nodiscard]] std::optional<UObject> FindObject(std::string_view fullName);
 
 	[[nodiscard]] std::optional<UClass> FindClass(std::string_view className);

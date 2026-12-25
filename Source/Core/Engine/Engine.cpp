@@ -242,19 +242,6 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(
 	std::optional<NamePool> names;
 	names.emplace(process, *gNames, config.namePool, config.features.casePreservingName, decryption.get(), config.nameMapEntries);
 
-	if (reuseDetection)
-	{
-		const uint64_t firstNameAddress = objects->ObjectAddress(0) + offsets.object.namePrivate + offsets.name.comparisonIndex;
-
-		if (!EngineName::Equals(names->Resolve(process.Read<uint32_t>(firstNameAddress)), "/Script/CoreUObject"))
-		{
-			Logger::Log(LogLevel::Info, "DETECTION", "The engine config's layouts don't match the game anymore, detecting them again");
-
-			config.detectionDone = false;
-			return Create(process, std::move(config), std::move(decryption));
-		}
-	}
-
 	std::map<std::string, int> measuredMembers;
 	std::vector<std::string> notFoundMembers;
 	std::set<std::string> skippedMembers;
@@ -403,6 +390,14 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(
 		}
 
 		engine->decryption = std::move(decryption);
+	}
+
+	if (reuseDetection && !engine->HasCorePackage())
+	{
+		Logger::Log(LogLevel::Info, "DETECTION", "The engine config's layouts don't match the game anymore, detecting them again");
+
+		engine->config.detectionDone = false;
+		return Create(process, std::move(engine->config), std::move(engine->decryption));
 	}
 
 	engine->detectionSummary = std::move(detectionSummary);
@@ -554,6 +549,15 @@ std::vector<UObject> Engine::FindObjectsNamed(const std::string_view name)
 	}
 
 	return found;
+}
+
+bool Engine::HasCorePackage()
+{
+	constexpr std::string_view corePackageName = "/Script/CoreUObject";
+
+	const auto firstName = names.ToString(ReadName(objects.ObjectAddress(0), offsets.object.namePrivate));
+
+	return EngineName::Equals(firstName, corePackageName) || !FindObjectsNamed(corePackageName).empty();
 }
 
 std::optional<UObject> Engine::FindObject(const std::string_view fullName)
