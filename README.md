@@ -148,6 +148,8 @@ build.bat debug                 # Windows with MSVC
 ```
 
 <p><code>build.sh --fetch-deps</code> builds the pinned SDL3, FreeType and zlib instead of the installed ones. The output goes to <code>Output/&lt;Platform&gt;/&lt;Configuration&gt;/</code>. The interface files are embedded into <code>UEDumper</code>, so the executable runs on its own.</p>
+<h2>Releases</h2>
+<p>Pushing a tag such as <code>v2.0.0-beta.1</code>, or running the <em>Release</em> workflow under Actions with a new tag, builds the Linux and Windows versions and puts them on the Releases page as a pre-release. The workflow only runs while the repository is private; remove that check in <code>.github/workflows/release.yml</code> before a public release.</p>
 <h2>Contributing</h2>
 <p>Contributions are welcome. Please keep pull requests focused, follow the existing code style and don't rewrite large parts of the code base.</p>
 <p>&nbsp;</p>
