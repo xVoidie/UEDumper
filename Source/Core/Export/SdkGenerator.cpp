@@ -412,9 +412,13 @@ namespace SdkGenerator
 				std::unordered_set<std::string> names;
 
 				for (const auto* super : structure.supers)
-					names.insert_range(EmittedMemberNames(*super));
+				{
+					const auto superNames = EmittedMemberNames(*super);
+					names.insert(superNames.begin(), superNames.end());
+				}
 
-				names.insert_range(EmittedMemberNames(structure));
+				const auto ownNames = EmittedMemberNames(structure);
+				names.insert(ownNames.begin(), ownNames.end());
 
 				return names;
 			}

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <format>
+#include <functional>
 
 namespace Reflection
 {
@@ -520,7 +521,7 @@ namespace Reflection
 
 		for (auto& package : packages)
 		{
-			const auto resolveType = [this, &package](this const auto& self, FieldType& type, const bool isSubType, const bool insideSignature) -> void
+			const std::function<void(FieldType&, bool, bool)> resolveType = [this, &package, &resolveType](FieldType& type, const bool isSubType, const bool insideSignature)
 			{
 				const auto* info = type.clickable ? FindType(type.name) : nullptr;
 
@@ -537,7 +538,7 @@ namespace Reflection
 				}
 
 				for (auto& subType : type.subTypes)
-					self(subType, true, insideSignature || type.IsDelegate());
+					resolveType(subType, true, insideSignature || type.IsDelegate());
 			};
 
 			for (auto* structure : package.combinedStructsAndClasses)
