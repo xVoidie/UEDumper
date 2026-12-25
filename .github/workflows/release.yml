@@ -66,19 +66,19 @@ jobs:
             cp -r README.md LICENSE Docs Examples "Packages/$folder"
           done
 
-          memProcFSFolder="MemProcFSProvider-$TAG-windows-x64"
+          dmaFolder="UEDumper-DMA-Provider-$TAG-windows-x64"
           memhvFolder="MemhvProvider-$TAG-windows-x64"
 
-          mkdir -p "Packages/$memProcFSFolder" "Packages/$memhvFolder"
+          mkdir -p "Packages/$dmaFolder" "Packages/$memhvFolder"
 
-          cp Providers/MemProcFS/MemProcFSProvider.exe Providers/MemProcFS/README.md "Packages/$memProcFSFolder"
+          cp Providers/DMA/UEDumper-DMA-Provider.exe Providers/DMA/README.md "Packages/$dmaFolder"
           x86_64-w64-mingw32-strip -o "Packages/$memhvFolder/MemhvProvider.exe" Output/Cache/providers/MemhvProvider.exe
           cp Providers/Memhv/README.md LICENSE "Packages/$memhvFolder"
 
           cd Packages
           tar -czf "$linuxFolder.tar.gz" "$linuxFolder"
           zip -qr "$windowsFolder.zip" "$windowsFolder"
-          zip -qr "$memProcFSFolder.zip" "$memProcFSFolder"
+          zip -qr "$dmaFolder.zip" "$dmaFolder"
           zip -qr "$memhvFolder.zip" "$memhvFolder"
 
       - name: Publish the release
