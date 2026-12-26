@@ -7,84 +7,42 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag, such as v2.0.0-beta.2
+        description: Release tag, such as v2.0.0-beta.3 or v2.0.0
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
 
 jobs:
-  release:
-    if: github.repository == 'Dumpspace-Remakes/UEDumper' && github.event.repository.private
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ inputs.tag || github.ref_name }}
+
+  publish:
+    name: Publish
+    needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 10
+    permissions:
+      contents: write
 
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Install the build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build g++-14 g++-mingw-w64-x86-64-posix pkg-config zip \
-            libcurl4-openssl-dev libdbus-1-dev libdecor-0-dev libdrm-dev libegl-dev libgbm-dev libgl-dev libudev-dev \
-            libwayland-dev libx11-dev libxcursor-dev libxext-dev libxfixes-dev libxi-dev libxkbcommon-dev libxrandr-dev \
-            libxss-dev libxtst-dev wayland-protocols
-
-      - name: Build for Linux
-        env:
-          CC: gcc-14
-          CXX: g++-14
-          LDFLAGS: -static-libstdc++ -static-libgcc
-        run: ./build.sh release --fetch-deps
-
-      - name: Build for Windows
-        run: ./build.sh release --windows
-
-      - name: Build the memhv provider
-        run: |
-          cmake -S Examples/MemoryProvider/Cpp -B Output/Cache/providers -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE="$PWD/CMake/Toolchains/MinGW-x86_64.cmake"
-          cmake --build Output/Cache/providers --target MemhvProvider
-
-      - name: Pack the archives
-        env:
-          TAG: ${{ inputs.tag || github.ref_name }}
-        run: |
-          linuxFolder="UEDumper-$TAG-linux-x64"
-          windowsFolder="UEDumper-$TAG-windows-x64"
-
-          mkdir -p "Packages/$linuxFolder" "Packages/$windowsFolder"
-
-          cp Output/Linux/Release/UEDumper Output/Linux/Release/UEDumperCLI "Packages/$linuxFolder"
-          cp Output/Windows/Release/UEDumper.exe Output/Windows/Release/UEDumperCLI.exe "Packages/$windowsFolder"
-
-          for folder in "$linuxFolder" "$windowsFolder"; do
-            cp -r README.md LICENSE Docs Examples "Packages/$folder"
-          done
-
-          dmaFolder="UEDumper-DMA-Provider-$TAG-windows-x64"
-          memhvFolder="MemhvProvider-$TAG-windows-x64"
-
-          mkdir -p "Packages/$dmaFolder" "Packages/$memhvFolder"
-
-          cp Providers/DMA/UEDumper-DMA-Provider.exe Providers/DMA/README.md "Packages/$dmaFolder"
-          x86_64-w64-mingw32-strip -o "Packages/$memhvFolder/MemhvProvider.exe" Output/Cache/providers/MemhvProvider.exe
-          cp Providers/Memhv/README.md LICENSE "Packages/$memhvFolder"
-
-          cd Packages
-          tar -czf "$linuxFolder.tar.gz" "$linuxFolder"
-          zip -qr "$windowsFolder.zip" "$windowsFolder"
-          zip -qr "$dmaFolder.zip" "$dmaFolder"
-          zip -qr "$memhvFolder.zip" "$memhvFolder"
+      - uses: actions/download-artifact@v4
+        with:
+          path: Packages
+          merge-multiple: true
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          gh release create "$TAG" Packages/*.tar.gz Packages/*.zip \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "UEDumper $TAG" --prerelease --generate-notes
+          options=()
+          [[ "$TAG" == *-* ]] && options+=(--prerelease)
+
+          gh release create "$TAG" Packages/* \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "UEDumper $TAG" --generate-notes "${options[@]}"
