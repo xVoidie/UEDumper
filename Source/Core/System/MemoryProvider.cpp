@@ -792,6 +792,14 @@ bool MemoryProvider::Read(const uint32_t processId, const uint64_t address, void
 	if (size == 0)
 		return true;
 
+	constexpr uint64_t unmappedStart = ~(readAheadSize - 1);
+
+	if (address >= unmappedStart || size > unmappedStart - address)
+	{
+		std::memset(buffer, 0, size);
+		return false;
+	}
+
 	std::lock_guard lock(mutex);
 
 	auto* bytes = static_cast<std::byte*>(buffer);

@@ -136,7 +136,7 @@ bool Process::Read(const uint64_t address, void* buffer, const size_t size) cons
 {
 	const auto cache = readCache.load(std::memory_order_acquire);
 
-	if (!cache || size == 0 || size > cacheLineSize * 2)
+	if (!cache || size == 0 || size > cacheLineSize * 2 || address + size < address)
 		return ReadDirect(address, buffer, size);
 
 	auto* output = static_cast<uint8_t*>(buffer);
