@@ -21,6 +21,11 @@ concurrency:
 
 env:
   VERSION: ${{ inputs.version || format('build-{0}', github.run_number) }}
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_COMPILERCHECK: content
+  CCACHE_MAXSIZE: 500M
 
 jobs:
   linux:
@@ -30,16 +35,23 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install the build tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build g++-14 pkg-config \
+            ccache cmake ninja-build g++-14 pkg-config \
             libcurl4-openssl-dev libdbus-1-dev libdecor-0-dev libdrm-dev libegl-dev libgbm-dev libgl-dev libudev-dev \
             libwayland-dev libx11-dev libxcursor-dev libxext-dev libxfixes-dev libxi-dev libxkbcommon-dev libxrandr-dev \
             libxss-dev libxtst-dev wayland-protocols
+
+      - name: Restore the compiler cache
+        uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-linux-${{ github.sha }}
+          restore-keys: ccache-linux-
 
       - name: Build
         env:
@@ -47,6 +59,9 @@ jobs:
           CXX: g++-14
           LDFLAGS: -static-libstdc++ -static-libgcc
         run: ./build.sh release --fetch-deps
+
+      - name: Show how much the cache was used
+        run: ccache --show-stats
 
       - name: Pack
         run: |
@@ -58,7 +73,7 @@ jobs:
 
           tar -C Packages -czf "Packages/$folder.tar.gz" "$folder"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: Packages/*.tar.gz
@@ -73,12 +88,19 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install the build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build g++-mingw-w64-x86-64-posix zip
+          sudo apt-get install -y --no-install-recommends ccache cmake ninja-build g++-mingw-w64-x86-64-posix zip
+
+      - name: Restore the compiler cache
+        uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-windows-${{ github.sha }}
+          restore-keys: ccache-windows-
 
       - name: Build
         run: ./build.sh release --windows
@@ -88,6 +110,9 @@ jobs:
           cmake -S Examples/MemoryProvider/Cpp -B Output/Cache/providers -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="$PWD/CMake/Toolchains/MinGW-x86_64.cmake"
           cmake --build Output/Cache/providers --target MemhvProvider
+
+      - name: Show how much the cache was used
+        run: ccache --show-stats
 
       - name: Pack
         run: |
@@ -108,7 +133,7 @@ jobs:
             zip -qr "$package.zip" "$package"
           done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: Packages/*.zip
