@@ -2,7 +2,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Backend.hpp"
@@ -101,6 +103,16 @@ static void serveClient(SocketHandle clientSocket)
 
 int main(int argumentCount, char** arguments)
 {
+	const std::span<char* const> allArguments(arguments, static_cast<std::size_t>(argumentCount));
+	const auto separator = std::ranges::find(allArguments, std::string_view("--"), [](const char* argument)
+	                                         { return std::string_view(argument); });
+
+	std::span<char* const> backendOptions;
+	if (separator != allArguments.end())
+		backendOptions = { separator + 1, allArguments.end() };
+
+	argumentCount = static_cast<int>(separator - allArguments.begin());
+
 	std::string host = "127.0.0.1";
 	int port = 7878;
 
@@ -124,12 +136,9 @@ int main(int argumentCount, char** arguments)
 
 	if (port <= 0 || port > 65535)
 	{
-		std::fprintf(stderr, "usage: %s [host] [port] | [host:port] | [port]\n", arguments[0]);
+		std::fprintf(stderr, "usage: %s [host] [port] | [host:port] | [port] [-- provider options]\n", arguments[0]);
 		return 1;
 	}
-
-	if (!Backend::initialize())
-		return 1;
 
 #ifdef _WIN32
 	WSADATA winsockData;
@@ -160,6 +169,9 @@ int main(int argumentCount, char** arguments)
 		std::fprintf(stderr, "cannot listen on %s:%d\n", host.c_str(), port);
 		return 1;
 	}
+
+	if (!Backend::initialize(backendOptions))
+		return 1;
 
 	std::printf("Memory provider listening on %s:%d\n", host.c_str(), port);
 	std::fflush(stdout);

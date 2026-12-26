@@ -1,5 +1,6 @@
 #include "Backend.hpp"
 
+#include <cstdio>
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -140,8 +141,14 @@ Backend::~Backend()
 	detach();
 }
 
-bool Backend::initialize()
+bool Backend::initialize(std::span<char* const> options)
 {
+	if (!options.empty())
+	{
+		std::fputs("this provider has no options\n", stderr);
+		return false;
+	}
+
 	return true;
 }
 
@@ -281,17 +288,20 @@ std::vector<RegionEntry> Backend::regions() const
 	return readMaps(attachedProcessId);
 }
 
-bool Backend::read(std::uint64_t address, std::span<std::uint8_t> destination) const
+void Backend::readBatch(std::span<ReadRequest> requests) const
 {
-	if (destination.empty())
-		return true;
+	for (ReadRequest& request : requests)
+	{
+		const std::span<std::uint8_t> destination = request.destination;
+		const auto size = static_cast<ssize_t>(destination.size());
 
-	iovec localVector = { destination.data(), destination.size() };
-	iovec remoteVector = { reinterpret_cast<void*>(address), destination.size() };
-	if (process_vm_readv(static_cast<pid_t>(attachedProcessId), &localVector, 1, &remoteVector, 1, 0) == static_cast<ssize_t>(destination.size()))
-		return true;
+		iovec localVector = { destination.data(), destination.size() };
+		iovec remoteVector = { reinterpret_cast<void*>(request.address), destination.size() };
 
-	return pread(memoryFile, destination.data(), destination.size(), static_cast<off_t>(address)) == static_cast<ssize_t>(destination.size());
+		request.ok = destination.empty() ||
+		             process_vm_readv(static_cast<pid_t>(attachedProcessId), &localVector, 1, &remoteVector, 1, 0) == size ||
+		             pread(memoryFile, destination.data(), destination.size(), static_cast<off_t>(request.address)) == size;
+	}
 }
 
 bool Backend::write(std::uint64_t address, std::span<const std::uint8_t> source) const

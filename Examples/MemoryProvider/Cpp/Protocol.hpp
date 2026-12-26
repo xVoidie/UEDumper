@@ -12,6 +12,7 @@ constexpr std::uint32_t CapabilityModules = 1;
 constexpr std::uint32_t CapabilityRegions = 2;
 constexpr std::uint32_t CapabilityWrite = 4;
 constexpr std::uint32_t MaxReadEntrySize = 16 * 1024 * 1024;
+constexpr std::size_t MaxResponseSize = 1024 * 1024 * 1024;
 
 enum class Opcode : std::uint8_t
 {
@@ -45,7 +46,6 @@ public:
 	void writeU32(std::uint32_t value);
 	void writeU64(std::uint64_t value);
 	void writeString(const std::string& text);
-	std::uint8_t* reserve(std::size_t count);
 
 	std::vector<std::uint8_t> bytes;
 };

@@ -44,6 +44,13 @@ struct AttachResult
 	ModuleEntry mainModule;
 };
 
+struct ReadRequest
+{
+	std::uint64_t address = 0;
+	std::span<std::uint8_t> destination;
+	bool ok = false;
+};
+
 class Backend
 {
 public:
@@ -52,7 +59,7 @@ public:
 	Backend(const Backend&) = delete;
 	Backend& operator=(const Backend&) = delete;
 
-	static bool initialize();
+	static bool initialize(std::span<char* const> options);
 	static bool canWrite();
 	static std::vector<ProcessEntry> listProcesses();
 
@@ -62,7 +69,7 @@ public:
 
 	std::vector<ModuleEntry> modules() const;
 	std::vector<RegionEntry> regions() const;
-	bool read(std::uint64_t address, std::span<std::uint8_t> destination) const;
+	void readBatch(std::span<ReadRequest> requests) const;
 	bool write(std::uint64_t address, std::span<const std::uint8_t> source) const;
 
 private:

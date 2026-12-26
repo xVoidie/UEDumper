@@ -73,13 +73,6 @@ void ResponseWriter::writeString(const std::string& text)
 	bytes.insert(bytes.end(), text.begin(), text.begin() + static_cast<std::ptrdiff_t>(length));
 }
 
-std::uint8_t* ResponseWriter::reserve(std::size_t count)
-{
-	const std::size_t offset = bytes.size();
-	bytes.resize(offset + count);
-	return bytes.data() + offset;
-}
-
 static std::vector<std::uint8_t> statusOnly(Status status)
 {
 	return { static_cast<std::uint8_t>(status) };
@@ -197,33 +190,52 @@ static std::vector<std::uint8_t> handleRead(const Backend& backend, RequestReade
 		return statusOnly(Status::Failed);
 
 	std::vector<ReadEntry> entries;
+	std::size_t responseSize = 1;
+
 	for (std::uint32_t index = 0; index < entryCount; index++)
 	{
 		ReadEntry entry;
 		if (!reader.readU64(entry.address) || !reader.readU32(entry.size) || entry.size > MaxReadEntrySize)
 			return statusOnly(Status::Failed);
 		entries.push_back(entry);
+
+		responseSize += 1 + static_cast<std::size_t>(entry.size);
+		if (responseSize > MaxResponseSize)
+			return statusOnly(Status::Failed);
 	}
 	if (!reader.finished())
 		return statusOnly(Status::Failed);
 	if (!backend.isAttached())
 		return statusOnly(Status::NotFound);
 
-	ResponseWriter writer;
-	writer.writeU8(static_cast<std::uint8_t>(Status::Ok));
+	std::vector<std::uint8_t> response(responseSize);
+	response[0] = static_cast<std::uint8_t>(Status::Ok);
+
+	std::vector<ReadRequest> requests;
+	requests.reserve(entries.size());
+
+	std::uint8_t* destination = response.data() + 1;
 	for (const ReadEntry& entry : entries)
 	{
-		const std::size_t okOffset = writer.bytes.size();
-		writer.writeU8(1);
-		std::uint8_t* destination = writer.reserve(entry.size);
-
-		if (!backend.read(entry.address, std::span<std::uint8_t>(destination, entry.size)))
-		{
-			writer.bytes.resize(okOffset);
-			writer.writeU8(0);
-		}
+		requests.push_back({ entry.address, { destination + 1, entry.size } });
+		destination += 1 + static_cast<std::size_t>(entry.size);
 	}
-	return writer.bytes;
+
+	backend.readBatch(requests);
+
+	std::uint8_t* end = response.data() + 1;
+	for (const ReadRequest& request : requests)
+	{
+		*end++ = request.ok ? 1 : 0;
+		if (!request.ok)
+			continue;
+
+		std::memmove(end, request.destination.data(), request.destination.size());
+		end += request.destination.size();
+	}
+
+	response.resize(static_cast<std::size_t>(end - response.data()));
+	return response;
 }
 
 static std::vector<std::uint8_t> handleWrite(const Backend& backend, RequestReader& reader)

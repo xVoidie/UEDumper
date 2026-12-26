@@ -16,6 +16,24 @@ cmake --build build --config Release
 ./build/MemoryProvider 0.0.0.0:7979   # or: MemoryProvider 0.0.0.0 7979
 ```
 
+## DMA
+
+`BackendMemProcFS.cpp` reads through [MemProcFS](https://github.com/ufrisk/MemProcFS) (`vmm.dll`), for example with an FPGA DMA card. It is Windows only and is built as `UEDumper-DMA-Provider` when `MEMPROCFS_DIR` names a folder with `vmmdll.h`, `leechcore.h` and `vmm.lib`, such as the `includes` folder of the MemProcFS repository:
+
+```bat
+cmake -S Cpp -B build -A x64 -DMEMPROCFS_DIR=C:/MemProcFS/includes
+cmake --build build --config Release
+```
+
+Copy the executable next to `vmm.dll` to run it. Everything after `--` goes to MemProcFS, and the default is `-device fpga -memmap auto`. `--allow-write` after `--` turns writing on.
+
+```bat
+UEDumper-DMA-Provider.exe 7878 -- -device fpga://algo=1 -memmap auto
+UEDumper-DMA-Provider.exe 7878 -- -device C:\Dumps\memory.dmp
+```
+
+Pages that aren't in the game PC's memory can't be read, and the thread count in the process list is always 0.
+
 ## Python
 
 Single file, Python 3.10+, standard library only.

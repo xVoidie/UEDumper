@@ -175,8 +175,14 @@ Backend::~Backend()
 	detach();
 }
 
-bool Backend::initialize()
+bool Backend::initialize(std::span<char* const> options)
 {
+	if (!options.empty())
+	{
+		std::fputs("this provider has no options\n", stderr);
+		return false;
+	}
+
 	hypercallAddress = VirtualAlloc(nullptr, sizeof(HypercallCode), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 	sharedMemory = static_cast<SharedMemory*>(VirtualAlloc(nullptr, sizeof(SharedMemory), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
 
@@ -312,9 +318,10 @@ std::vector<RegionEntry> Backend::regions() const
 	return memoryRegions(processHandle);
 }
 
-bool Backend::read(std::uint64_t address, std::span<std::uint8_t> destination) const
+void Backend::readBatch(std::span<ReadRequest> requests) const
 {
-	return readMemory(directoryBase, address, destination);
+	for (ReadRequest& request : requests)
+		request.ok = readMemory(directoryBase, request.address, request.destination);
 }
 
 bool Backend::write(std::uint64_t, std::span<const std::uint8_t>) const

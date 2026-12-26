@@ -1,6 +1,7 @@
 #include "Backend.hpp"
 #include "WindowsQueries.hpp"
 
+#include <cstdio>
 #include <windows.h>
 
 #include <tlhelp32.h>
@@ -35,8 +36,14 @@ Backend::~Backend()
 	detach();
 }
 
-bool Backend::initialize()
+bool Backend::initialize(std::span<char* const> options)
 {
+	if (!options.empty())
+	{
+		std::fputs("this provider has no options\n", stderr);
+		return false;
+	}
+
 	return true;
 }
 
@@ -99,13 +106,17 @@ std::vector<RegionEntry> Backend::regions() const
 	return memoryRegions(processHandle);
 }
 
-bool Backend::read(std::uint64_t address, std::span<std::uint8_t> destination) const
+void Backend::readBatch(std::span<ReadRequest> requests) const
 {
-	if (destination.empty())
-		return true;
+	for (ReadRequest& request : requests)
+	{
+		const std::span<std::uint8_t> destination = request.destination;
+		SIZE_T bytesRead = 0;
 
-	SIZE_T bytesRead = 0;
-	return ReadProcessMemory(processHandle, reinterpret_cast<LPCVOID>(address), destination.data(), destination.size(), &bytesRead) && bytesRead == destination.size();
+		request.ok = destination.empty() ||
+		             (ReadProcessMemory(processHandle, reinterpret_cast<LPCVOID>(request.address), destination.data(), destination.size(), &bytesRead) &&
+		              bytesRead == destination.size());
+	}
 }
 
 bool Backend::write(std::uint64_t address, std::span<const std::uint8_t> source) const

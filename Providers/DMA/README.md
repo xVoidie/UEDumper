@@ -34,6 +34,6 @@ The provider has no password. Keep it on `127.0.0.1`, so other computers can't r
 
 ## About this file
 
-`UEDumper-DMA-Provider.exe` was built for UEDumper and is included ready to use. Its source isn't in this repository. The MemProcFS library isn't included.
+`UEDumper-DMA-Provider.exe` was built for UEDumper and is included ready to use. The source of a newer version is in `Examples/MemoryProvider/Cpp` of the UEDumper repository, in `BackendMemProcFS.cpp`. The MemProcFS library isn't included.
 
 SHA-256: `63236e0ee43368a53d7ff8a271b9ca5c95dfc583df7c28d23c0c602168b5464e`
