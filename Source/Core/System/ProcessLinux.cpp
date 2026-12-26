@@ -176,8 +176,7 @@ namespace
 
 		const auto candidateLower = TextHelpers::Lowercase(candidate);
 
-		return candidateLower == wantedLower || candidateLower == wantedLower + ".exe" ||
-		       candidateLower + ".exe" == wantedLower;
+		return candidateLower == wantedLower || candidateLower == wantedLower + ".exe" || candidateLower + ".exe" == wantedLower;
 	}
 
 	bool ProcessMatches(const uint32_t processId, const std::string& wantedLower)
@@ -337,11 +336,11 @@ namespace
 			const size_t dash = range.find('-');
 
 			mappings.push_back({
-			    std::stoull(range.substr(0, dash), nullptr, 16),
-			    std::stoull(range.substr(dash + 1), nullptr, 16),
-			    std::stoull(fileOffset, nullptr, 16),
-			    permissions,
-			    path,
+				std::stoull(range.substr(0, dash), nullptr, 16),
+				std::stoull(range.substr(dash + 1), nullptr, 16),
+				std::stoull(fileOffset, nullptr, 16),
+				permissions,
+				path,
 			});
 		}
 
@@ -385,10 +384,8 @@ namespace
 		uint16_t optionalMagic = 0;
 		uint64_t imageBase = 0;
 
-		const bool headerRead = ReadChunk(processId, peHeader, &signature, sizeof(signature)) &&
-		                        ReadChunk(processId, peHeader + 22, &characteristics, sizeof(characteristics)) &&
-		                        ReadChunk(processId, peHeader + 24, &optionalMagic, sizeof(optionalMagic)) &&
-		                        ReadChunk(processId, peHeader + 48, &imageBase, sizeof(imageBase));
+		const bool headerRead = ReadChunk(processId, peHeader, &signature, sizeof(signature)) && ReadChunk(processId, peHeader + 22, &characteristics, sizeof(characteristics)) &&
+								ReadChunk(processId, peHeader + 24, &optionalMagic, sizeof(optionalMagic)) && ReadChunk(processId, peHeader + 48, &imageBase, sizeof(imageBase));
 
 		if (!headerRead || signature != peSignature || optionalMagic != pe32PlusMagic)
 			return false;
@@ -396,8 +393,7 @@ namespace
 		return !(characteristics & dllCharacteristic) && imageBase == mapping.start;
 	}
 
-	uint64_t FindMainModuleBase(
-	    const uint32_t processId, const std::vector<Mapping>& mappings, const std::string& processName)
+	uint64_t FindMainModuleBase(const uint32_t processId, const std::vector<Mapping>& mappings, const std::string& processName)
 	{
 		const auto wantedLower = TextHelpers::Lowercase(processName);
 		const auto executablePath = ReadExecutablePath(processId);
@@ -418,29 +414,25 @@ namespace
 			return lowest;
 		};
 
-		const uint64_t wineImage = lowestImage([&](const Mapping& mapping)
-		                                       { return IsWineExecutableImage(processId, mapping); });
+		const uint64_t wineImage = lowestImage([&](const Mapping& mapping) { return IsWineExecutableImage(processId, mapping); });
 
 		if (wineImage)
 			return wineImage;
 
 		if (BaseName(executablePath).starts_with("app_process"))
 		{
-			const uint64_t androidGameLibrary = lowestImage([](const Mapping& mapping)
-			                                                { return mapping.path.ends_with("/libUE4.so") || mapping.path.ends_with("/libUnreal.so"); });
+			const uint64_t androidGameLibrary = lowestImage([](const Mapping& mapping) { return mapping.path.ends_with("/libUE4.so") || mapping.path.ends_with("/libUnreal.so"); });
 
 			if (androidGameLibrary)
 				return androidGameLibrary;
 		}
 
-		const uint64_t namedImage = lowestImage([&](const Mapping& mapping)
-		                                        { return NameMatches(BaseName(mapping.path), wantedLower); });
+		const uint64_t namedImage = lowestImage([&](const Mapping& mapping) { return NameMatches(BaseName(mapping.path), wantedLower); });
 
 		if (namedImage)
 			return namedImage;
 
-		return lowestImage([&](const Mapping& mapping)
-		                   { return mapping.path == executablePath; });
+		return lowestImage([&](const Mapping& mapping) { return mapping.path == executablePath; });
 	}
 }
 

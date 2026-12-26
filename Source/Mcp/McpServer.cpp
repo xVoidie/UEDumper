@@ -29,13 +29,12 @@ namespace
 	constexpr int invalidParamsCode = -32602;
 	constexpr int internalErrorCode = -32603;
 
-	constexpr const char* serverInstructions =
-	    "UEDumper is attached to a running Unreal Engine game. get_process shows the game and its main module, "
-	    "list_modules lists loaded modules, read_memory dumps bytes, and run_lua runs Lua against the game. "
-	    "Addresses are strings in hex (0x...) or decimal. In Lua, Process.Base() is the main module base, "
-	    "Process.ReadU8/U16/U32/U64/I8/I16/I32/I64/Float/Double/Pointer(address) read values, the matching Write "
-	    "functions write them, Process.ReadString/ReadWideString(address, maxLength) read text, Hex(value) formats "
-	    "a number, and print() output is returned. Lua globals persist between run_lua calls.";
+	constexpr const char* serverInstructions = "UEDumper is attached to a running Unreal Engine game. get_process shows the game and its main module, "
+											   "list_modules lists loaded modules, read_memory dumps bytes, and run_lua runs Lua against the game. "
+											   "Addresses are strings in hex (0x...) or decimal. In Lua, Process.Base() is the main module base, "
+											   "Process.ReadU8/U16/U32/U64/I8/I16/I32/I64/Float/Double/Pointer(address) read values, the matching Write "
+											   "functions write them, Process.ReadString/ReadWideString(address, maxLength) read text, Hex(value) formats "
+											   "a number, and print() output is returned. Lua globals persist between run_lua calls.";
 
 	struct PendingCall
 	{
@@ -98,8 +97,7 @@ struct McpServer::Implementation
 
 		for (const auto& tool : tools)
 		{
-			toolList.push_back(
-			    { { "name", tool.name }, { "description", tool.description }, { "inputSchema", tool.inputSchema } });
+			toolList.push_back({ { "name", tool.name }, { "description", tool.description }, { "inputSchema", tool.inputSchema } });
 		}
 
 		return { { "tools", std::move(toolList) } };
@@ -153,9 +151,7 @@ struct McpServer::Implementation
 			result = { exception.what(), true };
 		}
 
-		return ResultResponse(
-		    id, { { "content", Json::array({ { { "type", "text" }, { "text", result.text } } }) },
-			      { "isError", result.isError } });
+		return ResultResponse(id, { { "content", Json::array({ { { "type", "text" }, { "text", result.text } } }) }, { "isError", result.isError } });
 	}
 
 	std::optional<Json> HandleMessage(const Json& message)
@@ -178,13 +174,12 @@ struct McpServer::Implementation
 
 		if (method == "initialize")
 		{
-			return ResultResponse(
-			    id, {
-			            { "protocolVersion", NegotiatedProtocolVersion(params) },
-			            { "capabilities", { { "tools", { { "listChanged", false } } } } },
-			            { "serverInfo", { { "name", "UEDumper" }, { "version", UEDUMPER_VERSION } } },
-			            { "instructions", serverInstructions },
-			        });
+			return ResultResponse(id, {
+										  { "protocolVersion", NegotiatedProtocolVersion(params) },
+										  { "capabilities", { { "tools", { { "listChanged", false } } } } },
+										  { "serverInfo", { { "name", "UEDumper" }, { "version", UEDUMPER_VERSION } } },
+										  { "instructions", serverInstructions },
+									  });
 		}
 
 		if (method == "ping")
@@ -281,13 +276,10 @@ bool McpServer::Start(const uint16_t port)
 	auto server = std::make_unique<httplib::Server>();
 	const std::string path(endpointPath);
 
-	server->Post(path, [this](const httplib::Request& request, httplib::Response& response)
-	             { implementation->HandlePost(request, response); });
+	server->Post(path, [this](const httplib::Request& request, httplib::Response& response) { implementation->HandlePost(request, response); });
 
-	server->Get(path, [](const httplib::Request&, httplib::Response& response)
-	            { response.status = 405; });
-	server->Delete(path, [](const httplib::Request&, httplib::Response& response)
-	               { response.status = 405; });
+	server->Get(path, [](const httplib::Request&, httplib::Response& response) { response.status = 405; });
+	server->Delete(path, [](const httplib::Request&, httplib::Response& response) { response.status = 405; });
 
 	if (!server->bind_to_port("127.0.0.1", port))
 	{
@@ -302,8 +294,7 @@ bool McpServer::Start(const uint16_t port)
 
 	implementation->server = std::move(server);
 	implementation->port = port;
-	implementation->serverThread = std::thread([server = implementation->server.get()]
-	                                           { server->listen_after_bind(); });
+	implementation->serverThread = std::thread([server = implementation->server.get()] { server->listen_after_bind(); });
 
 	Logger::Log(LogLevel::Info, "MCP", "Listening on http://127.0.0.1:%u%s", port, std::string(endpointPath).c_str());
 	return true;

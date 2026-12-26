@@ -29,9 +29,7 @@ void Settings::Load(const std::filesystem::path& path)
 		const auto& parseError = parsed.error();
 		const auto& position = parseError.source().begin;
 
-		Logger::Log(
-		    LogLevel::Warning, "SETTINGS", "%s line %u, column %u: %s. Using the default settings.",
-		    path.string().c_str(), position.line, position.column, std::string(parseError.description()).c_str());
+		Logger::Log(LogLevel::Warning, "SETTINGS", "%s line %u, column %u: %s. Using the default settings.", path.string().c_str(), position.line, position.column, std::string(parseError.description()).c_str());
 
 		return;
 	}
@@ -70,14 +68,14 @@ void Settings::Save()
 		{ "Memory", toml::table{ { "Provider", memoryProvider } } },
 		{ "Dumpspace", toml::table{ { "Uploader", dumpspaceUploader } } },
 		{
-		    "Generation",
-		    toml::table{
-		        { "SizeAsserts", exportOptions.sizeAsserts },
-		        { "OffsetAsserts", exportOptions.offsetAsserts },
-		        { "TypeComments", exportOptions.typeComments },
-		        { "OffsetComments", exportOptions.offsetComments },
-		        { "FunctionComments", exportOptions.functionComments },
-		    },
+			"Generation",
+			toml::table{
+				{ "SizeAsserts", exportOptions.sizeAsserts },
+				{ "OffsetAsserts", exportOptions.offsetAsserts },
+				{ "TypeComments", exportOptions.typeComments },
+				{ "OffsetComments", exportOptions.offsetComments },
+				{ "FunctionComments", exportOptions.functionComments },
+			},
 		},
 	};
 

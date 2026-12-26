@@ -2,9 +2,7 @@
 
 #include "Core/Base/Logger.hpp"
 
-Live::LiveMemory::LiveMemory(const Process& process) : process(process)
-{
-}
+Live::LiveMemory::LiveMemory(const Process& process) : process(process) {}
 
 Live::LiveMemory::~LiveMemory()
 {
@@ -16,11 +14,7 @@ void Live::LiveMemory::Start()
 	if (worker.joinable())
 		return;
 
-	worker = std::jthread(
-	    [this](const std::stop_token& stopToken)
-	    {
-		    Run(stopToken);
-	    });
+	worker = std::jthread([this](const std::stop_token& stopToken) { Run(stopToken); });
 }
 
 void Live::LiveMemory::Stop()
@@ -42,11 +36,7 @@ void Live::LiveMemory::Run(const std::stop_token& stopToken)
 		Refresh();
 
 		std::unique_lock lock(sleepMutex);
-		sleepCondition.wait_for(lock, stopToken, updateInterval,
-		                        []
-		                        {
-			                        return false;
-		                        });
+		sleepCondition.wait_for(lock, stopToken, updateInterval, [] { return false; });
 	}
 
 	Logger::Log(LogLevel::Debug, "LIVEMEM", "Stopped block loop!");

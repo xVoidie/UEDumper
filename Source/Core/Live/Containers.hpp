@@ -27,10 +27,7 @@ namespace Live
 		int32_t count = 0;
 		int32_t capacity = 0;
 
-		[[nodiscard]] bool IsSane() const
-		{
-			return count >= 0 && capacity >= count && count <= maxArrayElements && capacity <= maxArrayElements && (capacity == 0 || data != 0);
-		}
+		[[nodiscard]] bool IsSane() const { return count >= 0 && capacity >= count && count <= maxArrayElements && capacity <= maxArrayElements && (capacity == 0 || data != 0); }
 	};
 
 	struct SparseHeader

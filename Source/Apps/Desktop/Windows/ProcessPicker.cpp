@@ -33,9 +33,7 @@ namespace
 	std::weak_ordering CompareIgnoreCase(const std::string_view left, const std::string_view right)
 	{
 		return std::lexicographical_compare_three_way(
-		    left.begin(), left.end(), right.begin(), right.end(),
-		    [](const unsigned char leftCharacter, const unsigned char rightCharacter)
-		    { return std::tolower(leftCharacter) <=> std::tolower(rightCharacter); });
+			left.begin(), left.end(), right.begin(), right.end(), [](const unsigned char leftCharacter, const unsigned char rightCharacter) { return std::tolower(leftCharacter) <=> std::tolower(rightCharacter); });
 	}
 
 	bool StartsWithIgnoreCase(const std::string_view text, const std::string_view prefix)
@@ -47,9 +45,7 @@ namespace
 	{
 		constexpr std::string_view shippingSuffix = "-shipping";
 
-		const auto match = std::ranges::search(
-		    name, shippingSuffix, [](const unsigned char nameCharacter, const unsigned char suffixCharacter)
-		    { return std::tolower(nameCharacter) == suffixCharacter; });
+		const auto match = std::ranges::search(name, shippingSuffix, [](const unsigned char nameCharacter, const unsigned char suffixCharacter) { return std::tolower(nameCharacter) == suffixCharacter; });
 
 		if (match.empty())
 			return false;
@@ -73,8 +69,7 @@ namespace
 		const std::string_view threadName = process.mainThreadName;
 		std::string_view binaryName = process.name;
 
-		const bool windowsBinary = binaryName.size() > executableSuffix.size() &&
-		                           CompareIgnoreCase(binaryName.substr(binaryName.size() - executableSuffix.size()), executableSuffix) == 0;
+		const bool windowsBinary = binaryName.size() > executableSuffix.size() && CompareIgnoreCase(binaryName.substr(binaryName.size() - executableSuffix.size()), executableSuffix) == 0;
 
 		if (threadName.empty() || !windowsBinary)
 			return false;
@@ -97,8 +92,7 @@ namespace
 		if (filter.empty())
 			return true;
 
-		return TextHelpers::ContainsIgnoreCase(process.name, filter) || TextHelpers::ContainsIgnoreCase(process.mainThreadName, filter) ||
-		       std::to_string(process.processId).starts_with(filter);
+		return TextHelpers::ContainsIgnoreCase(process.name, filter) || TextHelpers::ContainsIgnoreCase(process.mainThreadName, filter) || std::to_string(process.processId).starts_with(filter);
 	}
 
 	std::weak_ordering CompareProcesses(const RunningProcess& left, const RunningProcess& right)
@@ -119,20 +113,18 @@ namespace
 	{
 		const auto filter = Rml::StringUtilities::StripWhitespace(processFilter);
 
-		std::ranges::stable_sort(
-		    runningProcesses,
-		    [](const RunningProcess& left, const RunningProcess& right)
-		    {
-			    const bool leftGame = IsLikelyGame(left);
-			    const bool rightGame = IsLikelyGame(right);
+		std::ranges::stable_sort(runningProcesses, [](const RunningProcess& left, const RunningProcess& right)
+		{
+			const bool leftGame = IsLikelyGame(left);
+			const bool rightGame = IsLikelyGame(right);
 
-			    if (leftGame != rightGame)
-				    return leftGame;
+			if (leftGame != rightGame)
+				return leftGame;
 
-			    const auto ordering = CompareProcesses(left, right);
+			const auto ordering = CompareProcesses(left, right);
 
-			    return sortAscending ? ordering < 0 : ordering > 0;
-		    });
+			return sortAscending ? ordering < 0 : ordering > 0;
+		});
 
 		processRows.clear();
 
@@ -149,8 +141,7 @@ namespace
 	void RefreshProcesses()
 	{
 		runningProcesses = Process::List();
-		std::erase_if(runningProcesses, [](const RunningProcess& process)
-		              { return process.system; });
+		std::erase_if(runningProcesses, [](const RunningProcess& process) { return process.system; });
 
 		RefreshRows();
 	}
@@ -216,9 +207,7 @@ void ProcessPicker::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("picker_ascending", &sortAscending);
 	constructor.Bind("show_thread_names", &showThreadNames);
 
-	constructor.BindFunc(
-	    "picker_count_text", [](Rml::Variant& value)
-	    { value = std::to_string(processRows.size()) + " of " + std::to_string(runningProcesses.size()) + " processes"; });
+	constructor.BindFunc("picker_count_text", [](Rml::Variant& value) { value = std::to_string(processRows.size()) + " of " + std::to_string(runningProcesses.size()) + " processes"; });
 
 	constructor.BindEventCallback("picker", &PickerAction);
 }

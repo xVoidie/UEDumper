@@ -22,8 +22,7 @@ namespace
 		if (relativePath.empty() || relativePath.is_absolute() || relativePath.has_root_name() || relativePath.has_root_directory())
 			return false;
 
-		return std::ranges::none_of(relativePath.lexically_normal(), [](const std::filesystem::path& part)
-		                            { return part == ".."; });
+		return std::ranges::none_of(relativePath.lexically_normal(), [](const std::filesystem::path& part) { return part == ".."; });
 	}
 
 	std::expected<void, std::string> WriteText(const std::filesystem::path& path, const std::string& text)
@@ -78,18 +77,17 @@ namespace DumpspaceConfigs
 				const auto& uploader = platform.contains("uploader") && platform["uploader"].is_object() ? platform["uploader"] : nlohmann::json::object();
 
 				entries.push_back({
-				    .gameName = game.value("name", location),
-				    .engine = engine,
-				    .platform = platform.value("platform", std::string()),
-				    .folder = "Games/" + engine + "/" + location + "/",
-				    .uploader = uploader.value("name", std::string()),
-				    .hasDecryption = platform.value("decryption", false),
+					.gameName = game.value("name", location),
+					.engine = engine,
+					.platform = platform.value("platform", std::string()),
+					.folder = "Games/" + engine + "/" + location + "/",
+					.uploader = uploader.value("name", std::string()),
+					.hasDecryption = platform.value("decryption", false),
 				});
 			}
 		}
 
-		std::ranges::sort(entries, [](const Entry& left, const Entry& right)
-		                  { return left.gameName == right.gameName ? left.platform < right.platform : left.gameName < right.gameName; });
+		std::ranges::sort(entries, [](const Entry& left, const Entry& right) { return left.gameName == right.gameName ? left.platform < right.platform : left.gameName < right.gameName; });
 
 		return entries;
 	}
@@ -140,8 +138,7 @@ namespace DumpspaceConfigs
 			return *candidates.front();
 		}
 
-		const auto found = std::ranges::find_if(candidates, [platform](const Entry* candidate)
-		                                        { return TextHelpers::EqualsIgnoreCase(candidate->platform, platform); });
+		const auto found = std::ranges::find_if(candidates, [platform](const Entry* candidate) { return TextHelpers::EqualsIgnoreCase(candidate->platform, platform); });
 
 		if (found == candidates.end())
 			return std::unexpected(gameNames.front() + " has configs for " + TextHelpers::JoinNames(platforms) + ", not " + std::string(platform));

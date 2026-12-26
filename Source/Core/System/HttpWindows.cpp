@@ -69,8 +69,7 @@ std::expected<Http::Response, std::string> Http::Send(const std::string_view met
 	const auto bodySize = static_cast<DWORD>(body.size());
 
 	const bool sent = WinHttpSendRequest(
-	    request.get(), headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(), headers.empty() ? 0 : static_cast<DWORD>(-1L),
-	    body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char*>(body.data()), bodySize, bodySize, 0);
+		request.get(), headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(), headers.empty() ? 0 : static_cast<DWORD>(-1L), body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char*>(body.data()), bodySize, bodySize, 0);
 
 	if (!sent)
 		return Failure(url, "sending the request");

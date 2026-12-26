@@ -168,8 +168,7 @@ namespace
 		{
 			auto& openFile = openFiles.at(handle);
 
-			const auto base = origin == SEEK_SET ? 0 : origin == SEEK_CUR ? static_cast<long>(openFile.position)
-			                                                              : static_cast<long>(openFile.contents.size());
+			const auto base = origin == SEEK_SET ? 0 : origin == SEEK_CUR ? static_cast<long>(openFile.position) : static_cast<long>(openFile.contents.size());
 			const auto position = base + offset;
 
 			if (position < 0 || position > static_cast<long>(openFile.contents.size()))
@@ -387,11 +386,8 @@ void Interface::Update()
 	LogWindow::Update(model);
 	Automation::Update(model);
 
-	const bool settingsChanged = model.IsVariableDirty("light_theme") || model.IsVariableDirty("log_show_all") ||
-	                             model.IsVariableDirty("mcp_enabled") || model.IsVariableDirty("mcp_port") ||
-	                             model.IsVariableDirty("export_size_asserts") || model.IsVariableDirty("export_offset_asserts") ||
-	                             model.IsVariableDirty("export_type_comments") || model.IsVariableDirty("export_offset_comments") ||
-	                             model.IsVariableDirty("export_function_comments");
+	const bool settingsChanged = model.IsVariableDirty("light_theme") || model.IsVariableDirty("log_show_all") || model.IsVariableDirty("mcp_enabled") || model.IsVariableDirty("mcp_port") || model.IsVariableDirty("export_size_asserts") ||
+								 model.IsVariableDirty("export_offset_asserts") || model.IsVariableDirty("export_type_comments") || model.IsVariableDirty("export_offset_comments") || model.IsVariableDirty("export_function_comments");
 
 	if (settingsChanged)
 		Settings::Save();

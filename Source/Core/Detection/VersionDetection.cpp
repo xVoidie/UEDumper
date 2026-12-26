@@ -113,10 +113,7 @@ namespace
 			return m_Bytes[position];
 		}
 
-		[[nodiscard]] bool IsDigit(const size_t position) const
-		{
-			return std::isdigit(static_cast<unsigned char>(At(position))) != 0;
-		}
+		[[nodiscard]] bool IsDigit(const size_t position) const { return std::isdigit(static_cast<unsigned char>(At(position))) != 0; }
 
 		[[nodiscard]] bool Matches(const size_t position, const std::string_view text) const
 		{
@@ -385,5 +382,6 @@ std::expected<EngineVersion, std::string> VersionDetection::Run(const Process& p
 	if (const auto version = FindVersionNumbers(process, modules, regions))
 		return *version;
 
-	return std::unexpected("The engine version wasn't found in the game (no \"++UE4+Release-\", \"++UE5+Release-\", \"++UE6+Release-\", \"++depot+UE4-Releases+\" or \"++UE4+4.x\" branch string, and no \"X.Y.Z-CL+UE5\", \"X.Y.Z-CL+++Branch\", \"X.Y.Z-UE5-CL-N\" or crash session engine version).");
+	return std::unexpected(
+		"The engine version wasn't found in the game (no \"++UE4+Release-\", \"++UE5+Release-\", \"++UE6+Release-\", \"++depot+UE4-Releases+\" or \"++UE4+4.x\" branch string, and no \"X.Y.Z-CL+UE5\", \"X.Y.Z-CL+++Branch\", \"X.Y.Z-UE5-CL-N\" or crash session engine version).");
 }

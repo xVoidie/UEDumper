@@ -151,8 +151,7 @@ namespace
 	}
 
 	std::expected<Http::Response, std::string> SendToDumpspace(
-	    const std::string_view method, const std::string& url, const std::string& body, const std::string& contentType, DumpspaceUpload::Status& status,
-	    DumpspaceUpload::Progress& progress)
+		const std::string_view method, const std::string& url, const std::string& body, const std::string& contentType, DumpspaceUpload::Status& status, DumpspaceUpload::Progress& progress)
 	{
 		for (int attempt = 0;; ++attempt)
 		{
@@ -208,8 +207,7 @@ namespace DumpspaceUpload
 	{
 		std::unique_lock lock(mutex);
 
-		return !cancelSignal.wait_for(lock, duration, [this]
-		                              { return cancelled.load(); });
+		return !cancelSignal.wait_for(lock, duration, [this] { return cancelled.load(); });
 	}
 
 	std::expected<std::vector<Game>, std::string> ListGames()
@@ -266,8 +264,7 @@ namespace DumpspaceUpload
 	{
 		const auto folder = GameFolder(game);
 
-		const auto found = std::ranges::find_if(games, [&](const Game& candidate)
-		                                        { return candidate.engine == engine && candidate.folder == folder; });
+		const auto found = std::ranges::find_if(games, [&](const Game& candidate) { return candidate.engine == engine && candidate.folder == folder; });
 
 		return found != games.end() ? &*found : nullptr;
 	}
@@ -350,12 +347,10 @@ namespace DumpspaceUpload
 
 		const auto folder = GameFolder(game);
 
-		if (std::ranges::any_of(reservedNames, [&](const std::string_view reserved)
-		                        { return TextHelpers::EqualsIgnoreCase(folder, reserved); }))
+		if (std::ranges::any_of(reservedNames, [&](const std::string_view reserved) { return TextHelpers::EqualsIgnoreCase(folder, reserved); }))
 			return "\"" + game + "\" is a reserved name on Windows";
 
-		if (std::ranges::any_of(platforms, [&](const std::string_view platform)
-		                        { return EndsWithIgnoreCase(folder, "-" + std::string(platform)); }))
+		if (std::ranges::any_of(platforms, [&](const std::string_view platform) { return EndsWithIgnoreCase(folder, "-" + std::string(platform)); }))
 			return "Leave the platform out of the game's name and pick it as the platform";
 
 		if (std::ranges::find(engines, request.engine) == engines.end())
@@ -369,8 +364,7 @@ namespace DumpspaceUpload
 		if (uploader.size() < minimumUploaderLength || uploader.size() > maximumUploaderLength)
 			return "Your name needs 2 to 39 characters";
 
-		const auto isNameCharacter = [](const unsigned char character)
-		{ return std::isalnum(character) || character == ' ' || character == '.' || character == '-' || character == '_'; };
+		const auto isNameCharacter = [](const unsigned char character) { return std::isalnum(character) || character == ' ' || character == '.' || character == '-' || character == '_'; };
 
 		if (!std::ranges::all_of(uploader, isNameCharacter))
 			return "Your name can only have letters, numbers, spaces, dots, dashes and underscores";

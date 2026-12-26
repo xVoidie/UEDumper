@@ -361,9 +361,7 @@ namespace ProjectFile
 		progress.Begin(saveProgressTotal);
 
 		const auto reportStage = [&progress](const int64_t stageBegin, const int64_t stageEnd, const size_t completed, const size_t count)
-		{
-			progress.done = stageBegin + (stageEnd - stageBegin) * static_cast<int64_t>(completed) / static_cast<int64_t>(std::max<size_t>(count, 1));
-		};
+		{ progress.done = stageBegin + (stageEnd - stageBegin) * static_cast<int64_t>(completed) / static_cast<int64_t>(std::max<size_t>(count, 1)); };
 
 		json nameCache = json::object();
 		size_t namesWritten = 0;

@@ -225,8 +225,7 @@ namespace DumpspaceGenerator
 		}
 	}
 
-	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const std::filesystem::path& decryptionScriptPath,
-	              DumpProgress& progress)
+	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const std::filesystem::path& decryptionScriptPath, DumpProgress& progress)
 	{
 		progress.Begin(static_cast<int64_t>(config.offsets.size() + database.Packages().size()));
 
@@ -277,11 +276,9 @@ namespace DumpspaceGenerator
 
 		const auto timeStamp = std::to_string(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
 
-		const bool written = WriteFile(directory / "OffsetsInfo.json", timeStamp, nlohmann::json(collected.offsets), true) &&
-		                     WriteFile(directory / "ClassesInfo.json", timeStamp, std::move(collected.classes), false) &&
-		                     WriteFile(directory / "FunctionsInfo.json", timeStamp, std::move(collected.functions), false) &&
-		                     WriteFile(directory / "StructsInfo.json", timeStamp, std::move(collected.structs), false) &&
-		                     WriteFile(directory / "EnumsInfo.json", timeStamp, std::move(collected.enums), false) && WriteConfigFiles(directory, config, decryptionScriptPath);
+		const bool written = WriteFile(directory / "OffsetsInfo.json", timeStamp, nlohmann::json(collected.offsets), true) && WriteFile(directory / "ClassesInfo.json", timeStamp, std::move(collected.classes), false) &&
+							 WriteFile(directory / "FunctionsInfo.json", timeStamp, std::move(collected.functions), false) && WriteFile(directory / "StructsInfo.json", timeStamp, std::move(collected.structs), false) &&
+							 WriteFile(directory / "EnumsInfo.json", timeStamp, std::move(collected.enums), false) && WriteConfigFiles(directory, config, decryptionScriptPath);
 
 		if (written)
 			progress.Finish();

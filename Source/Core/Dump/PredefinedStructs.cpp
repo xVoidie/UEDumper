@@ -37,8 +37,7 @@ namespace
 
 	void KeepMembersInside(Struct& structure, const int startOffset)
 	{
-		std::erase_if(structure.definedMembers, [&structure, startOffset](const Member& member)
-		              { return member.offset < startOffset || member.offset + member.size > structure.size; });
+		std::erase_if(structure.definedMembers, [&structure, startOffset](const Member& member) { return member.offset < startOffset || member.offset + member.size > structure.size; });
 	}
 
 	void DropOverlaps(Struct& structure)
@@ -47,8 +46,7 @@ namespace
 
 		for (auto& member : structure.definedMembers)
 		{
-			const bool overlaps = std::ranges::any_of(kept, [&member](const Member& other)
-			                                          { return member.offset < other.offset + other.size && other.offset < member.offset + member.size; });
+			const bool overlaps = std::ranges::any_of(kept, [&member](const Member& other) { return member.offset < other.offset + other.size && other.offset < member.offset + member.size; });
 
 			if (!overlaps)
 				kept.push_back(std::move(member));

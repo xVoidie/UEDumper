@@ -10,9 +10,7 @@ namespace
 	constexpr int32_t maximumPlausibleObjects = 50000000;
 }
 
-ObjectArray::ObjectArray(const Process& process, const ObjectArrayLayout& layout, const Decryption* decryption) : process(&process), decryption(decryption), layout(layout)
-{
-}
+ObjectArray::ObjectArray(const Process& process, const ObjectArrayLayout& layout, const Decryption* decryption) : process(&process), decryption(decryption), layout(layout) {}
 
 std::expected<ObjectArray, std::string> ObjectArray::Read(const Process& process, const uint64_t address, const ObjectArrayLayout& layout, const Decryption* decryption)
 {
@@ -41,9 +39,7 @@ std::expected<ObjectArray, std::string> ObjectArray::Read(const Process& process
 
 	if (array.numElements < minimumPlausibleObjects || array.numElements > maximumPlausibleObjects)
 	{
-		return std::unexpected(std::format(
-		    "GObjects at 0x{:X} claims {} objects. The GObjects offset or the object array layout is probably wrong.",
-		    address, array.numElements));
+		return std::unexpected(std::format("GObjects at 0x{:X} claims {} objects. The GObjects offset or the object array layout is probably wrong.", address, array.numElements));
 	}
 
 	return array;

@@ -118,8 +118,7 @@ namespace
 	{
 		std::vector<std::string> memberPaths;
 
-		MemberOffsets::Compute(config).ForEach([&memberPaths](const std::string_view className, const std::string_view memberName, const int&)
-		                                       { memberPaths.push_back(std::format("{}.{}", className, memberName)); });
+		MemberOffsets::Compute(config).ForEach([&memberPaths](const std::string_view className, const std::string_view memberName, const int&) { memberPaths.push_back(std::format("{}.{}", className, memberName)); });
 
 		return memberPaths;
 	}
@@ -368,7 +367,9 @@ namespace
 
 	void DirtyOffsetFields()
 	{
-		for (const char* name : { "config_gobjects", "config_gobjects_module", "config_gnames", "config_gnames_module", "config_gworld", "config_gworld_module", "config_gengine", "config_gengine_module", "config_world_significance_managers", "config_world_significance_managers_module", "config_process_event", "config_process_event_module", "config_process_event_index", "config_draw_transition", "config_draw_transition_module", "config_draw_transition_index" })
+		for (const char* name :
+			{ "config_gobjects", "config_gobjects_module", "config_gnames", "config_gnames_module", "config_gworld", "config_gworld_module", "config_gengine", "config_gengine_module", "config_world_significance_managers",
+				"config_world_significance_managers_module", "config_process_event", "config_process_event_module", "config_process_event_index", "config_draw_transition", "config_draw_transition_module", "config_draw_transition_index" })
 			State::Dirty(name);
 	}
 
@@ -406,13 +407,13 @@ namespace
 		DirtyFind();
 
 		findJob = std::async(std::launch::async, [config = std::move(*config), configDirectory = Session::ConfigDirectory(), process = &*State::process]() -> OffsetFinder::GlobalsSearch
-		                     {
-			                     auto decryption = DecryptionScript::Load(config, configDirectory, [process]()
-			                                                              { return process; });
-			                     if (!decryption)
-				                     return { {}, { "Decryption: " + decryption.error() } };
+		{
+			auto decryption = DecryptionScript::Load(config, configDirectory, [process]() { return process; });
+			if (!decryption)
+				return { {}, { "Decryption: " + decryption.error() } };
 
-			                     return OffsetFinder::FindAll(*process, config, *decryption); });
+			return OffsetFinder::FindAll(*process, config, *decryption);
+		});
 	}
 
 	void ConfigAction(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList& arguments)
@@ -489,32 +490,29 @@ void EngineConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("config_member_rows", &memberRows);
 	constructor.Bind("config_member_caption", &memberCaption);
 
-	constructor.BindFunc("config_finding", [](Rml::Variant& value)
-	                     { value = finding; });
+	constructor.BindFunc("config_finding", [](Rml::Variant& value) { value = finding; });
 
-	constructor.BindFunc("config_path", [](Rml::Variant& value)
-	                     { value = State::DisplayPath(Session::ConfigPath()); });
+	constructor.BindFunc("config_path", [](Rml::Variant& value) { value = State::DisplayPath(Session::ConfigPath()); });
 
-	constructor.BindFunc("config_ready", [](Rml::Variant& value)
-	                     { value = Session::IsConfigReady(); });
+	constructor.BindFunc("config_ready", [](Rml::Variant& value) { value = Session::IsConfigReady(); });
 
-	constructor.BindFunc("config_file", [](Rml::Variant& value)
-	                     { value = Session::ConfigPath().filename().string(); });
+	constructor.BindFunc("config_file", [](Rml::Variant& value) { value = Session::ConfigPath().filename().string(); });
 
 	constructor.BindFunc("config_gobjects_text", [](Rml::Variant& value)
-	                     {
-		                     const auto text = OffsetText(Session::Config().FindOffset("GObjects"));
-		                     value = text.empty() ? OffsetPlaceholder("GObjects") : text; });
+	{
+		const auto text = OffsetText(Session::Config().FindOffset("GObjects"));
+		value = text.empty() ? OffsetPlaceholder("GObjects") : text;
+	});
 
 	constructor.BindFunc("config_gnames_text", [](Rml::Variant& value)
-	                     {
-		                     const auto text = OffsetText(Session::Config().FindOffset("GNames"));
-		                     value = text.empty() ? OffsetPlaceholder("GNames") : text; });
+	{
+		const auto text = OffsetText(Session::Config().FindOffset("GNames"));
+		value = text.empty() ? OffsetPlaceholder("GNames") : text;
+	});
 
 	for (const std::string name : { "GObjects", "GNames", "GWorld", "GEngine", "WorldSignificanceManagers", "ProcessEvent", "DrawTransition" })
 	{
-		constructor.BindFunc(std::format("config_{}_placeholder", name), [name](Rml::Variant& value)
-		                     { value = OffsetPlaceholder(name); });
+		constructor.BindFunc(std::format("config_{}_placeholder", name), [name](Rml::Variant& value) { value = OffsetPlaceholder(name); });
 	}
 
 	constructor.BindEventCallback("engine_config", &ConfigAction);
@@ -643,7 +641,8 @@ void EngineConfigDialog::Update()
 		for (const auto& memberPath : search.notFoundMembers)
 			notFoundText += (notFoundText.empty() ? "" : ", ") + memberPath;
 
-		memberCaption = notFoundText.empty() ? std::format("{} found in the game; Save keeps them.", search.memberOffsets.size()) : std::format("{} found in the game; Save keeps them. Not found: {}.", search.memberOffsets.size(), notFoundText);
+		memberCaption =
+			notFoundText.empty() ? std::format("{} found in the game; Save keeps them.", search.memberOffsets.size()) : std::format("{} found in the game; Save keeps them. Not found: {}.", search.memberOffsets.size(), notFoundText);
 	}
 	else
 	{

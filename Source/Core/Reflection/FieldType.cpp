@@ -92,9 +92,7 @@ namespace Reflection
 		}
 	}
 
-	FieldType::FieldType(const bool clickable, const PropertyKind kind, std::string name, std::vector<FieldType> subTypes) : clickable(clickable), kind(kind), name(std::move(name)), subTypes(std::move(subTypes))
-	{
-	}
+	FieldType::FieldType(const bool clickable, const PropertyKind kind, std::string name, std::vector<FieldType> subTypes) : clickable(clickable), kind(kind), name(std::move(name)), subTypes(std::move(subTypes)) {}
 
 	char FieldType::TypeShort() const
 	{

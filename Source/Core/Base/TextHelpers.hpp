@@ -12,22 +12,19 @@ namespace TextHelpers
 {
 	[[nodiscard]] inline std::string Lowercase(std::string text)
 	{
-		std::ranges::transform(text, text.begin(), [](const unsigned char character)
-		                       { return static_cast<char>(std::tolower(character)); });
+		std::ranges::transform(text, text.begin(), [](const unsigned char character) { return static_cast<char>(std::tolower(character)); });
 
 		return text;
 	}
 
 	[[nodiscard]] inline bool EqualsIgnoreCase(const std::string_view left, const std::string_view right)
 	{
-		return std::ranges::equal(left, right, [](const unsigned char leftCharacter, const unsigned char rightCharacter)
-		                          { return std::tolower(leftCharacter) == std::tolower(rightCharacter); });
+		return std::ranges::equal(left, right, [](const unsigned char leftCharacter, const unsigned char rightCharacter) { return std::tolower(leftCharacter) == std::tolower(rightCharacter); });
 	}
 
 	[[nodiscard]] inline bool ContainsIgnoreCase(const std::string_view text, const std::string_view part)
 	{
-		const auto match = std::ranges::search(text, part, [](const unsigned char textCharacter, const unsigned char partCharacter)
-		                                       { return std::tolower(textCharacter) == std::tolower(partCharacter); });
+		const auto match = std::ranges::search(text, part, [](const unsigned char textCharacter, const unsigned char partCharacter) { return std::tolower(textCharacter) == std::tolower(partCharacter); });
 
 		return !match.empty();
 	}

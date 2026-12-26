@@ -87,8 +87,7 @@ void State::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("dialog", &dialog);
 	constructor.Bind("project_name", &projectName);
 	constructor.Bind("project_created", &projectCreated);
-	constructor.BindFunc("process_found", [](Rml::Variant& value)
-	                     { value = process.has_value(); });
+	constructor.BindFunc("process_found", [](Rml::Variant& value) { value = process.has_value(); });
 
 	constructor.Bind("dumper_version", &dumperVersion);
 	constructor.Bind("rmlui_version", &rmluiVersion);
@@ -98,74 +97,56 @@ void State::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("processing_title", &processingTitle);
 	constructor.Bind("processing_width", &processingWidth);
 
-	constructor.BindFunc("has_packages", [](Rml::Variant& value)
-	                     { value = HasPackages(); });
-	constructor.BindFunc("has_engine", [](Rml::Variant& value)
-	                     { value = Session::GetEngine() != nullptr; });
-	constructor.BindFunc("engine_version", [](Rml::Variant& value)
-	                     { value = EngineVersionText(); });
-	constructor.BindFunc("engine_short", [](Rml::Variant& value)
-	                     { value = EngineShortName(); });
-	constructor.BindFunc("process_name", [](Rml::Variant& value)
-	                     { value = process ? process->Name() : Rml::String(); });
-	constructor.BindFunc(
-	    "base_address", [](Rml::Variant& value)
-	    { value = process ? Workspace::Hex(process->MainModule().baseAddress, 12) : Rml::String(); });
+	constructor.BindFunc("has_packages", [](Rml::Variant& value) { value = HasPackages(); });
+	constructor.BindFunc("has_engine", [](Rml::Variant& value) { value = Session::GetEngine() != nullptr; });
+	constructor.BindFunc("engine_version", [](Rml::Variant& value) { value = EngineVersionText(); });
+	constructor.BindFunc("engine_short", [](Rml::Variant& value) { value = EngineShortName(); });
+	constructor.BindFunc("process_name", [](Rml::Variant& value) { value = process ? process->Name() : Rml::String(); });
+	constructor.BindFunc("base_address", [](Rml::Variant& value) { value = process ? Workspace::Hex(process->MainModule().baseAddress, 12) : Rml::String(); });
 
-	constructor.BindFunc(
-	    "process_id_text", [](Rml::Variant& value)
-	    { value = process ? Workspace::Hex(process->Id(), 5) : Rml::String(); });
+	constructor.BindFunc("process_id_text", [](Rml::Variant& value) { value = process ? Workspace::Hex(process->Id(), 5) : Rml::String(); });
 
-	constructor.BindFunc(
-	    "status_text",
-	    [](Rml::Variant& value)
-	    {
-		    if (screen == "dumping")
-			    value = Rml::String("Dumping");
-		    else if (screen == "live")
-			    value = Rml::String("Live");
-		    else if (offline)
-			    value = Rml::String("Offline");
-		    else if (process || HasPackages())
-			    value = Rml::String("Attached");
-		    else
-			    value = Rml::String("No process");
-	    });
+	constructor.BindFunc("status_text", [](Rml::Variant& value)
+	{
+		if (screen == "dumping")
+			value = Rml::String("Dumping");
+		else if (screen == "live")
+			value = Rml::String("Live");
+		else if (offline)
+			value = Rml::String("Offline");
+		else if (process || HasPackages())
+			value = Rml::String("Attached");
+		else
+			value = Rml::String("No process");
+	});
 
-	constructor.BindFunc(
-	    "status_state",
-	    [](Rml::Variant& value)
-	    {
-		    if (screen == "dumping")
-			    value = Rml::String("busy");
-		    else if (screen == "live")
-			    value = Rml::String("live");
-		    else if (!offline && (process || HasPackages()))
-			    value = Rml::String("attached");
-		    else
-			    value = Rml::String("idle");
-	    });
+	constructor.BindFunc("status_state", [](Rml::Variant& value)
+	{
+		if (screen == "dumping")
+			value = Rml::String("busy");
+		else if (screen == "live")
+			value = Rml::String("live");
+		else if (!offline && (process || HasPackages()))
+			value = Rml::String("attached");
+		else
+			value = Rml::String("idle");
+	});
 
-	constructor.BindFunc("project_folder", [](Rml::Variant& value)
-	                     { value = ProjectFolder(); });
+	constructor.BindFunc("project_folder", [](Rml::Variant& value) { value = ProjectFolder(); });
 
-	constructor.BindEventCallback(
-	    "copy_text",
-	    [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
-	    {
-		    if (arguments.size() < 2)
-			    return;
+	constructor.BindEventCallback("copy_text", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
+	{
+		if (arguments.size() < 2)
+			return;
 
-		    CopyText(arguments[0].Get<Rml::String>(), arguments[1].Get<Rml::String>());
-	    });
+		CopyText(arguments[0].Get<Rml::String>(), arguments[1].Get<Rml::String>());
+	});
 
-	constructor.BindEventCallback(
-	    "close_dialog",
-	    [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
-	    {
-		    if (dialog != "processing")
-			    CloseDialog();
-	    });
+	constructor.BindEventCallback("close_dialog", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+	{
+		if (dialog != "processing")
+			CloseDialog();
+	});
 }
 
 void State::SetModel(const Rml::DataModelHandle model)
@@ -258,20 +239,18 @@ void State::RunProcessing(const Rml::String& title, Session::JobWork work, std::
 
 	OpenDialog("processing");
 
-	Session::RunJob(
-	    std::move(work),
-	    [title, onSuccess = std::move(onSuccess)](const bool succeeded, const std::string& error)
-	    {
-		    CloseDialog();
+	Session::RunJob(std::move(work), [title, onSuccess = std::move(onSuccess)](const bool succeeded, const std::string& error)
+	{
+		CloseDialog();
 
-		    if (!succeeded)
-		    {
-			    Logger::Log(LogLevel::Error, "MAIN", "%s failed: %s", title.c_str(), error.c_str());
-			    ShowToast(error);
-			    return;
-		    }
+		if (!succeeded)
+		{
+			Logger::Log(LogLevel::Error, "MAIN", "%s failed: %s", title.c_str(), error.c_str());
+			ShowToast(error);
+			return;
+		}
 
-		    if (onSuccess)
-			    onSuccess();
-	    });
+		if (onSuccess)
+			onSuccess();
+	});
 }

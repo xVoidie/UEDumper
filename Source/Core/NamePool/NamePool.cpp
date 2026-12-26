@@ -10,9 +10,8 @@ namespace
 	constexpr int legacyNameLength = 1024;
 }
 
-NamePool::NamePool(
-    const Process& process, const uint64_t address, const NamePoolLayout& layout, const bool casePreservingName, const Decryption* decryption,
-    std::shared_ptr<const NameMap> nameMap) : process(process), address(address), layout(layout), casePreservingName(casePreservingName), decryption(decryption), nameMap(std::move(nameMap))
+NamePool::NamePool(const Process& process, const uint64_t address, const NamePoolLayout& layout, const bool casePreservingName, const Decryption* decryption, std::shared_ptr<const NameMap> nameMap)
+	: process(process), address(address), layout(layout), casePreservingName(casePreservingName), decryption(decryption), nameMap(std::move(nameMap))
 {
 }
 
@@ -23,8 +22,7 @@ const std::string& NamePool::Resolve(const uint32_t index)
 
 	std::optional<std::string> resolvedName = decryption ? decryption->Resolve(index) : std::nullopt;
 
-	auto name = resolvedName ? std::move(*resolvedName) : layout.IsLegacy() ? ReadLegacyEntry(index)
-	                                                                        : ReadPoolEntry(index);
+	auto name = resolvedName ? std::move(*resolvedName) : layout.IsLegacy() ? ReadLegacyEntry(index) : ReadPoolEntry(index);
 
 	if (nameMap)
 	{

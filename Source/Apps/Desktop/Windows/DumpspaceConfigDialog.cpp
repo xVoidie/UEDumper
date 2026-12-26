@@ -135,8 +135,7 @@ namespace
 	void StartDownload(const int entryIndex)
 	{
 		downloadingIndex = entryIndex;
-		downloadJob = std::async(std::launch::async, [entry = entries[static_cast<size_t>(entryIndex)]]
-		                         { return DumpspaceConfigs::Download(entry); });
+		downloadJob = std::async(std::launch::async, [entry = entries[static_cast<size_t>(entryIndex)]] { return DumpspaceConfigs::Download(entry); });
 	}
 
 	std::filesystem::path TargetConfigPath()
@@ -238,31 +237,27 @@ void DumpspaceConfigDialog::Bind(Rml::DataModelConstructor& constructor)
 
 	constructor.Bind("ds_preview_lines", &previewLines);
 
-	constructor.BindFunc("ds_has_decryption", [](Rml::Variant& value)
-	                     { value = selectedFiles && !selectedFiles->decryption.empty(); });
+	constructor.BindFunc("ds_has_decryption", [](Rml::Variant& value) { value = selectedFiles && !selectedFiles->decryption.empty(); });
 
-	constructor.BindFunc("ds_can_use", [](Rml::Variant& value)
-	                     { value = selectedFiles.has_value() && State::process.has_value(); });
+	constructor.BindFunc("ds_can_use", [](Rml::Variant& value) { value = selectedFiles.has_value() && State::process.has_value(); });
 
-	constructor.BindFunc(
-	    "ds_count_text", [](Rml::Variant& value)
-	    { value = std::to_string(configRows.size()) + " of " + std::to_string(entries.size()) + " configs"; });
+	constructor.BindFunc("ds_count_text", [](Rml::Variant& value) { value = std::to_string(configRows.size()) + " of " + std::to_string(entries.size()) + " configs"; });
 
-	constructor.BindFunc(
-	    "ds_target_text", [](Rml::Variant& value)
-	    {
-		    const auto targetPath = TargetConfigPath();
+	constructor.BindFunc("ds_target_text", [](Rml::Variant& value)
+	{
+		const auto targetPath = TargetConfigPath();
 
-		    if (targetPath.empty())
-		    {
-			    value = Rml::String("Attach to the game to use a config");
-			    return;
-		    }
+		if (targetPath.empty())
+		{
+			value = Rml::String("Attach to the game to use a config");
+			return;
+		}
 
-		    std::error_code errorCode;
-		    const bool replaces = std::filesystem::exists(targetPath, errorCode);
+		std::error_code errorCode;
+		const bool replaces = std::filesystem::exists(targetPath, errorCode);
 
-		    value = "Saves as Configs/" + targetPath.filename().string() + (replaces ? ", replacing the existing file" : ""); });
+		value = "Saves as Configs/" + targetPath.filename().string() + (replaces ? ", replacing the existing file" : "");
+	});
 
 	constructor.BindEventCallback("dumpspace", &DumpspaceAction);
 }

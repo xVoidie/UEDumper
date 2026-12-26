@@ -309,22 +309,16 @@ bool Window::ProcessEvents(Rml::Context* context)
 	{
 		switch (event.type)
 		{
-		case SDL_EVENT_QUIT:
-			running = false;
-			break;
+		case SDL_EVENT_QUIT: running = false; break;
 
-		case SDL_EVENT_TEXT_EDITING:
-			state->textInputEditor.HandleEdit(event.edit);
-			break;
+		case SDL_EVENT_TEXT_EDITING: state->textInputEditor.HandleEdit(event.edit); break;
 
 		case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
 			state->renderInterface.SetViewport(event.window.data1, event.window.data2);
 			RmlSDL::InputEventHandler(context, state->window, event);
 			break;
 
-		default:
-			RmlSDL::InputEventHandler(context, state->window, event);
-			break;
+		default: RmlSDL::InputEventHandler(context, state->window, event); break;
 		}
 
 		hasEvent = SDL_PollEvent(&event);

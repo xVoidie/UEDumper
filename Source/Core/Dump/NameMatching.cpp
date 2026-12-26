@@ -276,8 +276,7 @@ namespace
 		if (name.empty() || !(std::isalpha(static_cast<unsigned char>(name.front())) || name.front() == '_'))
 			return false;
 
-		return std::ranges::all_of(name, [](const unsigned char character)
-		                           { return std::isalnum(character) || character == '_'; });
+		return std::ranges::all_of(name, [](const unsigned char character) { return std::isalnum(character) || character == '_'; });
 	}
 
 	std::string NumberSuffix(const std::string& name)
@@ -287,8 +286,7 @@ namespace
 		if (separator == std::string::npos || separator + 1 == name.size())
 			return {};
 
-		const bool digitsOnly = std::ranges::all_of(name.substr(separator + 1), [](const unsigned char character)
-		                                            { return std::isdigit(character) != 0; });
+		const bool digitsOnly = std::ranges::all_of(name.substr(separator + 1), [](const unsigned char character) { return std::isdigit(character) != 0; });
 
 		return digitsOnly ? name.substr(separator) : std::string();
 	}
@@ -400,8 +398,8 @@ namespace
 			{
 				const auto best = std::ranges::max_element(candidates, {}, &std::pair<const std::string, int>::second);
 
-				const bool contested = std::ranges::any_of(candidates, [&](const auto& candidate)
-				                                           { return candidate.first != best->first && candidate.second == best->second && !TextHelpers::EqualsIgnoreCase(candidate.first, best->first); });
+				const bool contested =
+					std::ranges::any_of(candidates, [&](const auto& candidate) { return candidate.first != best->first && candidate.second == best->second && !TextHelpers::EqualsIgnoreCase(candidate.first, best->first); });
 
 				if (contested)
 					continue;
@@ -442,8 +440,7 @@ namespace
 
 		void MatchMembers(const Reflection::Struct& structure, const std::vector<ReferenceMember>& referenceMembers)
 		{
-			const bool hasDeclarationOrder = std::ranges::any_of(structure.definedMembers, [](const Reflection::Member& member)
-			                                                     { return member.declarationIndex >= 0; });
+			const bool hasDeclarationOrder = std::ranges::any_of(structure.definedMembers, [](const Reflection::Member& member) { return member.declarationIndex >= 0; });
 
 			std::vector<const Reflection::Member*> members;
 
@@ -496,8 +493,7 @@ namespace
 					orderedReference.push_back(&referenceFunction);
 			}
 
-			std::ranges::stable_sort(orderedReference, std::ranges::greater{}, [](const ReferenceFunction* referenceFunction)
-			                         { return TextHelpers::Lowercase(referenceFunction->name); });
+			std::ranges::stable_sort(orderedReference, std::ranges::greater{}, [](const ReferenceFunction* referenceFunction) { return TextHelpers::Lowercase(referenceFunction->name); });
 
 			std::vector<const Reflection::Function*> functions;
 			std::vector<std::string> mappedNames;
@@ -644,8 +640,7 @@ namespace
 }
 
 std::expected<NameMatching::Result, std::string> NameMatching::Match(
-    const Reflection::Database& database, const std::filesystem::path& referenceDirectory, const std::unordered_map<uint32_t, std::string>& resolvedNames,
-    const NameMap& knownNames)
+	const Reflection::Database& database, const std::filesystem::path& referenceDirectory, const std::unordered_map<uint32_t, std::string>& resolvedNames, const NameMap& knownNames)
 {
 	const auto reference = LoadReference(referenceDirectory);
 	if (!reference)

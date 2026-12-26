@@ -53,10 +53,10 @@ namespace
 				const auto savedTime = file.last_write_time(errorCode);
 
 				projectRows.push_back({
-				    .name = folder.path().filename().string(),
-				    .saved = FormatSavedTime(savedTime),
-				    .path = file.path(),
-				    .savedTime = savedTime,
+					.name = folder.path().filename().string(),
+					.saved = FormatSavedTime(savedTime),
+					.path = file.path(),
+					.savedTime = savedTime,
 				});
 			}
 		}
@@ -128,20 +128,17 @@ void ProjectPicker::Load(const std::filesystem::path& path)
 {
 	Logger::Log(LogLevel::Info, "PROJECT", "Loading project %s", path.string().c_str());
 
-	State::RunProcessing(
-	    "Loading project", [path](DumpProgress&, std::string& error)
-	    { return Session::LoadProject(path, error); },
-	    [path]
-	    {
-		    State::projectName = path.stem().string();
-		    State::projectCreated = true;
-		    State::offline = true;
+	State::RunProcessing("Loading project", [path](DumpProgress&, std::string& error) { return Session::LoadProject(path, error); }, [path]
+	{
+		State::projectName = path.stem().string();
+		State::projectCreated = true;
+		State::offline = true;
 
-		    Session::PublishDump();
+		Session::PublishDump();
 
-		    Logger::Log(LogLevel::Info, "PROJECT", "Project loaded: %zu packages", Workspace::Packages().size());
+		Logger::Log(LogLevel::Info, "PROJECT", "Project loaded: %zu packages", Workspace::Packages().size());
 
-		    EditorWindow::Reset();
-		    State::SetScreen("editor");
-	    });
+		EditorWindow::Reset();
+		State::SetScreen("editor");
+	});
 }

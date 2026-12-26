@@ -29,28 +29,24 @@ namespace
 		if (names.IsLegacy())
 			namesText = std::format("Names: {} array with the name at +0x{:X}", NamePoolKindName(names.kind), names.legacyNameOffset);
 		else
-			namesText = std::format("Names: Blocks at +0x{:X}, header +0x{:X}, length >> {}, stride {}, {} block bits", names.blocksOffset, names.entryHeaderOffset,
-			                        names.lengthShift, names.entryStride, names.blockBits);
+			namesText = std::format("Names: Blocks at +0x{:X}, header +0x{:X}, length >> {}, stride {}, {} block bits", names.blocksOffset, names.entryHeaderOffset, names.lengthShift, names.entryStride, names.blockBits);
 
 		const char* packedText = objects.packedItems ? " (packed)" : "";
 
 		std::string objectsText;
 
 		if (objects.chunked)
-			objectsText = std::format("Objects: chunked, {} per chunk, item 0x{:X} with UObject* at +0x{:X}{}", objects.elementsPerChunk, objects.itemStride,
-			                          objects.objectPointerOffset, packedText);
+			objectsText = std::format("Objects: chunked, {} per chunk, item 0x{:X} with UObject* at +0x{:X}{}", objects.elementsPerChunk, objects.itemStride, objects.objectPointerOffset, packedText);
 		else
 			objectsText = std::format("Objects: flat, item 0x{:X} with UObject* at +0x{:X}{}", objects.itemStride, objects.objectPointerOffset, packedText);
 
-		const std::string flagsText = std::format("FName: case preserving {}, outline number {}", config.features.casePreservingName ? "on" : "off",
-		                                          config.features.outlineNumber ? "on" : "off");
+		const std::string flagsText = std::format("FName: case preserving {}, outline number {}", config.features.casePreservingName ? "on" : "off", config.features.outlineNumber ? "on" : "off");
 
 		return namesText + ". " + objectsText + ". " + flagsText + ".";
 	}
 }
 
-std::expected<std::string, std::string> LayoutDetection::Run(const Process& process, const uint64_t gNames, const uint64_t gObjects, EngineConfig& config,
-                                                             const Decryption* decryption)
+std::expected<std::string, std::string> LayoutDetection::Run(const Process& process, const uint64_t gNames, const uint64_t gObjects, EngineConfig& config, const Decryption* decryption)
 {
 	if (!config.detectNamePool && !config.detectObjectArray)
 		return "Auto-detection is off for both layouts.";

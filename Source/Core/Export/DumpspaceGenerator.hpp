@@ -8,6 +8,5 @@
 
 namespace DumpspaceGenerator
 {
-	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const std::filesystem::path& decryptionScriptPath,
-	              DumpProgress& progress);
+	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const std::filesystem::path& decryptionScriptPath, DumpProgress& progress);
 }

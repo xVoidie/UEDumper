@@ -328,25 +328,19 @@ namespace DecryptionExporter
 			if (expression.function && AnyExpression(expression.function->blocks.front(), matches))
 				return true;
 
-			return std::ranges::any_of(expression.operands, [&matches](const auto& operand)
-			                           { return AnyExpression(*operand, matches); });
+			return std::ranges::any_of(expression.operands, [&matches](const auto& operand) { return AnyExpression(*operand, matches); });
 		}
 
 		bool AnyExpression(const Block& block, const ExpressionPredicate& matches)
 		{
 			for (const auto& statement : block)
 			{
-				const auto matchesAny = [&matches](const auto& expressions)
-				{
-					return std::ranges::any_of(expressions, [&matches](const auto& expression)
-					                           { return AnyExpression(*expression, matches); });
-				};
+				const auto matchesAny = [&matches](const auto& expressions) { return std::ranges::any_of(expressions, [&matches](const auto& expression) { return AnyExpression(*expression, matches); }); };
 
 				if (matchesAny(statement->values) || matchesAny(statement->targets))
 					return true;
 
-				if (std::ranges::any_of(statement->blocks, [&matches](const Block& nested)
-				                        { return AnyExpression(nested, matches); }))
+				if (std::ranges::any_of(statement->blocks, [&matches](const Block& nested) { return AnyExpression(nested, matches); }))
 					return true;
 			}
 
@@ -360,8 +354,7 @@ namespace DecryptionExporter
 
 		bool UsesName(const Block& block, const std::string& name)
 		{
-			return AnyExpression(block, [&name](const Expression& expression)
-			                     { return IsName(expression, name); });
+			return AnyExpression(block, [&name](const Expression& expression) { return IsName(expression, name); });
 		}
 
 		bool EndsWithReturn(const Block& block)
@@ -492,10 +485,7 @@ namespace DecryptionExporter
 				previousInitializeStatement = &statement;
 			}
 
-			[[nodiscard]] static bool IsReserved(const std::string& name)
-			{
-				return std::ranges::contains(reservedNames, name) || std::ranges::contains(helperNames, name) || name.starts_with("Decrypt");
-			}
+			[[nodiscard]] static bool IsReserved(const std::string& name) { return std::ranges::contains(reservedNames, name) || std::ranges::contains(helperNames, name) || name.starts_with("Decrypt"); }
 
 			std::string DeclareName(const std::string& luaName)
 			{
@@ -535,10 +525,7 @@ namespace DecryptionExporter
 				return nullptr;
 			}
 
-			static std::string Indent(const int depth)
-			{
-				return std::string(static_cast<size_t>(depth), '\t');
-			}
+			static std::string Indent(const int depth) { return std::string(static_cast<size_t>(depth), '\t'); }
 
 			static std::string BuiltinPath(const Expression& expression)
 			{
@@ -612,41 +599,42 @@ namespace DecryptionExporter
 			[[nodiscard]] bool IsJoined(const std::string& tableName) const
 			{
 				return AnyExpression(*currentBody, [&](const Expression& expression)
-				                     { return expression.kind == ExpressionKind::Call && expression.operands.size() > 1 && IsName(*expression.operands[1], tableName) && BuiltinOf(*expression.operands.front()) == "table.concat"; });
+				{ return expression.kind == ExpressionKind::Call && expression.operands.size() > 1 && IsName(*expression.operands[1], tableName) && BuiltinOf(*expression.operands.front()) == "table.concat"; });
 			}
 
 			[[nodiscard]] bool IsUsedAsText(const Block& body, const std::string& parameterName) const
 			{
 				return AnyExpression(body, [&](const Expression& expression)
-				                     {
-					                     const auto& operands = expression.operands;
+				{
+					const auto& operands = expression.operands;
 
-					                     if (expression.kind == ExpressionKind::MethodCall || (expression.kind == ExpressionKind::Unary && expression.text == "#"))
-						                     return IsName(*operands.front(), parameterName);
+					if (expression.kind == ExpressionKind::MethodCall || (expression.kind == ExpressionKind::Unary && expression.text == "#"))
+						return IsName(*operands.front(), parameterName);
 
-					                     if (expression.kind == ExpressionKind::Binary && expression.text == "..")
-						                     return IsName(*operands[0], parameterName) || IsName(*operands[1], parameterName);
+					if (expression.kind == ExpressionKind::Binary && expression.text == "..")
+						return IsName(*operands[0], parameterName) || IsName(*operands[1], parameterName);
 
-					                     if (expression.kind != ExpressionKind::Call || operands.size() < 2)
-						                     return false;
+					if (expression.kind != ExpressionKind::Call || operands.size() < 2)
+						return false;
 
-					                     const auto builtin = BuiltinOf(*operands.front());
+					const auto builtin = BuiltinOf(*operands.front());
 
-					                     if (builtin == "string.byte" || builtin == "string.len" || builtin == "string.sub")
-						                     return IsName(*operands[1], parameterName);
+					if (builtin == "string.byte" || builtin == "string.len" || builtin == "string.sub")
+						return IsName(*operands[1], parameterName);
 
-					                     const auto* symbol = operands.front()->kind == ExpressionKind::Name ? Find(operands.front()->text) : nullptr;
+					const auto* symbol = operands.front()->kind == ExpressionKind::Name ? Find(operands.front()->text) : nullptr;
 
-					                     if (!symbol || symbol->kind != Symbol::Kind::Function)
-						                     return false;
+					if (!symbol || symbol->kind != Symbol::Kind::Function)
+						return false;
 
-					                     for (size_t index = 0; index < symbol->parameterTypes.size() && index + 1 < operands.size(); index++)
-					                     {
-						                     if (symbol->parameterTypes[index] == Type::Text && IsName(*operands[index + 1], parameterName))
-							                     return true;
-					                     }
+					for (size_t index = 0; index < symbol->parameterTypes.size() && index + 1 < operands.size(); index++)
+					{
+						if (symbol->parameterTypes[index] == Type::Text && IsName(*operands[index + 1], parameterName))
+							return true;
+					}
 
-					                     return false; });
+					return false;
+				});
 			}
 
 			Value TranslateLocalValue(const std::string& name, const Expression& expression)
@@ -657,22 +645,15 @@ namespace DecryptionExporter
 				return TranslateExpression(expression);
 			}
 
-			static Value EmptyTable(const Type type)
-			{
-				return { TypeName(type) + "{}", { type }, {}, true };
-			}
+			static Value EmptyTable(const Type type) { return { TypeName(type) + "{}", { type }, {}, true }; }
 
 			void TranslateTopLevel(const Statement& statement)
 			{
 				switch (statement.kind)
 				{
-				case StatementKind::Local:
-					TranslateModuleLocal(statement);
-					return;
+				case StatementKind::Local: TranslateModuleLocal(statement); return;
 
-				case StatementKind::Function:
-					TranslateHelperFunction(statement.names.front(), statement, 1, statement.line);
-					return;
+				case StatementKind::Function: TranslateHelperFunction(statement.names.front(), statement, 1, statement.line); return;
 
 				case StatementKind::Assign:
 					if (statement.targets.size() == 1 && IsTableEntry(*statement.targets.front(), decryptTableName))
@@ -853,9 +834,9 @@ namespace DecryptionExporter
 				const auto& function = *statement.values.front()->function;
 				const auto& parameters = function.names;
 
-				const std::vector<std::string> defaultNames = isCharacter ? std::vector<std::string>{ "character", "position", "length", "wide" } :
-				                                              isNameEntry ? std::vector<std::string>{ "bytes", "index" } :
-				                                                            std::vector<std::string>{ "value", "address" };
+				const std::vector<std::string> defaultNames = isCharacter   ? std::vector<std::string>{ "character", "position", "length", "wide" }
+															  : isNameEntry ? std::vector<std::string>{ "bytes", "index" }
+																			: std::vector<std::string>{ "value", "address" };
 				const std::vector<Type> parameterTypes = isCharacter ? std::vector<Type>{ Type::Integer, Type::Integer, Type::Integer, Type::Boolean } : std::vector<Type>{ returnType, Type::Integer };
 
 				if (parameters.size() > defaultNames.size())
@@ -1022,13 +1003,9 @@ namespace DecryptionExporter
 
 				switch (statement.kind)
 				{
-				case StatementKind::Local:
-					TranslateLocal(statement, output, depth);
-					return;
+				case StatementKind::Local: TranslateLocal(statement, output, depth); return;
 
-				case StatementKind::Assign:
-					TranslateAssign(statement, output, depth);
-					return;
+				case StatementKind::Assign: TranslateAssign(statement, output, depth); return;
 
 				case StatementKind::Call:
 				{
@@ -1059,16 +1036,14 @@ namespace DecryptionExporter
 					{
 						const auto condition = TranslateCondition(*statement.values[index]);
 
-						output << indent << (index ? "else if (" : "if (") << StripParentheses(condition) << ")\n"
-						       << indent << "{\n";
+						output << indent << (index ? "else if (" : "if (") << StripParentheses(condition) << ")\n" << indent << "{\n";
 						TranslateBlock(statement.blocks[index], output, depth + 1);
 						output << indent << "}\n";
 					}
 
 					if (statement.blocks.size() > statement.values.size())
 					{
-						output << indent << "else\n"
-						       << indent << "{\n";
+						output << indent << "else\n" << indent << "{\n";
 						TranslateBlock(statement.blocks.back(), output, depth + 1);
 						output << indent << "}\n";
 					}
@@ -1080,16 +1055,13 @@ namespace DecryptionExporter
 				{
 					const auto condition = TranslateCondition(*statement.values.front());
 
-					output << indent << "while (" << StripParentheses(condition) << ")\n"
-					       << indent << "{\n";
+					output << indent << "while (" << StripParentheses(condition) << ")\n" << indent << "{\n";
 					TranslateBlock(statement.blocks.front(), output, depth + 1);
 					output << indent << "}\n";
 					return;
 				}
 
-				case StatementKind::NumericFor:
-					TranslateNumericFor(statement, output, depth);
-					return;
+				case StatementKind::NumericFor: TranslateNumericFor(statement, output, depth); return;
 
 				case StatementKind::Do:
 					output << indent << "{\n";
@@ -1097,13 +1069,9 @@ namespace DecryptionExporter
 					output << indent << "}\n";
 					return;
 
-				case StatementKind::Return:
-					TranslateReturn(statement, output, depth);
-					return;
+				case StatementKind::Return: TranslateReturn(statement, output, depth); return;
 
-				case StatementKind::Break:
-					output << indent << "break;\n";
-					return;
+				case StatementKind::Break: output << indent << "break;\n"; return;
 
 				case StatementKind::Function: throw TranslationError(statement.line, "functions can only be defined at the top of the script");
 
@@ -1341,13 +1309,9 @@ namespace DecryptionExporter
 				Bind(statement.names.front(), symbol);
 
 				const auto comparison = step > 0 ? "<=" : ">=";
-				const auto advance = step == 1 ? variable + "++" : step > 0 ? std::format("{} += {}", variable, step)
-				                                                            : std::format("{} -= {}", variable, -step);
+				const auto advance = step == 1 ? variable + "++" : step > 0 ? std::format("{} += {}", variable, step) : std::format("{} -= {}", variable, -step);
 
-				const auto isNonNegativeLiteral = [](const Expression& expression)
-				{
-					return expression.kind == ExpressionKind::Integer && expression.integer >= 0;
-				};
+				const auto isNonNegativeLiteral = [](const Expression& expression) { return expression.kind == ExpressionKind::Integer && expression.integer >= 0; };
 
 				if (step > 0 && isNonNegativeLiteral(*statement.values[0]) && isNonNegativeLiteral(*statement.values[1]))
 					output << indent << std::format("for (uint64_t {} = {}; {} <= {}; {})\n", variable, start, variable, limit, advance);
@@ -1596,10 +1560,7 @@ namespace DecryptionExporter
 					}
 				};
 
-				const auto width = [&builtin](const std::string_view prefix)
-				{
-					return builtin.substr(prefix.size());
-				};
+				const auto width = [&builtin](const std::string_view prefix) { return builtin.substr(prefix.size()); };
 
 				const bool allConstant = std::ranges::all_of(arguments, &Value::isConstant);
 
@@ -1751,10 +1712,7 @@ namespace DecryptionExporter
 				return { std::format("(~{})", operand.code), { Type::Integer }, {}, operand.isConstant };
 			}
 
-			static bool IsShiftLiteral(const Expression& expression)
-			{
-				return expression.kind == ExpressionKind::Integer && expression.integer >= 0 && expression.integer < 64;
-			}
+			static bool IsShiftLiteral(const Expression& expression) { return expression.kind == ExpressionKind::Integer && expression.integer >= 0 && expression.integer < 64; }
 
 			Value TranslateLogical(const Expression& expression)
 			{
@@ -1893,8 +1851,7 @@ namespace DecryptionExporter
 		{
 			std::vector<std::string> names;
 
-			offsets.ForEach([&names](const std::string_view className, const std::string_view memberName, int&)
-			                { names.push_back(std::format("{}.{}", className, memberName)); });
+			offsets.ForEach([&names](const std::string_view className, const std::string_view memberName, int&) { names.push_back(std::format("{}.{}", className, memberName)); });
 
 			names.insert(names.end(), Decryption::objectHookNames.begin(), Decryption::objectHookNames.end());
 

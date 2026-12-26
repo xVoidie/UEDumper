@@ -104,216 +104,216 @@ const Reflection::Database& McpTools::RequireDatabase(const SessionContext& cont
 void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEngine::ProcessProvider processProvider, SessionProvider sessionProvider)
 {
 	server.AddTool({
-	    "get_process",
-	    "Shows the process UEDumper is attached to: name, PID and the main module's base address and size.",
-	    { { "type", "object" }, { "properties", Json::object() } },
-	    [processProvider](const Json&) -> McpToolResult
-	    {
-		    const Process* process = processProvider();
+		"get_process",
+		"Shows the process UEDumper is attached to: name, PID and the main module's base address and size.",
+		{ { "type", "object" }, { "properties", Json::object() } },
+		[processProvider](const Json&) -> McpToolResult
+	{
+		const Process* process = processProvider();
 
-		    if (!process)
-			    return { R"({"attached": false})" };
+		if (!process)
+			return { R"({"attached": false})" };
 
-		    const Json result = {
-			    { "attached", true },
-			    { "processId", process->Id() },
-			    { "name", process->Name() },
-			    { "mainModule", ModuleJson(process->MainModule()) },
-		    };
+		const Json result = {
+			{ "attached", true },
+			{ "processId", process->Id() },
+			{ "name", process->Name() },
+			{ "mainModule", ModuleJson(process->MainModule()) },
+		};
 
-		    return { result.dump(2) };
-	    },
+		return { result.dump(2) };
+	},
 	});
 
 	server.AddTool({
-	    "list_modules",
-	    "Lists the modules loaded in the attached process, optionally only those whose name contains a filter.",
-	    {
-	        { "type", "object" },
-	        { "properties", { { "filter", { { "type", "string" }, { "description", "Case-insensitive part of the module name" } } } } },
-	    },
-	    [processProvider](const Json& arguments) -> McpToolResult
-	    {
-		    const auto& process = RequireProcess(processProvider);
+		"list_modules",
+		"Lists the modules loaded in the attached process, optionally only those whose name contains a filter.",
+		{
+			{ "type", "object" },
+			{ "properties", { { "filter", { { "type", "string" }, { "description", "Case-insensitive part of the module name" } } } } },
+		},
+		[processProvider](const Json& arguments) -> McpToolResult
+	{
+		const auto& process = RequireProcess(processProvider);
 
-		    const auto filter = arguments.value("filter", std::string());
+		const auto filter = arguments.value("filter", std::string());
 
-		    Json modules = Json::array();
+		Json modules = Json::array();
 
-		    for (const auto& module : process.Modules())
-		    {
-			    if (filter.empty() || TextHelpers::ContainsIgnoreCase(module.name, filter))
-				    modules.push_back(ModuleJson(module));
-		    }
+		for (const auto& module : process.Modules())
+		{
+			if (filter.empty() || TextHelpers::ContainsIgnoreCase(module.name, filter))
+				modules.push_back(ModuleJson(module));
+		}
 
-		    return { modules.dump(2) };
-	    },
+		return { modules.dump(2) };
+	},
 	});
 
 	server.AddTool({
-	    "read_memory",
-	    "Reads up to 4096 bytes from the attached process and returns a hex dump. Unreadable pages read as zeros.",
-	    {
-	        { "type", "object" },
-	        {
-	            "properties",
-	            {
-	                { "address", { { "type", "string" }, { "description", "Start address, hex (0x...) or decimal" } } },
-	                { "size", { { "type", "integer" }, { "minimum", 1 }, { "maximum", maximumReadSize } } },
-	            },
-	        },
-	        { "required", Json::array({ "address", "size" }) },
-	    },
-	    [processProvider](const Json& arguments) -> McpToolResult
-	    {
-		    const auto& process = RequireProcess(processProvider);
+		"read_memory",
+		"Reads up to 4096 bytes from the attached process and returns a hex dump. Unreadable pages read as zeros.",
+		{
+			{ "type", "object" },
+			{
+				"properties",
+				{
+					{ "address", { { "type", "string" }, { "description", "Start address, hex (0x...) or decimal" } } },
+					{ "size", { { "type", "integer" }, { "minimum", 1 }, { "maximum", maximumReadSize } } },
+				},
+			},
+			{ "required", Json::array({ "address", "size" }) },
+		},
+		[processProvider](const Json& arguments) -> McpToolResult
+	{
+		const auto& process = RequireProcess(processProvider);
 
-		    const uint64_t address = ParseAddress(arguments.at("address"));
-		    const auto size = arguments.at("size").get<size_t>();
+		const uint64_t address = ParseAddress(arguments.at("address"));
+		const auto size = arguments.at("size").get<size_t>();
 
-		    if (size == 0 || size > maximumReadSize)
-			    return { std::format("size has to be between 1 and {}", maximumReadSize), true };
+		if (size == 0 || size > maximumReadSize)
+			return { std::format("size has to be between 1 and {}", maximumReadSize), true };
 
-		    std::vector<uint8_t> bytes(size);
-		    const bool complete = process.Read(address, bytes.data(), bytes.size());
+		std::vector<uint8_t> bytes(size);
+		const bool complete = process.Read(address, bytes.data(), bytes.size());
 
-		    auto dump = HexDump(address, bytes);
+		auto dump = HexDump(address, bytes);
 
-		    if (!complete)
-			    dump += "Part of the range couldn't be read and is shown as zeros.\n";
+		if (!complete)
+			dump += "Part of the range couldn't be read and is shown as zeros.\n";
 
-		    return { dump };
-	    },
+		return { dump };
+	},
 	});
 
 	server.AddTool({
-	    "run_lua",
-	    "Runs Lua inside UEDumper against the attached process and returns what it printed and returned. "
-	    "Globals persist between calls. API: Process.Base(), Process.MainModule(), Process.Modules(), "
-	    "Process.FindModule(name), Process.ReadU8/U16/U32/U64/I8/I16/I32/I64/Float/Double/Pointer(address), "
-	    "matching Write functions, Process.ReadBytes(address, count), Process.ReadString(address, maxLength), "
-	    "Process.ReadWideString(address, maxLength), Process.WriteBytes(address, bytes), Hex(value, width), "
-	    "Log(...), print(...). After a dump, game objects are typed by the dump: GetWorld(), "
-	    "FindObject(path, className), object.Member reads and writes reflected members by their C++ name, "
-	    "object:GetName(), object:GetPathName(), object:IsA(className), object:Cast(className) (nil if it isn't one), "
-	    "object:As(className), object:Address(), #array, array[i] (1-based), ipairs(array), EnumName.Value. "
-	    "Scripts that only use this API and local variables can be exported to C++ with export_lua. "
-	    "Scripts are stopped after 5 seconds.",
-	    {
-	        { "type", "object" },
-	        { "properties", { { "code", { { "type", "string" }, { "description", "Lua source to run" } } } } },
-	        { "required", Json::array({ "code" }) },
-	    },
-	    [&scriptEngine](const Json& arguments) -> McpToolResult
-	    {
-		    const auto result = scriptEngine.Run(arguments.at("code").get<std::string>(), "run_lua");
+		"run_lua",
+		"Runs Lua inside UEDumper against the attached process and returns what it printed and returned. "
+		"Globals persist between calls. API: Process.Base(), Process.MainModule(), Process.Modules(), "
+		"Process.FindModule(name), Process.ReadU8/U16/U32/U64/I8/I16/I32/I64/Float/Double/Pointer(address), "
+		"matching Write functions, Process.ReadBytes(address, count), Process.ReadString(address, maxLength), "
+		"Process.ReadWideString(address, maxLength), Process.WriteBytes(address, bytes), Hex(value, width), "
+		"Log(...), print(...). After a dump, game objects are typed by the dump: GetWorld(), "
+		"FindObject(path, className), object.Member reads and writes reflected members by their C++ name, "
+		"object:GetName(), object:GetPathName(), object:IsA(className), object:Cast(className) (nil if it isn't one), "
+		"object:As(className), object:Address(), #array, array[i] (1-based), ipairs(array), EnumName.Value. "
+		"Scripts that only use this API and local variables can be exported to C++ with export_lua. "
+		"Scripts are stopped after 5 seconds.",
+		{
+			{ "type", "object" },
+			{ "properties", { { "code", { { "type", "string" }, { "description", "Lua source to run" } } } } },
+			{ "required", Json::array({ "code" }) },
+		},
+		[&scriptEngine](const Json& arguments) -> McpToolResult
+	{
+		const auto result = scriptEngine.Run(arguments.at("code").get<std::string>(), "run_lua");
 
-		    std::string text = result.output;
+		std::string text = result.output;
 
-		    if (!result.returnValue.empty())
-			    text += "Returned: " + result.returnValue + "\n";
+		if (!result.returnValue.empty())
+			text += "Returned: " + result.returnValue + "\n";
 
-		    if (!result.succeeded)
-			    text += "Error: " + result.error + "\n";
+		if (!result.succeeded)
+			text += "Error: " + result.error + "\n";
 
-		    if (text.empty())
-			    text = "The script finished without output.";
+		if (text.empty())
+			text = "The script finished without output.";
 
-		    return { text, !result.succeeded };
-	    },
+		return { text, !result.succeeded };
+	},
 	});
 
 	server.AddTool({
-	    "export_lua",
-	    "Translates a Lua script that uses the game object API (see run_lua) into C++ for the generated MDK "
-	    "(external, reads memory) and the internal SDK (DLL). Writes Scripts/<name>.hpp and Scripts/ScriptRuntime.hpp "
-	    "into the project's MDK and InternalSDK folders; the C++ entry point is Scripts::<name>::Run(std::ostream&). "
-	    "Only local variables, top level functions with ---@param/---@return annotations, if/while/numeric for/ipairs loops, "
-	    "print and the game API are supported; anything else is reported with its line. With write false the C++ is returned instead.",
-	    {
-	        { "type", "object" },
-	        {
-	            "properties",
-	            {
-	                { "code", { { "type", "string" }, { "description", "Lua source to export" } } },
-	                { "name", { { "type", "string" }, { "description", "Script name, used for the file and the C++ namespace" } } },
-	                { "mdk", { { "type", "boolean" }, { "description", "Export for the MDK (default true)" } } },
-	                { "internal_sdk", { { "type", "boolean" }, { "description", "Export for the internal SDK (default true)" } } },
-	                { "write", { { "type", "boolean" }, { "description", "Write the files (default true) or return the C++" } } },
-	            },
-	        },
-	        { "required", Json::array({ "code", "name" }) },
-	    },
-	    [sessionProvider](const Json& arguments) -> McpToolResult
-	    {
-		    const auto context = sessionProvider();
-		    const auto& database = RequireDatabase(context);
+		"export_lua",
+		"Translates a Lua script that uses the game object API (see run_lua) into C++ for the generated MDK "
+		"(external, reads memory) and the internal SDK (DLL). Writes Scripts/<name>.hpp and Scripts/ScriptRuntime.hpp "
+		"into the project's MDK and InternalSDK folders; the C++ entry point is Scripts::<name>::Run(std::ostream&). "
+		"Only local variables, top level functions with ---@param/---@return annotations, if/while/numeric for/ipairs loops, "
+		"print and the game API are supported; anything else is reported with its line. With write false the C++ is returned instead.",
+		{
+			{ "type", "object" },
+			{
+				"properties",
+				{
+					{ "code", { { "type", "string" }, { "description", "Lua source to export" } } },
+					{ "name", { { "type", "string" }, { "description", "Script name, used for the file and the C++ namespace" } } },
+					{ "mdk", { { "type", "boolean" }, { "description", "Export for the MDK (default true)" } } },
+					{ "internal_sdk", { { "type", "boolean" }, { "description", "Export for the internal SDK (default true)" } } },
+					{ "write", { { "type", "boolean" }, { "description", "Write the files (default true) or return the C++" } } },
+				},
+			},
+			{ "required", Json::array({ "code", "name" }) },
+		},
+		[sessionProvider](const Json& arguments) -> McpToolResult
+	{
+		const auto context = sessionProvider();
+		const auto& database = RequireDatabase(context);
 
-		    const auto code = arguments.at("code").get<std::string>();
-		    const auto scriptName = CppExporter::ScriptName(arguments.at("name").get<std::string>());
-		    const bool exportMdk = arguments.value("mdk", true);
-		    const bool exportSdk = arguments.value("internal_sdk", true);
+		const auto code = arguments.at("code").get<std::string>();
+		const auto scriptName = CppExporter::ScriptName(arguments.at("name").get<std::string>());
+		const bool exportMdk = arguments.value("mdk", true);
+		const bool exportSdk = arguments.value("internal_sdk", true);
 
-		    if (!exportMdk && !exportSdk)
-			    return { "Pick at least one of mdk and internal_sdk.", true };
+		if (!exportMdk && !exportSdk)
+			return { "Pick at least one of mdk and internal_sdk.", true };
 
-		    if (!arguments.value("write", true))
-		    {
-			    std::string text;
+		if (!arguments.value("write", true))
+		{
+			std::string text;
 
-			    for (const auto target : { CppExporter::Target::Mdk, CppExporter::Target::Sdk })
-			    {
-				    if ((target == CppExporter::Target::Mdk && !exportMdk) || (target == CppExporter::Target::Sdk && !exportSdk))
-					    continue;
+			for (const auto target : { CppExporter::Target::Mdk, CppExporter::Target::Sdk })
+			{
+				if ((target == CppExporter::Target::Mdk && !exportMdk) || (target == CppExporter::Target::Sdk && !exportSdk))
+					continue;
 
-				    const auto header = CppExporter::Export(code, database, target, scriptName);
-				    const auto* targetName = target == CppExporter::Target::Mdk ? "MDK" : "Internal SDK";
+				const auto header = CppExporter::Export(code, database, target, scriptName);
+				const auto* targetName = target == CppExporter::Target::Mdk ? "MDK" : "Internal SDK";
 
-				    if (!header)
-					    return { std::format("{}:\n{}", targetName, header.error()), true };
+				if (!header)
+					return { std::format("{}:\n{}", targetName, header.error()), true };
 
-				    text += std::format("// {}: Scripts/{}.hpp\n{}\n", targetName, scriptName, *header);
-			    }
+				text += std::format("// {}: Scripts/{}.hpp\n{}\n", targetName, scriptName, *header);
+			}
 
-			    return { text };
-		    }
+			return { text };
+		}
 
-		    const Process* process = context.engine ? &context.engine->GetProcess() : nullptr;
-		    const auto gWorldRva = Engine::ResolveRva(*context.config, process, "GWorld");
-		    const auto* gWorldOffset = context.config->FindOffset("GWorld");
-		    const auto written = CppExporter::Write(code, database, context.projectDirectory, { scriptName, gWorldRva, gWorldOffset ? gWorldOffset->module : std::string(), exportMdk, exportSdk });
+		const Process* process = context.engine ? &context.engine->GetProcess() : nullptr;
+		const auto gWorldRva = Engine::ResolveRva(*context.config, process, "GWorld");
+		const auto* gWorldOffset = context.config->FindOffset("GWorld");
+		const auto written = CppExporter::Write(code, database, context.projectDirectory, { scriptName, gWorldRva, gWorldOffset ? gWorldOffset->module : std::string(), exportMdk, exportSdk });
 
-		    if (!written)
-			    return { written.error(), true };
+		if (!written)
+			return { written.error(), true };
 
-		    std::string text = "Wrote:\n";
+		std::string text = "Wrote:\n";
 
-		    for (const auto& path : *written)
-			    text += path.string() + "\n";
+		for (const auto& path : *written)
+			text += path.string() + "\n";
 
-		    return { text };
-	    },
+		return { text };
+	},
 	});
 
 	server.AddTool({
-	    "get_log",
-	    "Returns the newest entries of UEDumper's log.",
-	    {
-	        { "type", "object" },
-	        { "properties", { { "count", { { "type", "integer" }, { "minimum", 1 }, { "maximum", maximumLogCount } } } } },
-	    },
-	    [](const Json& arguments) -> McpToolResult
-	    {
-		    const int count = std::clamp(arguments.value("count", defaultLogCount), 1, maximumLogCount);
-		    const int entryCount = Logger::GetEntryCount();
+		"get_log",
+		"Returns the newest entries of UEDumper's log.",
+		{
+			{ "type", "object" },
+			{ "properties", { { "count", { { "type", "integer" }, { "minimum", 1 }, { "maximum", maximumLogCount } } } } },
+		},
+		[](const Json& arguments) -> McpToolResult
+	{
+		const int count = std::clamp(arguments.value("count", defaultLogCount), 1, maximumLogCount);
+		const int entryCount = Logger::GetEntryCount();
 
-		    std::string text;
+		std::string text;
 
-		    for (const auto& entry : Logger::GetEntries(std::max(0, entryCount - count), count))
-			    text += std::format("{} [{}] {} {}: {}\n", entry.index, entry.time, Logger::LevelName(entry.level), entry.origin, entry.message);
+		for (const auto& entry : Logger::GetEntries(std::max(0, entryCount - count), count))
+			text += std::format("{} [{}] {} {}: {}\n", entry.index, entry.time, Logger::LevelName(entry.level), entry.origin, entry.message);
 
-		    return { text.empty() ? "The log is empty." : text };
-	    },
+		return { text.empty() ? "The log is empty." : text };
+	},
 	});
 
 	RegisterDumpTools(server, std::move(processProvider), std::move(sessionProvider));

@@ -358,8 +358,7 @@ namespace
 
 	size_t DefinedMemberCount(const Reflection::Struct& structure)
 	{
-		return static_cast<size_t>(std::ranges::count_if(structure.definedMembers, [](const Reflection::Member& member)
-		                                                 { return !member.missed; }));
+		return static_cast<size_t>(std::ranges::count_if(structure.definedMembers, [](const Reflection::Member& member) { return !member.missed; }));
 	}
 
 	void IndexStructs()
@@ -414,8 +413,7 @@ namespace
 	{
 		for (const auto* owner : SuperChain(structure))
 		{
-			const bool isOwner = std::ranges::any_of(owner->definedMembers, [&member](const Reflection::Member& candidate)
-			                                         { return &candidate == &member; });
+			const bool isOwner = std::ranges::any_of(owner->definedMembers, [&member](const Reflection::Member& candidate) { return &candidate == &member; });
 
 			if (isOwner)
 				return owner->cppName + "." + member.name;
@@ -543,8 +541,7 @@ namespace
 		return "\"" + text + "\"";
 	}
 
-	void AddEditTarget(const std::string& key, const Reflection::Member& member, Block* block, const int offset, const PropertyKind kind, const int size,
-	                   std::string shownValue)
+	void AddEditTarget(const std::string& key, const Reflection::Member& member, Block* block, const int offset, const PropertyKind kind, const int size, std::string shownValue)
 	{
 		editTargets[key] = {
 			.address = block->gameAddress + static_cast<uint64_t>(offset),
@@ -666,10 +663,10 @@ namespace
 			return;
 
 		liveRows.push_back({
-		    .type = "more",
-		    .key = key + ":more",
-		    .indent = IndentStyle(depth),
-		    .label = std::format("Show {} more ({} of {} {} shown)", std::min(moreContainerElements, count - shown), shown, count, filtered ? "matches" : "elements"),
+			.type = "more",
+			.key = key + ":more",
+			.indent = IndentStyle(depth),
+			.label = std::format("Show {} more ({} of {} {} shown)", std::min(moreContainerElements, count - shown), shown, count, filtered ? "matches" : "elements"),
 		});
 	}
 
@@ -832,7 +829,8 @@ namespace
 	void FillSparseRows(LiveRow& row, const Reflection::Member& member, const Block& block, const int offset, const int depth)
 	{
 		const bool isCompact = reader->GetLayout().TypeSize(member.type) == Reflection::compactContainerSize;
-		const auto header = isCompact ? Live::ParseCompactHeader(block.Bytes(offset, Reflection::compactContainerSize)) : Live::ParseSparseHeader(block.Bytes(offset, Live::sparseHeaderSize), block.gameAddress + static_cast<uint64_t>(offset));
+		const auto header =
+			isCompact ? Live::ParseCompactHeader(block.Bytes(offset, Reflection::compactContainerSize)) : Live::ParseSparseHeader(block.Bytes(offset, Live::sparseHeaderSize), block.gameAddress + static_cast<uint64_t>(offset));
 		const auto layout = Live::ComputeSparseLayout(reader->GetLayout(), member.type);
 		const bool isMap = member.type.kind == PropertyKind::MapProperty;
 
@@ -990,8 +988,7 @@ namespace
 
 		if (EngineName::Equals(structure->cppName, "FLinearColor"))
 		{
-			const auto toByte = [](const float channel)
-			{ return static_cast<int>(std::clamp(channel, 0.0f, 1.0f) * 255.0f + 0.5f); };
+			const auto toByte = [](const float channel) { return static_cast<int>(std::clamp(channel, 0.0f, 1.0f) * 255.0f + 0.5f); };
 
 			const auto red = block->Read<float>(offset);
 			const auto green = block->Read<float>(offset + 4);
@@ -1056,9 +1053,7 @@ namespace
 		constexpr float minimumSelectWidth = 120.0f;
 		constexpr float maximumSelectWidth = 560.0f;
 
-		const auto longestName = std::ranges::max(row.options, {}, [](const OptionView& option)
-		                                          { return option.name.size(); })
-		                             .name.size();
+		const auto longestName = std::ranges::max(row.options, {}, [](const OptionView& option) { return option.name.size(); }).name.size();
 		const auto selectWidth = std::clamp(static_cast<float>(longestName) * monoCharacterWidth + selectChrome, minimumSelectWidth, maximumSelectWidth);
 
 		row.selectWidth = std::format("{:.0f}dp", std::ceil(selectWidth));
@@ -1330,12 +1325,13 @@ namespace
 		std::unordered_set<std::string> decryptedKeys;
 
 		std::erase_if(editTargets, [&](const auto& entry)
-		              {
-			              if (entry.second.block != &*decrypted)
-				              return false;
+		{
+			if (entry.second.block != &*decrypted)
+				return false;
 
-			              decryptedKeys.insert(entry.first);
-			              return true; });
+			decryptedKeys.insert(entry.first);
+			return true;
+		});
 
 		for (auto index = firstRow; index < liveRows.size(); index++)
 		{
@@ -1417,14 +1413,14 @@ namespace
 				const bool isExpanded = ownStruct ? !expanded.contains(groupKey + ":closed") : expanded.contains(groupKey);
 
 				liveRows.push_back({
-				    .type = "super",
-				    .key = ownStruct ? groupKey + ":closed" : groupKey,
-				    .indent = IndentStyle(depth),
-				    .hasTwisty = true,
-				    .expanded = isExpanded,
-				    .label = chainStruct->cppName,
-				    .summary = std::format("{} members · {} – {}", DefinedMemberCount(*chainStruct), Workspace::ShortHex(static_cast<uint64_t>(chainStruct->InheritedSize())),
-					                       Workspace::ShortHex(static_cast<uint64_t>(StructSize(*chainStruct)))),
+					.type = "super",
+					.key = ownStruct ? groupKey + ":closed" : groupKey,
+					.indent = IndentStyle(depth),
+					.hasTwisty = true,
+					.expanded = isExpanded,
+					.label = chainStruct->cppName,
+					.summary =
+						std::format("{} members · {} – {}", DefinedMemberCount(*chainStruct), Workspace::ShortHex(static_cast<uint64_t>(chainStruct->InheritedSize())), Workspace::ShortHex(static_cast<uint64_t>(StructSize(*chainStruct)))),
 				});
 
 				if (!isExpanded)
@@ -1555,13 +1551,11 @@ namespace
 	{
 		const auto sameRow = [](const LiveRow& left, const LiveRow& right)
 		{
-			const auto sameField = [](const VectorField& leftField, const VectorField& rightField)
-			{ return leftField.key == rightField.key && leftField.value == rightField.value; };
+			const auto sameField = [](const VectorField& leftField, const VectorField& rightField) { return leftField.key == rightField.key && leftField.value == rightField.value; };
 
-			return left.key == right.key && left.type == right.type && left.expanded == right.expanded && left.value == right.value &&
-			       left.valueKind == right.valueKind && left.detail == right.detail && left.realClass == right.realClass && left.label == right.label &&
-			       left.options.size() == right.options.size() && left.selectWidth == right.selectWidth && left.filterable == right.filterable && left.filter == right.filter &&
-			       std::ranges::equal(left.fields, right.fields, sameField);
+			return left.key == right.key && left.type == right.type && left.expanded == right.expanded && left.value == right.value && left.valueKind == right.valueKind && left.detail == right.detail && left.realClass == right.realClass &&
+				   left.label == right.label && left.options.size() == right.options.size() && left.selectWidth == right.selectWidth && left.filterable == right.filterable && left.filter == right.filter &&
+				   std::ranges::equal(left.fields, right.fields, sameField);
 		};
 
 		return std::ranges::equal(first, second, sameRow);
@@ -1727,11 +1721,11 @@ namespace
 					const auto view = ViewMember(member);
 
 					group.members.push_back({
-					    .name = member.name,
-					    .offset = "+" + Workspace::Hex(view.offset),
-					    .kind = Workspace::MemberKind(view),
-					    .type = view.type,
-					    .selected = searchTargetStruct == structure.cppName && searchTargetMember == member.name,
+						.name = member.name,
+						.offset = "+" + Workspace::Hex(view.offset),
+						.kind = Workspace::MemberKind(view),
+						.type = view.type,
+						.selected = searchTargetStruct == structure.cppName && searchTargetMember == member.name,
 					});
 				}
 
@@ -1840,24 +1834,24 @@ namespace
 				const auto& hop = hops[hopIndex];
 
 				view.hops.push_back({
-				    .depth = static_cast<int>(hopIndex) + 1,
-				    .tokens = Workspace::TypeTokens(hop.member->type.ToCpp(false)),
-				    .member = hop.member->name + (hop.index >= 0 ? std::format("[{}]", hop.index) : ""),
-				    .offset = "+" + Workspace::Hex(static_cast<uint64_t>(hop.member->offset)),
-				    .inspectable = IsPointerHop(*hop.member),
-				    .last = hopIndex + 1 == hops.size() && !targetMember,
+					.depth = static_cast<int>(hopIndex) + 1,
+					.tokens = Workspace::TypeTokens(hop.member->type.ToCpp(false)),
+					.member = hop.member->name + (hop.index >= 0 ? std::format("[{}]", hop.index) : ""),
+					.offset = "+" + Workspace::Hex(static_cast<uint64_t>(hop.member->offset)),
+					.inspectable = IsPointerHop(*hop.member),
+					.last = hopIndex + 1 == hops.size() && !targetMember,
 				});
 			}
 
 			if (targetMember)
 			{
 				view.hops.push_back({
-				    .depth = static_cast<int>(hops.size()) + 1,
-				    .tokens = Workspace::TypeTokens(targetMember->type.ToCpp(false)),
-				    .member = targetMember->name,
-				    .offset = "+" + Workspace::Hex(static_cast<uint64_t>(targetMember->offset)),
-				    .inspectable = targetMember->type.kind == PropertyKind::ObjectProperty,
-				    .last = true,
+					.depth = static_cast<int>(hops.size()) + 1,
+					.tokens = Workspace::TypeTokens(targetMember->type.ToCpp(false)),
+					.member = targetMember->name,
+					.offset = "+" + Workspace::Hex(static_cast<uint64_t>(targetMember->offset)),
+					.inspectable = targetMember->type.kind == PropertyKind::ObjectProperty,
+					.last = true,
 				});
 			}
 
@@ -1978,8 +1972,7 @@ namespace
 			}
 		}
 
-		std::ranges::stable_sort(members, [](const RankedMember& left, const RankedMember& right)
-		                         { return left.isArray != right.isArray ? !left.isArray : left.closeness > right.closeness; });
+		std::ranges::stable_sort(members, [](const RankedMember& left, const RankedMember& right) { return left.isArray != right.isArray ? !left.isArray : left.closeness > right.closeness; });
 
 		for (const auto& ranked : members)
 		{
@@ -2141,8 +2134,7 @@ namespace
 			if (!owner)
 				owner = FindStruct(inspector->className);
 
-			address = type->kind == PropertyKind::StructProperty ? fieldAddress : type == &member.type ? ReadMemberPointer(owner, member, fieldAddress)
-			                                                                                           : process.Read<uint64_t>(fieldAddress);
+			address = type->kind == PropertyKind::StructProperty ? fieldAddress : type == &member.type ? ReadMemberPointer(owner, member, fieldAddress) : process.Read<uint64_t>(fieldAddress);
 		}
 
 		return address;
@@ -2283,8 +2275,7 @@ namespace
 		const bool hasPrefix = classFilter.size() > 1 && (classFilter.front() == 'u' || classFilter.front() == 'a');
 		const auto unprefixed = hasPrefix ? std::string_view(classFilter).substr(1) : std::string_view();
 
-		return std::ranges::any_of(classInfo.lowercaseChain, [&](const std::string& className)
-		                           { return className == classFilter || className == unprefixed; });
+		return std::ranges::any_of(classInfo.lowercaseChain, [&](const std::string& className) { return className == classFilter || className == unprefixed; });
 	}
 
 	bool MatchesFilter(const ObjectEntry& entry, const std::vector<std::string>& terms, const std::string& classFilter)
@@ -2292,8 +2283,7 @@ namespace
 		if (!MatchesClass(*entry.classInfo, classFilter))
 			return false;
 
-		return std::ranges::all_of(terms, [&entry](const std::string& term)
-		                           { return entry.lowercaseName.find(term) != std::string::npos; });
+		return std::ranges::all_of(terms, [&entry](const std::string& term) { return entry.lowercaseName.find(term) != std::string::npos; });
 	}
 
 	const ClassInfo& ClassInfoOf(const UClass& objectClass)
@@ -2452,8 +2442,7 @@ namespace
 
 		if (narrowsPrevious)
 		{
-			std::erase_if(matchingObjects, [&terms](const size_t index)
-			              { return !MatchesFilter(objectEntries[index], terms, appliedClassFilter); });
+			std::erase_if(matchingObjects, [&terms](const size_t index) { return !MatchesFilter(objectEntries[index], terms, appliedClassFilter); });
 		}
 		else
 		{
@@ -2547,12 +2536,12 @@ namespace
 		Logger::Log(LogLevel::Info, "LIVE", "Added inspector for %s through %s", className.c_str(), offset.name.c_str());
 
 		AddInspector({
-		    .name = name.empty() ? offset.name : name,
-		    .className = std::move(className),
-		    .address = pointer,
-		    .origin = offset.name == worldMapOffset ? offset.name + "[World]" : offset.name + "->",
-		    .offsetName = offset.name,
-		    .pointerLocation = offset.location,
+			.name = name.empty() ? offset.name : name,
+			.className = std::move(className),
+			.address = pointer,
+			.origin = offset.name == worldMapOffset ? offset.name + "[World]" : offset.name + "->",
+			.offsetName = offset.name,
+			.pointerLocation = offset.location,
 		});
 	}
 
@@ -2678,8 +2667,7 @@ namespace
 		const bool isBool = found->second.kind == PropertyKind::BoolProperty;
 		const bool isEnum = found->second.kind == PropertyKind::EnumProperty;
 
-		if (kind == PropertyKind::BoolProperty ? !isBool : kind == PropertyKind::EnumProperty ? !isEnum
-		                                                                                      : isBool || isEnum)
+		if (kind == PropertyKind::BoolProperty ? !isBool : kind == PropertyKind::EnumProperty ? !isEnum : isBool || isEnum)
 			return nullptr;
 
 		return &found->second;
@@ -2927,10 +2915,8 @@ void LiveWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("live_top", &liveTop);
 	constructor.Bind("live_bottom", &liveBottom);
 	constructor.Bind("guess_super_class", &guessSuperClass);
-	constructor.BindFunc("has_inspector", [](Rml::Variant& value)
-	                     { value = ActiveInspector() != nullptr; });
-	constructor.BindFunc("inspector_count", [](Rml::Variant& value)
-	                     { value = static_cast<int>(inspectors.size()); });
+	constructor.BindFunc("has_inspector", [](Rml::Variant& value) { value = ActiveInspector() != nullptr; });
+	constructor.BindFunc("inspector_count", [](Rml::Variant& value) { value = static_cast<int>(inspectors.size()); });
 	constructor.Bind("inspector_name", &inspectorName);
 	constructor.Bind("inspector_class", &inspectorClass);
 	constructor.Bind("inspector_kind", &inspectorKind);
@@ -2950,13 +2936,14 @@ void LiveWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("offset_object_class", &offsetObjectClass);
 	constructor.Bind("address_object_class", &addressObjectClass);
 	constructor.BindFunc("can_add_inspector", [](Rml::Variant& value)
-	                     {
-		                     if (addTab == "address")
-			                     value = !Rml::StringUtilities::StripWhitespace(addAddress).empty();
-		                     else if (addTab == "objects")
-			                     value = pickedObject != 0;
-		                     else
-			                     value = !offsetChoices.empty(); });
+	{
+		if (addTab == "address")
+			value = !Rml::StringUtilities::StripWhitespace(addAddress).empty();
+		else if (addTab == "objects")
+			value = pickedObject != 0;
+		else
+			value = !offsetChoices.empty();
+	});
 
 	constructor.Bind("object_filter", &objectFilter);
 	constructor.Bind("object_class_filter", &objectClassFilter);
@@ -2969,8 +2956,7 @@ void LiveWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("result_groups", &resultGroups);
 	constructor.Bind("search_has_paths", &searchHasPaths);
 	constructor.Bind("search_status", &searchStatus);
-	constructor.BindFunc("path_search_running", [](Rml::Variant& value)
-	                     { value = pathSearch.running; });
+	constructor.BindFunc("path_search_running", [](Rml::Variant& value) { value = pathSearch.running; });
 	constructor.Bind("search_target", &searchTargetStruct);
 	constructor.Bind("path_views", &pathViews);
 

@@ -89,11 +89,9 @@ bool Decryption::IsMemberPathSyntax(const std::string_view name)
 	if (className == "GObjects" || className == "GNames")
 		return false;
 
-	const auto isLetterOrDigit = [](const unsigned char character)
-	{ return std::isalnum(character) != 0; };
+	const auto isLetterOrDigit = [](const unsigned char character) { return std::isalnum(character) != 0; };
 
-	const auto isIdentifierCharacter = [](const unsigned char character)
-	{ return std::isalnum(character) != 0 || character == '_'; };
+	const auto isIdentifierCharacter = [](const unsigned char character) { return std::isalnum(character) != 0 || character == '_'; };
 
 	const bool validClass = std::isalpha(static_cast<unsigned char>(className.front())) != 0 && std::ranges::all_of(className, isLetterOrDigit);
 	const bool validMember = std::isdigit(static_cast<unsigned char>(memberName.front())) == 0 && std::ranges::all_of(memberName, isIdentifierCharacter);
@@ -159,10 +157,7 @@ void Decryption::ApplyCharacters(std::vector<uint64_t>& characters, const bool w
 	std::vector<uint64_t> missingPositions;
 	std::vector<uint64_t> missingKeys;
 
-	const auto memoKey = [length, wide](const uint64_t character, const uint64_t position)
-	{
-		return character | (position << 16) | (length << 32) | (static_cast<uint64_t>(wide) << 48);
-	};
+	const auto memoKey = [length, wide](const uint64_t character, const uint64_t position) { return character | (position << 16) | (length << 32) | (static_cast<uint64_t>(wide) << 48); };
 
 	const bool memoizable = memoizing && length < fieldLimit;
 
@@ -319,8 +314,7 @@ void Decryption::AddExecHook(ExecHook hook)
 
 const Decryption::ExecHook* Decryption::FindExecHook(const std::string_view className) const
 {
-	const auto found = std::ranges::find_if(execHooks, [className](const ExecHook& hook)
-	                                        { return MatchesClassPattern(hook.classPattern, className); });
+	const auto found = std::ranges::find_if(execHooks, [className](const ExecHook& hook) { return MatchesClassPattern(hook.classPattern, className); });
 
 	return found != execHooks.end() ? &*found : nullptr;
 }
@@ -344,18 +338,16 @@ std::vector<std::string> Decryption::Bind(MemberOffsets& offsets)
 	{
 		bool bound = false;
 
-		offsets.ForEach(
-		    [&](const std::string_view className, const std::string_view memberName, int& offset)
-		    {
-			    const bool matches = memberPath.size() == className.size() + 1 + memberName.size() && memberPath.starts_with(className) &&
-				                     memberPath[className.size()] == '.' && memberPath.ends_with(memberName);
+		offsets.ForEach([&](const std::string_view className, const std::string_view memberName, int& offset)
+		{
+			const bool matches = memberPath.size() == className.size() + 1 + memberName.size() && memberPath.starts_with(className) && memberPath[className.size()] == '.' && memberPath.ends_with(memberName);
 
-			    if (!matches)
-				    return;
+			if (!matches)
+				return;
 
-			    memberHooks[&offset] = hook;
-			    bound = true;
-		    });
+			memberHooks[&offset] = hook;
+			bound = true;
+		});
 
 		if (!bound && !IsUnreflectedHook(memberPath))
 			unknownNames.push_back(memberPath);

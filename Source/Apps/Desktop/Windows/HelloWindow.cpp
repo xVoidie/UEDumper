@@ -30,9 +30,7 @@ namespace
 
 	bool IsDigitString(const Rml::String& text, const bool allowHex)
 	{
-		return std::ranges::all_of(
-		    text, [allowHex](const char character)
-		    { return allowHex ? std::isxdigit(static_cast<unsigned char>(character)) : std::isdigit(static_cast<unsigned char>(character)); });
+		return std::ranges::all_of(text, [allowHex](const char character) { return allowHex ? std::isxdigit(static_cast<unsigned char>(character)) : std::isdigit(static_cast<unsigned char>(character)); });
 	}
 
 	void CreateProject(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList&)
@@ -137,20 +135,16 @@ void HelloWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("process_value", &processValue);
 	constructor.Bind("process_error", &processError);
 
-	constructor.BindFunc("can_create", [](Rml::Variant& value)
-	                     { value = CanCreateProject(); });
-	constructor.BindFunc("can_dump", [](Rml::Variant& value)
-	                     { value = State::projectCreated && State::process.has_value() && Session::IsConfigReady(); });
+	constructor.BindFunc("can_create", [](Rml::Variant& value) { value = CanCreateProject(); });
+	constructor.BindFunc("can_dump", [](Rml::Variant& value) { value = State::projectCreated && State::process.has_value() && Session::IsConfigReady(); });
 
-	constructor.BindFunc(
-	    "process_placeholder",
-	    [](Rml::Variant& value)
-	    {
-		    if (processMode == "name")
-			    value = Rml::String("UEGame-Win64-Shipping.exe");
-		    else
-			    value = Rml::String(processIdInHex ? "4A2C" : "18988");
-	    });
+	constructor.BindFunc("process_placeholder", [](Rml::Variant& value)
+	{
+		if (processMode == "name")
+			value = Rml::String("UEGame-Win64-Shipping.exe");
+		else
+			value = Rml::String(processIdInHex ? "4A2C" : "18988");
+	});
 
 	constructor.BindEventCallback("create_project", &CreateProject);
 	constructor.BindEventCallback("find_process", &FindProcess);
@@ -196,11 +190,7 @@ void HelloWindow::AttachProcess(const uint32_t processId)
 
 	const auto& mainModule = State::process->MainModule();
 
-	Logger::Log(
-	    LogLevel::Info, "MEMORY", "Attached to %s (PID %s)", State::process->Name().c_str(),
-	    Workspace::Hex(processId, 5).c_str());
+	Logger::Log(LogLevel::Info, "MEMORY", "Attached to %s (PID %s)", State::process->Name().c_str(), Workspace::Hex(processId, 5).c_str());
 
-	Logger::Log(
-	    LogLevel::Info, "MEMORY", "Main module %s at %s, size %s", mainModule.name.c_str(),
-	    Workspace::Hex(mainModule.baseAddress, 12).c_str(), Workspace::Hex(mainModule.size).c_str());
+	Logger::Log(LogLevel::Info, "MEMORY", "Main module %s at %s, size %s", mainModule.name.c_str(), Workspace::Hex(mainModule.baseAddress, 12).c_str(), Workspace::Hex(mainModule.size).c_str());
 }

@@ -67,10 +67,7 @@ public:
 		return decryption ? decryption->ApplyMember(offset, value, memberAddress) : value;
 	}
 
-	[[nodiscard]] uint64_t Decrypt(const DecryptionPoint point, const uint64_t value, const uint64_t address) const
-	{
-		return decryption ? decryption->Apply(point, value, address) : value;
-	}
+	[[nodiscard]] uint64_t Decrypt(const DecryptionPoint point, const uint64_t value, const uint64_t address) const { return decryption ? decryption->Apply(point, value, address) : value; }
 
 	[[nodiscard]] FName ReadName(uint64_t address) const;
 

@@ -238,11 +238,14 @@ namespace
 
 	Rml::String KindLabel(const std::string& kind)
 	{
-		if (kind == "classes") return "Classes";
+		if (kind == "classes")
+			return "Classes";
 
-		if (kind == "structs") return "Structs";
+		if (kind == "structs")
+			return "Structs";
 
-		if (kind == "functions") return "Functions";
+		if (kind == "functions")
+			return "Functions";
 
 		return "Enums";
 	}
@@ -257,22 +260,28 @@ namespace
 
 	size_t KindCount(const Workspace::Package& packageEntry, const std::string& kind)
 	{
-		if (kind == "classes") return packageEntry.classes.size();
+		if (kind == "classes")
+			return packageEntry.classes.size();
 
-		if (kind == "structs") return packageEntry.structs.size();
+		if (kind == "structs")
+			return packageEntry.structs.size();
 
-		if (kind == "functions") return packageEntry.functions.size();
+		if (kind == "functions")
+			return packageEntry.functions.size();
 
 		return packageEntry.enums.size();
 	}
 
 	std::string FirstItemOf(const Workspace::Package& packageEntry, const std::string& kind)
 	{
-		if (kind == "classes") return packageEntry.classes.front().name;
+		if (kind == "classes")
+			return packageEntry.classes.front().name;
 
-		if (kind == "structs") return packageEntry.structs.front().name;
+		if (kind == "structs")
+			return packageEntry.structs.front().name;
 
-		if (kind == "functions") return packageEntry.functions.front().key;
+		if (kind == "functions")
+			return packageEntry.functions.front().key;
 
 		return packageEntry.enums.front().name;
 	}
@@ -313,8 +322,7 @@ namespace
 
 		const auto lowerQuery = TextHelpers::Lowercase(query);
 
-		return TextHelpers::Lowercase(member.name).find(lowerQuery) != std::string::npos ||
-		       TextHelpers::Lowercase(member.type).find(lowerQuery) != std::string::npos;
+		return TextHelpers::Lowercase(member.name).find(lowerQuery) != std::string::npos || TextHelpers::Lowercase(member.type).find(lowerQuery) != std::string::npos;
 	}
 
 	DetailView Detail(const Rml::String& label, const Rml::String& value, const Rml::String& copyValue = {}, const Rml::String& copyToast = {})
@@ -362,9 +370,9 @@ namespace
 			for (const auto& member : structEntry.members)
 			{
 				view.segments.push_back({
-				    .left = std::format("{:.3f}%", member.offset / size * 100.0),
-				    .width = std::format("{:.3f}%", std::max(member.size / size * 100.0, 0.15)),
-				    .kind = Workspace::MemberKind(member),
+					.left = std::format("{:.3f}%", member.offset / size * 100.0),
+					.width = std::format("{:.3f}%", std::max(member.size / size * 100.0, 0.15)),
+					.kind = Workspace::MemberKind(member),
 				});
 			}
 		}
@@ -383,16 +391,16 @@ namespace
 				continue;
 
 			view.members.push_back({
-			    .index = static_cast<int>(index),
-			    .offset = isBit ? Workspace::Hex(member.offset) + ":" + std::to_string(member.bit) : Workspace::Hex(member.offset),
-			    .name = isBit ? member.name + " : 1" : member.name,
-			    .kind = Workspace::MemberKind(member),
-			    .size = Workspace::ShortHex(member.size),
-			    .tokens = member.missed ? std::vector<TypeToken>{ { "unsigned char", "faint" } } : Workspace::TypeTokens(member.type),
-			    .missed = member.missed,
-			    .edited = member.edited,
-			    .unknownBit = member.missed && isBit,
-			    .match = MemberMatches(member, tab.find),
+				.index = static_cast<int>(index),
+				.offset = isBit ? Workspace::Hex(member.offset) + ":" + std::to_string(member.bit) : Workspace::Hex(member.offset),
+				.name = isBit ? member.name + " : 1" : member.name,
+				.kind = Workspace::MemberKind(member),
+				.size = Workspace::ShortHex(member.size),
+				.tokens = member.missed ? std::vector<TypeToken>{ { "unsigned char", "faint" } } : Workspace::TypeTokens(member.type),
+				.missed = member.missed,
+				.edited = member.edited,
+				.unknownBit = member.missed && isBit,
+				.match = MemberMatches(member, tab.find),
 			});
 		}
 
@@ -746,11 +754,9 @@ namespace
 		int matchCount = 0;
 
 		for (const auto& entry : allEntries)
-			matchCount += static_cast<int>(std::ranges::count_if(entry.members, [](const MemberView& member)
-			                                                     { return member.match; }));
+			matchCount += static_cast<int>(std::ranges::count_if(entry.members, [](const MemberView& member) { return member.match; }));
 
-		findCount = tab->find.empty() ? "" : matchCount ? std::to_string(matchCount) + " found"
-		                                                : "None";
+		findCount = tab->find.empty() ? "" : matchCount ? std::to_string(matchCount) + " found" : "None";
 
 		if (allEntries.empty())
 		{
@@ -802,16 +808,15 @@ namespace
 		const bool sameKind = tab->kind == contentsKind;
 
 		contentsRows.push_back({
-		    .type = "show-all",
-		    .id = {},
-		    .label = "All " + TextHelpers::Lowercase(KindLabel(contentsKind)),
-		    .function = false,
-		    .empty = false,
-		    .selected = sameKind && tab->item.empty(),
+			.type = "show-all",
+			.id = {},
+			.label = "All " + TextHelpers::Lowercase(KindLabel(contentsKind)),
+			.function = false,
+			.empty = false,
+			.selected = sameKind && tab->item.empty(),
 		});
 
-		const auto matches = [&query](const std::string& text)
-		{ return query.empty() || TextHelpers::Lowercase(text).find(query) != std::string::npos; };
+		const auto matches = [&query](const std::string& text) { return query.empty() || TextHelpers::Lowercase(text).find(query) != std::string::npos; };
 
 		if (contentsKind == "functions")
 		{
@@ -829,11 +834,11 @@ namespace
 				}
 
 				contentsRows.push_back({
-				    .type = "item",
-				    .id = functionEntry.key,
-				    .label = functionEntry.name,
-				    .function = true,
-				    .selected = sameKind && tab->item == functionEntry.key,
+					.type = "item",
+					.id = functionEntry.key,
+					.label = functionEntry.name,
+					.function = true,
+					.selected = sameKind && tab->item == functionEntry.key,
 				});
 			}
 
@@ -859,11 +864,11 @@ namespace
 				continue;
 
 			contentsRows.push_back({
-			    .type = "item",
-			    .id = structEntry.name,
-			    .label = structEntry.name,
-			    .empty = structEntry.members.empty(),
-			    .selected = sameKind && tab->item == structEntry.name,
+				.type = "item",
+				.id = structEntry.name,
+				.label = structEntry.name,
+				.empty = structEntry.members.empty(),
+				.selected = sameKind && tab->item == structEntry.name,
 			});
 		}
 	}
@@ -894,8 +899,7 @@ namespace
 
 		if (tabIterator == tabs.end())
 		{
-			const auto firstKind = *std::ranges::find_if(kindKeys, [packageEntry](const char* kindKey)
-			                                             { return KindCount(*packageEntry, kindKey) > 0; });
+			const auto firstKind = *std::ranges::find_if(kindKeys, [packageEntry](const char* kindKey) { return KindCount(*packageEntry, kindKey) > 0; });
 
 			Tab tab{ .packageName = packageName };
 			NavigateTab(tab, firstKind, FirstItemOf(*packageEntry, firstKind));
@@ -958,16 +962,14 @@ namespace
 		if (name.empty() || std::isdigit(static_cast<unsigned char>(name.front())))
 			return false;
 
-		return std::ranges::all_of(name, [](const char character)
-		                           { return std::isalnum(static_cast<unsigned char>(character)) || character == '_'; });
+		return std::ranges::all_of(name, [](const char character) { return std::isalnum(static_cast<unsigned char>(character)) || character == '_'; });
 	}
 
 	std::optional<uint32_t> ParseHex(const std::string& text)
 	{
 		const auto trimmed = Rml::StringUtilities::StripWhitespace(text);
 
-		if (trimmed.empty() || !std::ranges::all_of(trimmed, [](const char character)
-		                                            { return std::isxdigit(static_cast<unsigned char>(character)); }))
+		if (trimmed.empty() || !std::ranges::all_of(trimmed, [](const char character) { return std::isxdigit(static_cast<unsigned char>(character)); }))
 			return std::nullopt;
 
 		return static_cast<uint32_t>(std::stoul(trimmed, nullptr, 16));
@@ -1127,11 +1129,11 @@ namespace
 			}
 
 			replacements.push_back({
-			    .type = std::move(*type),
-			    .name = Rml::StringUtilities::StripWhitespace(row.name),
-			    .offset = static_cast<int>(*offset),
-			    .size = static_cast<int>(*size),
-			    .userEdited = true,
+				.type = std::move(*type),
+				.name = Rml::StringUtilities::StripWhitespace(row.name),
+				.offset = static_cast<int>(*offset),
+				.size = static_cast<int>(*size),
+				.userEdited = true,
 			});
 		}
 
@@ -1148,9 +1150,7 @@ namespace
 
 		AddMembers(*structure, replacements);
 
-		Logger::Log(
-		    LogLevel::Info, "EDITWINDOW", "Overrode %s in %s with %zu member%s", member.name.c_str(), structure->cppName.c_str(), replacements.size(),
-		    replacements.size() == 1 ? "" : "s");
+		Logger::Log(LogLevel::Info, "EDITWINDOW", "Overrode %s in %s with %zu member%s", member.name.c_str(), structure->cppName.c_str(), replacements.size(), replacements.size() == 1 ? "" : "s");
 
 		State::CloseDialog();
 		RecordStructEdit(*structure);
@@ -1296,9 +1296,7 @@ namespace
 
 		packageMenuVisible = true;
 		packageMenuName = packageEntry->name;
-		packageMenuSummary = std::format(
-		    "{} classes · {} structs · {} functions · {} enums", packageEntry->classes.size(), packageEntry->structs.size(), packageEntry->functions.size(),
-		    packageEntry->enums.size());
+		packageMenuSummary = std::format("{} classes · {} structs · {} functions · {} enums", packageEntry->classes.size(), packageEntry->structs.size(), packageEntry->functions.size(), packageEntry->enums.size());
 
 		packageMenuLeft = std::format("{}px", static_cast<int>(event.GetParameter<float>("mouse_x", 0.0f)));
 		packageMenuTop = std::format("{}px", static_cast<int>(event.GetParameter<float>("mouse_y", 0.0f)));
@@ -1465,16 +1463,14 @@ void EditorWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("package_count_text", &packageCountText);
 
 	constructor.Bind("editor_tabs", &tabViews);
-	constructor.BindFunc("has_tab", [](Rml::Variant& value)
-	                     { value = ActiveTab() != nullptr; });
+	constructor.BindFunc("has_tab", [](Rml::Variant& value) { value = ActiveTab() != nullptr; });
 	constructor.Bind("can_back", &canGoBack);
 	constructor.Bind("can_forward", &canGoForward);
 	constructor.Bind("crumb_package", &crumbPackage);
 	constructor.Bind("crumb_kind", &crumbKind);
 	constructor.Bind("crumb_current", &crumbCurrent);
 	constructor.Bind("crumb_has_object", &crumbHasObject);
-	constructor.BindFunc("crumb_kind_key", [](Rml::Variant& value)
-	                     { value = ActiveTab() ? ActiveTab()->kind : Rml::String(); });
+	constructor.BindFunc("crumb_kind_key", [](Rml::Variant& value) { value = ActiveTab() ? ActiveTab()->kind : Rml::String(); });
 	constructor.Bind("find_text", &findText);
 	constructor.Bind("find_enabled", &findEnabled);
 	constructor.Bind("find_count", &findCount);
@@ -1491,20 +1487,16 @@ void EditorWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("contents_rows", &visibleContentsRows);
 
 	contentsList.Bind(constructor, "contents_top", "contents_bottom");
-	constructor.BindFunc("contents_placeholder", [](Rml::Variant& value)
-	                     { value = "Filter " + TextHelpers::Lowercase(KindLabel(contentsKind)); });
-	constructor.BindFunc("contents_kind", [](Rml::Variant& value)
-	                     { value = Rml::String(contentsKind); });
+	constructor.BindFunc("contents_placeholder", [](Rml::Variant& value) { value = "Filter " + TextHelpers::Lowercase(KindLabel(contentsKind)); });
+	constructor.BindFunc("contents_kind", [](Rml::Variant& value) { value = Rml::String(contentsKind); });
 
-	constructor.BindFunc(
-	    "contents_all_count",
-	    [](Rml::Variant& value)
-	    {
-		    const auto* tab = ActiveTab();
-		    const auto* packageEntry = tab ? Workspace::FindPackage(tab->packageName) : nullptr;
+	constructor.BindFunc("contents_all_count", [](Rml::Variant& value)
+	{
+		const auto* tab = ActiveTab();
+		const auto* packageEntry = tab ? Workspace::FindPackage(tab->packageName) : nullptr;
 
-		    value = packageEntry ? static_cast<int>(KindCount(*packageEntry, contentsKind)) : 0;
-	    });
+		value = packageEntry ? static_cast<int>(KindCount(*packageEntry, contentsKind)) : 0;
+	});
 
 	constructor.Bind("package_menu_visible", &packageMenuVisible);
 	constructor.Bind("package_menu_name", &packageMenuName);

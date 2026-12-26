@@ -65,24 +65,23 @@ void ScriptEngine::CreateState()
 	auto& lua = luaState->lua;
 	auto& output = luaState->output;
 
-	lua.open_libraries(
-	    sol::lib::base, sol::lib::coroutine, sol::lib::string, sol::lib::table, sol::lib::math, sol::lib::utf8);
+	lua.open_libraries(sol::lib::base, sol::lib::coroutine, sol::lib::string, sol::lib::table, sol::lib::math, sol::lib::utf8);
 
-	lua.set_function(
-	    "print", [&output](const sol::variadic_args arguments)
-	    {
-		    output += JoinArguments(arguments);
-		    output += '\n'; });
+	lua.set_function("print", [&output](const sol::variadic_args arguments)
+	{
+		output += JoinArguments(arguments);
+		output += '\n';
+	});
 
-	lua.set_function(
-	    "Log", [&output](const sol::variadic_args arguments)
-	    {
-		    const auto message = JoinArguments(arguments);
+	lua.set_function("Log", [&output](const sol::variadic_args arguments)
+	{
+		const auto message = JoinArguments(arguments);
 
-		    Logger::Log(LogLevel::Info, "LUA", "%s", message.c_str());
+		Logger::Log(LogLevel::Info, "LUA", "%s", message.c_str());
 
-		    output += message;
-		    output += '\n'; });
+		output += message;
+		output += '\n';
+	});
 
 	ProcessBindings::Register(lua, processProvider);
 

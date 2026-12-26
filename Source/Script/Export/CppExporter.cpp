@@ -724,10 +724,7 @@ namespace CppExporter
 					{
 						const std::string defaults[] = { "nullptr", "false", "0", "0.0", "std::string()" };
 
-						initializer = type.kind == Kind::Object ? defaults[0] : type.kind == Kind::Boolean ? defaults[1]
-						                                                    : type.kind == Kind::Integer   ? defaults[2]
-						                                                    : type.kind == Kind::Float     ? defaults[3]
-						                                                                                   : defaults[4];
+						initializer = type.kind == Kind::Object ? defaults[0] : type.kind == Kind::Boolean ? defaults[1] : type.kind == Kind::Integer ? defaults[2] : type.kind == Kind::Float ? defaults[3] : defaults[4];
 					}
 					else
 					{
@@ -1020,8 +1017,7 @@ namespace CppExporter
 					parts.push_back(std::move(*value));
 				}
 
-				const bool isFloat = std::ranges::any_of(parts, [](const Value& part)
-				                                         { return part.type.kind == Kind::Float; });
+				const bool isFloat = std::ranges::any_of(parts, [](const Value& part) { return part.type.kind == Kind::Float; });
 
 				const auto loopType = MakeType(isFloat ? Kind::Float : Kind::Integer);
 
@@ -1069,7 +1065,8 @@ namespace CppExporter
 			{
 				const auto* iterator = statement.values.size() == 1 ? statement.values.front().get() : nullptr;
 
-				const bool isIpairs = iterator && iterator->kind == ExpressionKind::Call && iterator->operands.size() == 2 && iterator->operands.front()->kind == ExpressionKind::Name && iterator->operands.front()->text == "ipairs" && !FindVariable("ipairs");
+				const bool isIpairs =
+					iterator && iterator->kind == ExpressionKind::Call && iterator->operands.size() == 2 && iterator->operands.front()->kind == ExpressionKind::Name && iterator->operands.front()->text == "ipairs" && !FindVariable("ipairs");
 
 				if (!isIpairs || statement.names.size() > 2)
 				{
@@ -1301,10 +1298,7 @@ namespace CppExporter
 				return Convert(storage, element, array.type.arrayField.type->subTypes.front(), line);
 			}
 
-			std::string IntegerArgument(const Value& value) const
-			{
-				return value.isLiteral ? std::format("int64_t{{{}}}", value.code) : WithoutParentheses(value.code);
-			}
+			std::string IntegerArgument(const Value& value) const { return value.isLiteral ? std::format("int64_t{{{}}}", value.code) : WithoutParentheses(value.code); }
 
 			std::expected<std::string, std::string> TextOf(const Value& value, const int line) const
 			{
@@ -1523,7 +1517,8 @@ namespace CppExporter
 					}
 
 					if (IsMdk())
-						return Value{ std::format("ScriptRuntime::FindObject<{}>({}, \"{}\")", GameTypes::CppName(*structure), WithoutParentheses(arguments->front().code), GameTypes::ClassName(*structure)), MakeType(Kind::Object, structure) };
+						return Value{ std::format("ScriptRuntime::FindObject<{}>({}, \"{}\")", GameTypes::CppName(*structure), WithoutParentheses(arguments->front().code), GameTypes::ClassName(*structure)),
+							MakeType(Kind::Object, structure) };
 
 					return Value{ std::format("ScriptRuntime::FindObject<{}>({})", GameTypes::CppName(*structure), WithoutParentheses(arguments->front().code)), MakeType(Kind::Object, structure) };
 				}
@@ -1564,8 +1559,7 @@ namespace CppExporter
 						return Fail(call.line, std::format("math.{} needs numbers", name));
 				}
 
-				const auto asDouble = [this](const Value& value)
-				{ return *ConvertTo(value, MakeType(Kind::Float), 0, std::string()); };
+				const auto asDouble = [this](const Value& value) { return *ConvertTo(value, MakeType(Kind::Float), 0, std::string()); };
 
 				const size_t count = arguments->size();
 
@@ -1694,8 +1688,8 @@ namespace CppExporter
 					if (!condition)
 						return std::unexpected(condition.error());
 
-					const bool isSimple = std::ranges::all_of(*condition, [](const char character)
-					                                          { return std::isalnum(static_cast<unsigned char>(character)) || character == '_' || character == ':' || character == '.' || character == '>' || character == '-'; });
+					const bool isSimple = std::ranges::all_of(
+						*condition, [](const char character) { return std::isalnum(static_cast<unsigned char>(character)) || character == '_' || character == ':' || character == '.' || character == '>' || character == '-'; });
 
 					return Value{ isSimple ? "!" + *condition : std::format("!({})", *condition), MakeType(Kind::Boolean) };
 				}
@@ -1729,15 +1723,14 @@ namespace CppExporter
 			{
 				const auto comparison = symbol == "==" ? "==" : "!=";
 
-				const auto isPointer = [](const Value& value)
-				{ return value.type.kind == Kind::Object || value.type.kind == Kind::Nil; };
+				const auto isPointer = [](const Value& value) { return value.type.kind == Kind::Object || value.type.kind == Kind::Nil; };
 
-				const auto isNumber = [](const Value& value)
-				{ return value.type.kind == Kind::Integer || value.type.kind == Kind::Float; };
+				const auto isNumber = [](const Value& value) { return value.type.kind == Kind::Integer || value.type.kind == Kind::Float; };
 
 				if (isPointer(left) && isPointer(right))
 				{
-					const bool sameHierarchy = left.type.kind == Kind::Nil || right.type.kind == Kind::Nil || GameTypes::Inherits(*left.type.structure, *right.type.structure) || GameTypes::Inherits(*right.type.structure, *left.type.structure);
+					const bool sameHierarchy =
+						left.type.kind == Kind::Nil || right.type.kind == Kind::Nil || GameTypes::Inherits(*left.type.structure, *right.type.structure) || GameTypes::Inherits(*right.type.structure, *left.type.structure);
 
 					if (sameHierarchy)
 						return Value{ std::format("({} {} {})", left.code, comparison, right.code), MakeType(Kind::Boolean) };
@@ -1823,8 +1816,7 @@ namespace CppExporter
 					return Fail(expression.line, std::format("can't use {} on {} and {}", symbol, TypeName(left->type), TypeName(right->type)));
 				}
 
-				const auto asDouble = [this](const Value& value)
-				{ return *ConvertTo(value, MakeType(Kind::Float), 0, std::string()); };
+				const auto asDouble = [this](const Value& value) { return *ConvertTo(value, MakeType(Kind::Float), 0, std::string()); };
 
 				if (symbol == "+" || symbol == "-" || symbol == "*")
 					return Value{ std::format("({} {} {})", left->code, symbol, right->code), MakeType(isInteger ? Kind::Integer : Kind::Float) };

@@ -21,9 +21,6 @@ namespace Reflection
 
 		explicit operator bool() const { return size > 0; }
 
-		bool operator==(const Member& other) const
-		{
-			return other.name == name && other.offset == offset && other.bitOffset == bitOffset;
-		}
+		bool operator==(const Member& other) const { return other.name == name && other.offset == offset && other.bitOffset == bitOffset; }
 	};
 }

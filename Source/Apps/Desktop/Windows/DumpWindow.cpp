@@ -76,8 +76,7 @@ namespace
 		}
 
 		const bool changed = rows.size() != stageRows.size() ||
-		                     !std::ranges::equal(rows, stageRows, [](const StageRow& first, const StageRow& second)
-		                                         { return first.state == second.state && first.counter == second.counter && first.width == second.width; });
+							 !std::ranges::equal(rows, stageRows, [](const StageRow& first, const StageRow& second) { return first.state == second.state && first.counter == second.counter && first.width == second.width; });
 
 		if (!changed)
 			return;
@@ -173,8 +172,5 @@ void DumpWindow::Start()
 
 	State::SetScreen("dumping");
 
-	Session::RunJob(
-	    [](DumpProgress& progress, std::string& error)
-	    { return Session::CreateEngine(progress, error) && Session::GeneratePackages(progress, error); },
-	    &FinishDump);
+	Session::RunJob([](DumpProgress& progress, std::string& error) { return Session::CreateEngine(progress, error) && Session::GeneratePackages(progress, error); }, &FinishDump);
 }

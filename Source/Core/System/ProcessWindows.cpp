@@ -17,8 +17,7 @@ namespace
 {
 	constexpr uint64_t pageSize = 0x1000;
 
-	constexpr DWORD processAccess =
-	    PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_QUERY_LIMITED_INFORMATION;
+	constexpr DWORD processAccess = PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_QUERY_LIMITED_INFORMATION;
 
 	std::string ToUtf8(const wchar_t* wideText)
 	{
@@ -56,8 +55,7 @@ namespace
 	{
 		SIZE_T bytesRead = 0;
 
-		return ReadProcessMemory(process, reinterpret_cast<LPCVOID>(address), buffer, size, &bytesRead) &&
-		       bytesRead == size;
+		return ReadProcessMemory(process, reinterpret_cast<LPCVOID>(address), buffer, size, &bytesRead) && bytesRead == size;
 	}
 
 	size_t ReadWorkingSet(const DWORD processId)
@@ -193,10 +191,10 @@ std::vector<Module> Process::NativeModules() const
 		do
 		{
 			modules.push_back({
-			    ToUtf8(entry.szModule),
-			    ToUtf8(entry.szExePath),
-			    reinterpret_cast<uint64_t>(entry.modBaseAddr),
-			    entry.modBaseSize,
+				ToUtf8(entry.szModule),
+				ToUtf8(entry.szExePath),
+				reinterpret_cast<uint64_t>(entry.modBaseAddr),
+				entry.modBaseSize,
 			});
 		} while (Module32NextW(snapshot, &entry));
 	}
@@ -274,8 +272,7 @@ bool Process::NativeWrite(const uint64_t address, const void* buffer, const size
 {
 	SIZE_T bytesWritten = 0;
 
-	return WriteProcessMemory(ProcessHandle(handle), reinterpret_cast<LPVOID>(address), buffer, size, &bytesWritten) &&
-	       bytesWritten == size;
+	return WriteProcessMemory(ProcessHandle(handle), reinterpret_cast<LPVOID>(address), buffer, size, &bytesWritten) && bytesWritten == size;
 }
 
 #endif

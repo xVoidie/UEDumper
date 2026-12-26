@@ -193,8 +193,8 @@ namespace
 				continue;
 			}
 
-			const bool stackAddress = id == X86_INS_LEA && details.operands[0].type == X86_OP_REG && details.operands[1].mem.index == X86_REG_INVALID &&
-			                          (details.operands[1].mem.base == X86_REG_RSP || details.operands[1].mem.base == X86_REG_RBP);
+			const bool stackAddress =
+				id == X86_INS_LEA && details.operands[0].type == X86_OP_REG && details.operands[1].mem.index == X86_REG_INVALID && (details.operands[1].mem.base == X86_REG_RSP || details.operands[1].mem.base == X86_REG_RBP);
 
 			if (stackAddress)
 			{
@@ -437,8 +437,8 @@ namespace
 
 	std::optional<int> VirtualSlot(const cs_x86_op& operand)
 	{
-		const bool throughRegister = operand.type == X86_OP_MEM && operand.mem.index == X86_REG_INVALID && operand.mem.base != X86_REG_INVALID &&
-		                             operand.mem.base != X86_REG_RIP && operand.mem.base != X86_REG_RSP && operand.mem.base != X86_REG_RBP;
+		const bool throughRegister =
+			operand.type == X86_OP_MEM && operand.mem.index == X86_REG_INVALID && operand.mem.base != X86_REG_INVALID && operand.mem.base != X86_REG_RIP && operand.mem.base != X86_REG_RSP && operand.mem.base != X86_REG_RBP;
 
 		if (!throughRegister || operand.mem.disp < 0 || operand.mem.disp % sizeof(uint64_t) != 0)
 			return std::nullopt;
@@ -487,13 +487,10 @@ namespace
 			return found->second;
 		};
 
-		const auto overwrite = [&](const x86_reg reg)
-		{
-			registerValues[FullRegister(reg)] = nextValue++;
-		};
+		const auto overwrite = [&](const x86_reg reg) { registerValues[FullRegister(reg)] = nextValue++; };
 
 		DisassembleRange(disassembler, process, start, end, [&](const cs_insn& instruction)
-		                 {
+		{
 			const auto& details = instruction.detail->x86;
 			const auto id = static_cast<x86_insn>(instruction.id);
 
@@ -564,7 +561,8 @@ namespace
 				return;
 
 			for (uint8_t written = 0; written < writtenCount; written++)
-				overwrite(static_cast<x86_reg>(writtenRegisters[written])); });
+				overwrite(static_cast<x86_reg>(writtenRegisters[written]));
+		});
 
 		return slots;
 	}
@@ -578,7 +576,7 @@ namespace
 		bool callsRemote = false;
 
 		DisassembleRange(disassembler, process, function, function + processEventScanRange, [&](const cs_insn& instruction)
-		                 {
+		{
 			const auto id = static_cast<x86_insn>(instruction.id);
 			const auto& operand = instruction.detail->x86.operands[0];
 
@@ -586,7 +584,8 @@ namespace
 				return;
 
 			callsCallspace = callsCallspace || operand.mem.disp == callspaceOffset;
-			callsRemote = callsRemote || operand.mem.disp == remoteCallOffset; });
+			callsRemote = callsRemote || operand.mem.disp == remoteCallOffset;
+		});
 
 		return callsCallspace && callsRemote;
 	}
@@ -618,8 +617,7 @@ namespace
 
 		for (const uint64_t load : loads)
 		{
-			const auto range = std::ranges::find_if(ranges, [load](const PatternScanner::FunctionRange& candidate)
-			                                        { return load >= candidate.start && load < candidate.end; });
+			const auto range = std::ranges::find_if(ranges, [load](const PatternScanner::FunctionRange& candidate) { return load >= candidate.start && load < candidate.end; });
 
 			const uint64_t start = range != ranges.end() ? range->start : load;
 			const uint64_t end = std::max(range != ranges.end() ? range->end : load, load + unlistedFunctionRange);
@@ -633,8 +631,7 @@ namespace
 			};
 
 			const auto confirmedExecutor = std::ranges::find_if(executorSlots, confirmed);
-			const auto listedExecutor = std::ranges::find_if(executorSlots, [&](const int slot)
-			                                                 { return functionAt(slot).has_value(); });
+			const auto listedExecutor = std::ranges::find_if(executorSlots, [&](const int slot) { return functionAt(slot).has_value(); });
 
 			if (confirmedExecutor != executorSlots.end())
 				index = *confirmedExecutor;
@@ -643,8 +640,7 @@ namespace
 
 			if (index)
 			{
-				Logger::Log(LogLevel::Info, "DETECTION", "ProcessEvent is at vtable index 0x%X, found through UObject::CallFunctionByNameWithArguments at 0x%llX", *index,
-				            static_cast<unsigned long long>(start));
+				Logger::Log(LogLevel::Info, "DETECTION", "ProcessEvent is at vtable index 0x%X, found through UObject::CallFunctionByNameWithArguments at 0x%llX", *index, static_cast<unsigned long long>(start));
 				break;
 			}
 		}
@@ -666,8 +662,7 @@ namespace
 			std::array<uint8_t, 5 * Arm64Code::instructionSize> thunk{};
 			process.Read(function, thunk.data(), thunk.size());
 
-			return Arm64Code::ResolveThunk(thunk, function, [&process](const uint64_t address)
-			                               { return process.Read<uint64_t>(address); });
+			return Arm64Code::ResolveThunk(thunk, function, [&process](const uint64_t address) { return process.Read<uint64_t>(address); });
 		}
 
 		std::array<uint8_t, 5> jump{};
@@ -752,10 +747,7 @@ std::optional<int> ProcessEventDetection::FindIndex(Engine& engine)
 		}
 	}
 
-	const auto functionAt = [&engine](const int slot)
-	{
-		return FunctionAt(engine, slot);
-	};
+	const auto functionAt = [&engine](const int slot) { return FunctionAt(engine, slot); };
 
 	if (process.IsArm64())
 	{

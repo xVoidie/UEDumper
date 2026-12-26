@@ -35,8 +35,7 @@ namespace
 		if (name.empty() || !std::isalpha(static_cast<unsigned char>(name.front())))
 			return false;
 
-		return std::ranges::all_of(name, [](const unsigned char character)
-		                           { return std::isalnum(character) || character == '_'; });
+		return std::ranges::all_of(name, [](const unsigned char character) { return std::isalnum(character) || character == '_'; });
 	}
 
 	bool RecordsIndex(const Process& process, const uint64_t entry, const uint32_t index)
@@ -99,8 +98,7 @@ std::optional<std::string> NamePoolDetection::ReadPoolEntry(const Process& proce
 
 	process.Read(textAddress, text.data(), text.size());
 
-	const bool isPrintable = std::ranges::all_of(text, [](const unsigned char character)
-	                                             { return character >= 0x20 && character < 0x7F; });
+	const bool isPrintable = std::ranges::all_of(text, [](const unsigned char character) { return character >= 0x20 && character < 0x7F; });
 
 	return isPrintable ? std::optional(text) : std::nullopt;
 }
@@ -262,10 +260,7 @@ void NamePoolDetection::RefineNamePool(const Process& process, const uint64_t gN
 		return;
 
 	const auto countResolved = [&](const NamePoolLayout& candidate)
-	{
-		return static_cast<int>(std::ranges::count_if(comparisonIndices, [&](const uint32_t comparisonIndex)
-		                                              { return ResolvePoolName(process, gNames, candidate, comparisonIndex).has_value(); }));
-	};
+	{ return static_cast<int>(std::ranges::count_if(comparisonIndices, [&](const uint32_t comparisonIndex) { return ResolvePoolName(process, gNames, candidate, comparisonIndex).has_value(); })); };
 
 	const int currentScore = countResolved(layout);
 
@@ -300,8 +295,7 @@ void NamePoolDetection::RefineNamePool(const Process& process, const uint64_t gN
 
 	if (bestScore < std::max(8, sampleCount / 4))
 	{
-		Logger::Log(LogLevel::Warning, "DETECTION", "Name pool block evidence is too weak (%d/%d names resolved); keeping %d block bits and stride %d", bestScore, sampleCount,
-		            layout.blockBits, layout.entryStride);
+		Logger::Log(LogLevel::Warning, "DETECTION", "Name pool block evidence is too weak (%d/%d names resolved); keeping %d block bits and stride %d", bestScore, sampleCount, layout.blockBits, layout.entryStride);
 		return;
 	}
 

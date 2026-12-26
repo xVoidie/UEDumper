@@ -77,19 +77,16 @@ namespace
 		if (name.size() < 3 || name.size() > 64)
 			return false;
 
-		const auto isFirst = [](const unsigned char character)
-		{ return std::isalpha(character) || character == '_' || character == '/'; };
+		const auto isFirst = [](const unsigned char character) { return std::isalpha(character) || character == '_' || character == '/'; };
 
-		const auto isRest = [](const unsigned char character)
-		{ return std::isalnum(character) || character == '_' || character == '/'; };
+		const auto isRest = [](const unsigned char character) { return std::isalnum(character) || character == '_' || character == '/'; };
 
 		return isFirst(name.front()) && std::ranges::all_of(name.substr(1), isRest);
 	}
 
 	bool IsPrintableName(const std::string_view name)
 	{
-		return !name.empty() && name.size() <= 256 && std::ranges::all_of(name, [](const unsigned char character)
-		                                                                  { return character > 0x20 && character < 0x7F; });
+		return !name.empty() && name.size() <= 256 && std::ranges::all_of(name, [](const unsigned char character) { return character > 0x20 && character < 0x7F; });
 	}
 
 	int Required(const size_t sampleCount)
@@ -107,8 +104,9 @@ namespace
 	class Detector
 	{
 	public:
-		Detector(const Process& process, const std::vector<uint64_t>& objects, NamePool& names, const bool fieldBased, const std::set<std::string>& skipped, MemberOffsets& offsets,
-		         const Decryption* decryption, MemberDetection::Result& result) : process(process), objects(objects), names(names), fieldBased(fieldBased), skipped(skipped), offsets(offsets), decryption(decryption), result(result)
+		Detector(
+			const Process& process, const std::vector<uint64_t>& objects, NamePool& names, const bool fieldBased, const std::set<std::string>& skipped, MemberOffsets& offsets, const Decryption* decryption, MemberDetection::Result& result)
+			: process(process), objects(objects), names(names), fieldBased(fieldBased), skipped(skipped), offsets(offsets), decryption(decryption), result(result)
 		{
 			if (decryption)
 			{
@@ -282,8 +280,7 @@ namespace
 
 			for (int candidate = pointerSize; candidate < 0x50; candidate += pointerSize)
 			{
-				const auto cycles = static_cast<int>(std::ranges::count_if(sample, [&](const uint64_t objectAddress)
-				                                                           { return IsClassCycle(objectAddress, candidate); }));
+				const auto cycles = static_cast<int>(std::ranges::count_if(sample, [&](const uint64_t objectAddress) { return IsClassCycle(objectAddress, candidate); }));
 
 				if (cycles >= Required(sample.size()) && (!best || cycles > best->first))
 					best = std::pair(cycles, candidate);
@@ -297,8 +294,7 @@ namespace
 
 		[[nodiscard]] std::optional<int> VerifyClassPrivate() const
 		{
-			const auto classed = std::ranges::count_if(sample, [&](const uint64_t objectAddress)
-			                                           { return IsObject(ClassOf(objectAddress)); });
+			const auto classed = std::ranges::count_if(sample, [&](const uint64_t objectAddress) { return IsObject(ClassOf(objectAddress)); });
 
 			if (classed < Required(sample.size()))
 				return std::nullopt;
@@ -315,8 +311,7 @@ namespace
 				if (candidate >= classOffset && candidate < classOffset + pointerSize)
 					continue;
 
-				const auto matches = std::ranges::count_if(sample, [&](const uint64_t objectAddress)
-				                                           { return static_cast<int64_t>(ReadUInt32(objectAddress + candidate)) == objectIndices.at(objectAddress); });
+				const auto matches = std::ranges::count_if(sample, [&](const uint64_t objectAddress) { return static_cast<int64_t>(ReadUInt32(objectAddress + candidate)) == objectIndices.at(objectAddress); });
 
 				if (matches >= Required(sample.size()))
 					return candidate;
@@ -329,8 +324,7 @@ namespace
 		{
 			const size_t sampled = std::min(sample.size(), pointerSampleCount);
 
-			const auto pointers = std::count_if(sample.begin(), sample.begin() + static_cast<std::ptrdiff_t>(sampled), [&](const uint64_t objectAddress)
-			                                    { return IsObject(ReadPointer(objectAddress + candidate)); });
+			const auto pointers = std::count_if(sample.begin(), sample.begin() + static_cast<std::ptrdiff_t>(sampled), [&](const uint64_t objectAddress) { return IsObject(ReadPointer(objectAddress + candidate)); });
 
 			return pointers * 2 > static_cast<int64_t>(sampled);
 		}
@@ -352,8 +346,7 @@ namespace
 				if (overlapsClass || overlapsIndex || HoldsObjectPointers(candidate))
 					continue;
 
-				const auto hits = static_cast<int>(std::count_if(sample.begin(), sample.begin() + static_cast<std::ptrdiff_t>(sampled), [&](const uint64_t objectAddress)
-				                                                 { return IsIdentifier(NameAt(objectAddress + candidate)); }));
+				const auto hits = static_cast<int>(std::count_if(sample.begin(), sample.begin() + static_cast<std::ptrdiff_t>(sampled), [&](const uint64_t objectAddress) { return IsIdentifier(NameAt(objectAddress + candidate)); }));
 
 				const auto key = std::tuple(hits, candidate == classOffset + pointerSize, -candidate);
 
@@ -390,8 +383,7 @@ namespace
 				return;
 
 			const size_t sampled = std::min(sample.size(), nameSampleCount);
-			const auto isNumber = [](const uint32_t value)
-			{ return value <= maximumNameNumber; };
+			const auto isNumber = [](const uint32_t value) { return value <= maximumNameNumber; };
 
 			int numbersBefore = 0;
 			int numbersAfter = 0;
@@ -477,8 +469,7 @@ namespace
 			const size_t sampled = std::min(sample.size(), nameSampleCount);
 			const uint64_t numberOffset = offsets.object.namePrivate + name.number;
 
-			const auto numbers = std::ranges::count_if(sample.begin(), sample.begin() + static_cast<std::ptrdiff_t>(sampled), [&](const uint64_t objectAddress)
-			                                           { return ReadUInt32(objectAddress + numberOffset) <= maximumNameNumber; });
+			const auto numbers = std::ranges::count_if(sample.begin(), sample.begin() + static_cast<std::ptrdiff_t>(sampled), [&](const uint64_t objectAddress) { return ReadUInt32(objectAddress + numberOffset) <= maximumNameNumber; });
 
 			Measure("FName.Number", name.number, numbers >= Required(sampled) ? std::optional(name.number) : std::nullopt);
 		}
@@ -498,8 +489,7 @@ namespace
 				if (candidate == classOffset || overlapsName)
 					continue;
 
-				const auto hits = static_cast<int>(std::ranges::count_if(sample, [&](const uint64_t objectAddress)
-				                                                         { return IsObject(ReadPointer(objectAddress + candidate)); }));
+				const auto hits = static_cast<int>(std::ranges::count_if(sample, [&](const uint64_t objectAddress) { return IsObject(ReadPointer(objectAddress + candidate)); }));
 
 				if (hits * 2 >= static_cast<int>(sample.size()) && (!best || hits > best->first))
 					best = std::pair(hits, candidate);
@@ -533,8 +523,7 @@ namespace
 				if (IsHeaderField(candidate))
 					continue;
 
-				const auto commonCount = std::ranges::count_if(flagSample, [&](const uint64_t objectAddress)
-				                                               { return ReadUInt32(objectAddress + candidate) == commonObjectFlags; });
+				const auto commonCount = std::ranges::count_if(flagSample, [&](const uint64_t objectAddress) { return ReadUInt32(objectAddress + candidate) == commonObjectFlags; });
 
 				if (commonCount > minimumCommonFlagCount)
 					return candidate;
@@ -620,10 +609,11 @@ namespace
 				return false;
 
 			return std::ranges::any_of(objects, [&](const uint64_t objectAddress)
-			                           {
-				                           const bool isPropertyInstance = PointerValidation::IsPlausiblePointer(objectAddress) && ClassOf(objectAddress) == intPropertyClass;
+			{
+				const bool isPropertyInstance = PointerValidation::IsPlausiblePointer(objectAddress) && ClassOf(objectAddress) == intPropertyClass;
 
-				                           return isPropertyInstance && !EngineName::StartsWith(ObjectName(objectAddress), "Default__"); });
+				return isPropertyInstance && !EngineName::StartsWith(ObjectName(objectAddress), "Default__");
+			});
 		}
 
 		[[nodiscard]] std::string ClassNameOf(const uint64_t objectAddress) const
@@ -677,8 +667,7 @@ namespace
 
 			for (int candidate = start; candidate < end; candidate += pointerSize)
 			{
-				const bool allMatch = std::ranges::all_of(pairs, [&](const auto& pair)
-				                                          { return ReadPointer(pair.first + candidate) == pair.second; });
+				const bool allMatch = std::ranges::all_of(pairs, [&](const auto& pair) { return ReadPointer(pair.first + candidate) == pair.second; });
 
 				if (allMatch)
 					return candidate;
@@ -734,8 +723,7 @@ namespace
 			if (votes.empty())
 				return std::nullopt;
 
-			const auto best = std::ranges::max_element(votes, [](const auto& left, const auto& right)
-			                                           { return std::pair(left.second, -left.first) < std::pair(right.second, -right.first); });
+			const auto best = std::ranges::max_element(votes, [](const auto& left, const auto& right) { return std::pair(left.second, -left.first) < std::pair(right.second, -right.first); });
 
 			if (best->second < 8)
 				return std::nullopt;
@@ -758,8 +746,7 @@ namespace
 			{
 				std::vector<uint64_t> fields;
 
-				std::ranges::copy_if(owned, std::back_inserter(fields), [this](const uint64_t objectAddress)
-				                     { return IsChainedField(objectAddress); });
+				std::ranges::copy_if(owned, std::back_inserter(fields), [this](const uint64_t objectAddress) { return IsChainedField(objectAddress); });
 
 				if (fields.size() >= minimumOwnerGroupSize)
 					groups.push_back(std::move(fields));
@@ -825,9 +812,10 @@ namespace
 			for (int candidate = start; candidate < structLayoutReach; candidate += pointerSize)
 			{
 				const bool allFields = std::ranges::all_of(anchors, [&](const uint64_t anchor)
-				                                           {
-					                                           const auto field = ReadPointer(anchor + candidate);
-					                                           return PointerValidation::IsPlausiblePointer(field) && !IsObject(field) && process.IsInsideGameModule(ReadPointer(field)) && pointsBack(field, anchor); });
+				{
+					const auto field = ReadPointer(anchor + candidate);
+					return PointerValidation::IsPlausiblePointer(field) && !IsObject(field) && process.IsInsideGameModule(ReadPointer(field)) && pointsBack(field, anchor);
+				});
 
 				if (allFields)
 					candidates.push_back(candidate);
@@ -847,12 +835,9 @@ namespace
 					classes.push_back(objectAddress);
 			}
 
-			const auto filledCount = [&](const int candidate)
-			{ return std::ranges::count_if(classes, [&](const uint64_t classAddress)
-				                           { return ReadPointer(classAddress + candidate) != 0; }); };
+			const auto filledCount = [&](const int candidate) { return std::ranges::count_if(classes, [&](const uint64_t classAddress) { return ReadPointer(classAddress + candidate) != 0; }); };
 
-			std::erase_if(candidates, [&](const int candidate)
-			              { return filledCount(candidate) == 0; });
+			std::erase_if(candidates, [&](const int candidate) { return filledCount(candidate) == 0; });
 
 			if (candidates.empty())
 				return std::nullopt;
@@ -908,8 +893,8 @@ namespace
 				}
 			}
 
-			result.fieldClassVtable = classLayout && classLayout->second == pointerSize && PointerValidation::IsPlausiblePointer(ReadPointer(guidField + classLayout->first)) &&
-			                          process.IsInsideGameModule(ReadPointer(ReadPointer(guidField + classLayout->first)));
+			result.fieldClassVtable =
+				classLayout && classLayout->second == pointerSize && PointerValidation::IsPlausiblePointer(ReadPointer(guidField + classLayout->first)) && process.IsInsideGameModule(ReadPointer(ReadPointer(guidField + classLayout->first)));
 
 			Measure("FField.ClassPrivate", offsets.ffield.classPrivate, classLayout ? std::optional(classLayout->first) : std::nullopt);
 			Measure("FFieldClass.Name", offsets.fieldClass.name, classLayout ? std::optional(classLayout->second) : std::nullopt);
@@ -955,10 +940,7 @@ namespace
 			Measure("FField.Next", offsets.ffield.next, nextOffset);
 		}
 
-		[[nodiscard]] uint64_t FirstChild(const uint64_t owner) const
-		{
-			return ReadPointer(owner + (fieldBased ? offsets.structure.childProperties : offsets.structure.children));
-		}
+		[[nodiscard]] uint64_t FirstChild(const uint64_t owner) const { return ReadPointer(owner + (fieldBased ? offsets.structure.childProperties : offsets.structure.children)); }
 
 		[[nodiscard]] uint64_t NextChild(const uint64_t field) const { return ReadPointer(field + (fieldBased ? offsets.ffield.next : offsets.field.next)); }
 
@@ -992,8 +974,7 @@ namespace
 
 			for (int candidate = start; candidate < end; candidate += step)
 			{
-				const bool allMatch = std::ranges::all_of(expectations, [&](const auto& expectation)
-				                                          { return ReadUInt32(expectation.first + candidate) == expectation.second; });
+				const bool allMatch = std::ranges::all_of(expectations, [&](const auto& expectation) { return ReadUInt32(expectation.first + candidate) == expectation.second; });
 
 				if (allMatch)
 					return candidate;
@@ -1089,15 +1070,16 @@ namespace
 				for (int candidate = offsets.field.next + pointerSize; enums.size() >= 3 && candidate < offsets.field.next + 0x80; candidate += pointerSize)
 				{
 					const auto namedEnums = std::ranges::count_if(enums, [&](const uint64_t enumAddress)
-					                                              {
-						                                              const auto entries = ReadPointer(enumAddress + candidate) & pointerMask;
-						                                              const auto values = ReadPointer(enumAddress + candidate + pointerSize) & pointerMask;
-						                                              const auto count = process.Read<int32_t>(enumAddress + candidate + countOffset);
+					{
+						const auto entries = ReadPointer(enumAddress + candidate) & pointerMask;
+						const auto values = ReadPointer(enumAddress + candidate + pointerSize) & pointerMask;
+						const auto count = process.Read<int32_t>(enumAddress + candidate + countOffset);
 
-						                                              if (separateValues && !PointerValidation::IsPlausiblePointer(values))
-							                                              return false;
+						if (separateValues && !PointerValidation::IsPlausiblePointer(values))
+							return false;
 
-						                                              return PointerValidation::IsPlausiblePointer(entries) && count > 0 && count <= maximumEnumCount && IsPrintableName(NameAt(entries)); });
+						return PointerValidation::IsPlausiblePointer(entries) && count > 0 && count <= maximumEnumCount && IsPrintableName(NameAt(entries));
+					});
 
 					if (namedEnums >= static_cast<int64_t>(enums.size() * 3 / 4))
 						return candidate;
@@ -1245,18 +1227,14 @@ namespace
 
 			Measure("UClass.ClassCastFlags", classOffsets.classCastFlags, FindCastFlags());
 
-			const auto defaultObject = FindPointerPair(
-			    { { { FindClass("Actor"), FindObject("Default__Actor") }, { FindClass("Object"), FindObject("Default__Object") } } }, HeaderEnd(), structLayoutReach);
+			const auto defaultObject = FindPointerPair({ { { FindClass("Actor"), FindObject("Default__Actor") }, { FindClass("Object"), FindObject("Default__Object") } } }, HeaderEnd(), structLayoutReach);
 
 			Measure("UClass.ClassDefaultObject", classOffsets.classDefaultObject, defaultObject);
 		}
 
 		[[nodiscard]] PropertyFamilyOffsets& Family() { return fieldBased ? offsets.fProperties : offsets.uProperties; }
 
-		[[nodiscard]] std::string FamilyPath(const std::string_view className, const std::string_view member) const
-		{
-			return std::string(fieldBased ? "F" : "U") + std::string(className) + "." + std::string(member);
-		}
+		[[nodiscard]] std::string FamilyPath(const std::string_view className, const std::string_view member) const { return std::string(fieldBased ? "F" : "U") + std::string(className) + "." + std::string(member); }
 
 		void MeasureProperty()
 		{
@@ -1273,8 +1251,7 @@ namespace
 			const auto colorG = FindChild(color, "G");
 			const auto colorR = FindChild(color, "R");
 
-			const int fieldEnd =
-			    fieldBased ? std::max({ offsets.ffield.namePrivate, offsets.ffield.next + pointerSize, offsets.ffield.classPrivate + pointerSize }) : offsets.field.next;
+			const int fieldEnd = fieldBased ? std::max({ offsets.ffield.namePrivate, offsets.ffield.next + pointerSize, offsets.ffield.classPrivate + pointerSize }) : offsets.field.next;
 			const int propertyEnd = fieldEnd + 0x80;
 
 			struct SizeFields
@@ -1285,8 +1262,7 @@ namespace
 
 			const auto findSizeFields = [&](const int width) -> std::optional<SizeFields>
 			{
-				const auto readSize = [&](const uint64_t field, const int offset) -> uint32_t
-				{ return width == 2 ? process.Read<uint16_t>(field + offset) : ReadUInt32(field + offset); };
+				const auto readSize = [&](const uint64_t field, const int offset) -> uint32_t { return width == 2 ? process.Read<uint16_t>(field + offset) : ReadUInt32(field + offset); };
 
 				for (int candidate = fieldEnd; guidA && guidC && guidD && candidate < propertyEnd; candidate += width)
 				{
@@ -1381,18 +1357,16 @@ namespace
 			const auto twoVectors = FindStruct("TwoVectors");
 			const auto vector = FindStruct("Vector");
 
-			Measure(FamilyPath("StructProperty", "Struct"), family.structProperty.structObject,
-			        FindPointerPair({ { { FindChild(twoVectors, "v1"), vector }, { FindChild(twoVectors, "v2"), vector } } }, searchStart, searchEnd));
+			Measure(FamilyPath("StructProperty", "Struct"), family.structProperty.structObject, FindPointerPair({ { { FindChild(twoVectors, "v1"), vector }, { FindChild(twoVectors, "v2"), vector } } }, searchStart, searchEnd));
 
 			const auto responses = FindStruct("CollisionResponseContainer");
 			const auto response = FindEnum("ECollisionResponse");
 
 			Measure(FamilyPath("ByteProperty", "Enum"), family.byteProperty.enumObject,
-			        FindPointerPair({ { { FindChild(responses, "GameTraceChannel1"), response }, { FindChild(responses, "GameTraceChannel2"), response } } }, searchStart, searchEnd));
+				FindPointerPair({ { { FindChild(responses, "GameTraceChannel1"), response }, { FindChild(responses, "GameTraceChannel2"), response } } }, searchStart, searchEnd));
 
-			const auto enumObject = FindPointerPair(
-			    { { { FindChild(FindClass("ActorComponent"), "CreationMethod"), FindEnum("EComponentCreationMethod") }, { FindChild(FindClass("Pawn"), "AutoPossessAI"), FindEnum("EAutoPossessAI") } } },
-			    searchStart + pointerSize, searchEnd);
+			const auto enumObject = FindPointerPair({ { { FindChild(FindClass("ActorComponent"), "CreationMethod"), FindEnum("EComponentCreationMethod") }, { FindChild(FindClass("Pawn"), "AutoPossessAI"), FindEnum("EAutoPossessAI") } } },
+				searchStart + pointerSize, searchEnd);
 
 			Measure(FamilyPath("EnumProperty", "Enum"), family.enumProperty.enumObject, enumObject);
 			Measure(FamilyPath("EnumProperty", "UnderlyingProp"), family.enumProperty.underlyingProperty, enumObject ? std::optional(*enumObject - pointerSize) : std::nullopt);
@@ -1482,8 +1456,7 @@ namespace
 
 			for (int candidate = start; candidate < start + subclassSearchRange; candidate += pointerSize)
 			{
-				const auto matching = std::ranges::count_if(properties, [&](const uint64_t property)
-				                                            { return matches(ReadPointer(property + candidate)); });
+				const auto matching = std::ranges::count_if(properties, [&](const uint64_t property) { return matches(ReadPointer(property + candidate)); });
 
 				if (matching >= required)
 					found.push_back(candidate);
@@ -1505,10 +1478,7 @@ namespace
 
 		[[nodiscard]] bool IsProperty(const uint64_t address) const { return PointerValidation::IsPlausiblePointer(address) && EngineName::EndsWith(PropertyClassName(address), "Property"); }
 
-		[[nodiscard]] bool IsFieldClass(const uint64_t address) const
-		{
-			return PointerValidation::IsPlausiblePointer(address) && !IsObject(address) && EngineName::EndsWith(MemberName(offsets.fieldClass.name, address), "Property");
-		}
+		[[nodiscard]] bool IsFieldClass(const uint64_t address) const { return PointerValidation::IsPlausiblePointer(address) && !IsObject(address) && EngineName::EndsWith(MemberName(offsets.fieldClass.name, address), "Property"); }
 
 		void MeasureReferenceMembers(PropertyFamilyOffsets& family)
 		{
@@ -1519,14 +1489,11 @@ namespace
 			const int boolSlot = family.boolProperty.fieldSize & ~(pointerSize - 1);
 			const int propertyEnd = boolSlot > family.property.offset ? std::min(boolSlot, objectClass) : objectClass;
 
-			const auto isClass = [this](const uint64_t address)
-			{ return IsClassObject(address); };
+			const auto isClass = [this](const uint64_t address) { return IsClassObject(address); };
 
-			const auto isFunction = [this](const uint64_t address)
-			{ return IsFunctionObject(address); };
+			const auto isFunction = [this](const uint64_t address) { return IsFunctionObject(address); };
 
-			const auto isProperty = [this](const uint64_t address)
-			{ return IsProperty(address); };
+			const auto isProperty = [this](const uint64_t address) { return IsProperty(address); };
 
 			Measure(FamilyPath("ClassProperty", "MetaClass"), family.classProperty.metaClass, FirstPointerMember(PropertiesOf({ "ClassProperty" }), objectPropertyEnd, isClass));
 			Measure(FamilyPath("SoftClassProperty", "MetaClass"), family.softClassProperty.metaClass, FirstPointerMember(PropertiesOf({ "SoftClassProperty" }), objectPropertyEnd, isClass));
@@ -1546,8 +1513,7 @@ namespace
 
 			if (fieldBased)
 			{
-				const auto isFieldClass = [this](const uint64_t address)
-				{ return IsFieldClass(address); };
+				const auto isFieldClass = [this](const uint64_t address) { return IsFieldClass(address); };
 
 				Measure(FamilyPath("FieldPathProperty", "PropertyClass"), family.fieldPathProperty.propertyClass, FirstPointerMember(PropertiesOf({ "FieldPathProperty" }), propertyEnd, isFieldClass));
 			}
@@ -1555,10 +1521,7 @@ namespace
 			MeasureParmsSize(family);
 		}
 
-		[[nodiscard]] uint32_t ReadPropertySize(const uint64_t property, const int offset, const int width) const
-		{
-			return width == 2 ? process.Read<uint16_t>(property + offset) : ReadUInt32(property + offset);
-		}
+		[[nodiscard]] uint32_t ReadPropertySize(const uint64_t property, const int offset, const int width) const { return width == 2 ? process.Read<uint16_t>(property + offset) : ReadUInt32(property + offset); }
 
 		void MeasureParmsSize(const PropertyFamilyOffsets& family)
 		{
@@ -1618,10 +1581,11 @@ namespace
 					break;
 
 				const auto matching = std::ranges::count_if(shapes, [&](const FunctionShape& shape)
-				                                            {
-					                                            const uint32_t parmsSize = process.Read<uint16_t>(shape.address + candidate);
+				{
+					const uint32_t parmsSize = process.Read<uint16_t>(shape.address + candidate);
 
-					                                            return parmsSize >= shape.parametersEnd && parmsSize <= ((shape.parametersEnd + 15) & ~15u); });
+					return parmsSize >= shape.parametersEnd && parmsSize <= ((shape.parametersEnd + 15) & ~15u);
+				});
 
 				if (matching >= Required(shapes.size()))
 				{
@@ -1682,8 +1646,7 @@ namespace
 	{
 		std::map<std::string, int> values;
 
-		offsets.ForEach([&values](const std::string_view className, const std::string_view memberName, const int& offset)
-		                { values[std::string(className) + "." + std::string(memberName)] = offset; });
+		offsets.ForEach([&values](const std::string_view className, const std::string_view memberName, const int& offset) { values[std::string(className) + "." + std::string(memberName)] = offset; });
 
 		return values;
 	}
@@ -1702,18 +1665,18 @@ namespace
 	void ForgetUnmeasured(MemberOffsets& offsets, const MemberDetection::Result& result, const std::set<std::string>& skipped, const bool fieldBased)
 	{
 		offsets.ForEach([&](const std::string_view className, const std::string_view memberName, int& offset)
-		                {
-			                const auto path = std::string(className) + "." + std::string(memberName);
+		{
+			const auto path = std::string(className) + "." + std::string(memberName);
 
-			                if (offset < 0 || skipped.contains(path) || result.measured.contains(path) || !IsActiveMember(className, memberName, fieldBased))
-				                return;
+			if (offset < 0 || skipped.contains(path) || result.measured.contains(path) || !IsActiveMember(className, memberName, fieldBased))
+				return;
 
-			                offset = -1; });
+			offset = -1;
+		});
 	}
 }
 
-MemberDetection::Result MemberDetection::Run(const Process& process, const std::vector<uint64_t>& objects, NamePool& names, const bool fieldBased, const std::set<std::string>& skipped, MemberOffsets& offsets,
-                                             const Decryption* decryption)
+MemberDetection::Result MemberDetection::Run(const Process& process, const std::vector<uint64_t>& objects, NamePool& names, const bool fieldBased, const std::set<std::string>& skipped, MemberOffsets& offsets, const Decryption* decryption)
 {
 	Result result;
 

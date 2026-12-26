@@ -497,11 +497,9 @@ namespace TypeResolver
 		while (std::getline(stream, segment, '/'))
 			segments.push_back(segment);
 
-		std::string name = segments.empty() ? packageName.substr(1) : segments.size() < 2 ? segments[0]
-		                                                                                  : segments[1];
+		std::string name = segments.empty() ? packageName.substr(1) : segments.size() < 2 ? segments[0] : segments[1];
 
-		std::ranges::replace_if(name, [](const unsigned char character)
-		                        { return !std::isalnum(character) && character != '_'; }, '_');
+		std::ranges::replace_if(name, [](const unsigned char character) { return !std::isalnum(character) && character != '_'; }, '_');
 
 		if (!name.empty() && std::isdigit(static_cast<unsigned char>(name.front())))
 			name.insert(name.begin(), '_');

@@ -27,6 +27,5 @@ namespace MemberDetection
 		bool fieldClassVtable = false;
 	};
 
-	[[nodiscard]] Result Run(const Process& process, const std::vector<uint64_t>& objects, NamePool& names, bool fieldBased, const std::set<std::string>& skipped, MemberOffsets& offsets,
-	                         const Decryption* decryption);
+	[[nodiscard]] Result Run(const Process& process, const std::vector<uint64_t>& objects, NamePool& names, bool fieldBased, const std::set<std::string>& skipped, MemberOffsets& offsets, const Decryption* decryption);
 }

@@ -18,8 +18,8 @@
 #include <set>
 #include <vector>
 
-Engine::Engine(const Process& process, EngineConfig config, MemberOffsets offsets, NamePool names, ObjectArray objects) : process(process), config(std::move(config)), offsets(std::move(offsets)), names(std::move(names)),
-                                                                                                                          objects(std::move(objects))
+Engine::Engine(const Process& process, EngineConfig config, MemberOffsets offsets, NamePool names, ObjectArray objects)
+	: process(process), config(std::move(config)), offsets(std::move(offsets)), names(std::move(names)), objects(std::move(objects))
 {
 }
 
@@ -110,8 +110,7 @@ std::optional<uint64_t> Engine::ResolveGlobal(const Process& process, const Engi
 	return decryption ? decryption->Apply(point, *location, *location) : *location;
 }
 
-std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(
-    const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption, std::optional<OffsetFinder::GlobalsSearch> providerSearch)
+std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption, std::optional<OffsetFinder::GlobalsSearch> providerSearch)
 {
 	const ProviderPageHold pageHold(process);
 
@@ -201,9 +200,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(
 	if (!gObjects)
 		return std::unexpected("GObjects couldn't be resolved.");
 
-	Logger::Log(
-	    LogLevel::Info, "ENGINE", "GNames at 0x%llX, GObjects at 0x%llX", static_cast<unsigned long long>(*gNames),
-	    static_cast<unsigned long long>(*gObjects));
+	Logger::Log(LogLevel::Info, "ENGINE", "GNames at 0x%llX, GObjects at 0x%llX", static_cast<unsigned long long>(*gNames), static_cast<unsigned long long>(*gObjects));
 
 	std::string detectionSummary = "Layouts and member offsets from the engine config.";
 
@@ -310,8 +307,8 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(
 
 				detection = MemberDetection::Run(process, objectAddresses, *names, config.features.fieldProperties, skippedMembers, offsets, decryption.get());
 
-				const auto flagsSummary = std::format("FName rechecked at UObject +0x{:X}: case preserving {}, outline number {}.", measuredName->second,
-				                                      config.features.casePreservingName ? "on" : "off", config.features.outlineNumber ? "on" : "off");
+				const auto flagsSummary =
+					std::format("FName rechecked at UObject +0x{:X}: case preserving {}, outline number {}.", measuredName->second, config.features.casePreservingName ? "on" : "off", config.features.outlineNumber ? "on" : "off");
 
 				Logger::Log(LogLevel::Info, "DETECTION", "%s", flagsSummary.c_str());
 				detectionSummary += " " + flagsSummary;
@@ -372,8 +369,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(
 
 	names->ClearCache();
 
-	std::unique_ptr<Engine> engine(
-	    new Engine(process, std::move(config), std::move(offsets), std::move(*names), std::move(*objects)));
+	std::unique_ptr<Engine> engine(new Engine(process, std::move(config), std::move(offsets), std::move(*names), std::move(*objects)));
 
 	if (decryption)
 	{
@@ -413,10 +409,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(
 	OffsetFinder::GlobalsSearch engineSearch;
 
 	const auto failedOnProvider = [&providerSearch](const std::string_view name)
-	{
-		return providerSearch && std::ranges::any_of(providerSearch->failures, [name](const std::string& failure)
-		                                             { return failure.starts_with(std::string(name) + ":"); });
-	};
+	{ return providerSearch && std::ranges::any_of(providerSearch->failures, [name](const std::string& failure) { return failure.starts_with(std::string(name) + ":"); }); };
 
 	if (providerSearch)
 		engineSearch.failures = providerSearch->failures;
@@ -435,8 +428,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(
 	const bool findGEngine = !reuseDetection && !IsOffsetSet(engineConfig, "GEngine") && !engineConfig.IsOffsetIgnored("GEngine") && !failedOnProvider("GEngine");
 	const bool findDrawTransition = !reuseDetection && !engineConfig.IsOffsetIgnored("DrawTransition") && !failedOnProvider("DrawTransition") && (!IsOffsetSet(engineConfig, "DrawTransition") || engineConfig.drawTransitionIndex < 0);
 
-	const bool findWorldSignificanceManagers =
-	    !reuseDetection && !IsOffsetSet(engineConfig, "WorldSignificanceManagers") && !engineConfig.IsOffsetIgnored("WorldSignificanceManagers") && !failedOnProvider("WorldSignificanceManagers");
+	const bool findWorldSignificanceManagers = !reuseDetection && !IsOffsetSet(engineConfig, "WorldSignificanceManagers") && !engineConfig.IsOffsetIgnored("WorldSignificanceManagers") && !failedOnProvider("WorldSignificanceManagers");
 
 	auto offsetsSearch = OffsetFinder::FindEngineOffsets(*engine, findGWorld, findGEngine, findDrawTransition, findWorldSignificanceManagers);
 

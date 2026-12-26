@@ -61,13 +61,13 @@ namespace
 			const auto& member = source.CookedMember(memberIndex);
 
 			structEntry.members.push_back({
-			    .offset = static_cast<uint32_t>(member.offset),
-			    .bit = member.isBit ? member.bitOffset : -1,
-			    .type = member.type.ToCpp(false),
-			    .name = member.name,
-			    .size = static_cast<uint32_t>(member.size),
-			    .missed = member.missed,
-			    .edited = member.userEdited,
+				.offset = static_cast<uint32_t>(member.offset),
+				.bit = member.isBit ? member.bitOffset : -1,
+				.type = member.type.ToCpp(false),
+				.name = member.name,
+				.size = static_cast<uint32_t>(member.size),
+				.missed = member.missed,
+				.edited = member.userEdited,
 			});
 		}
 
@@ -115,9 +115,9 @@ namespace
 		for (const auto& parameter : source.parameters)
 		{
 			functionEntry.params.push_back({
-			    .type = parameter.type.ToCpp(false),
-			    .name = parameter.name,
-			    .out = (parameter.propertyFlags & outParameterFlag) != 0,
+				.type = parameter.type.ToCpp(false),
+				.name = parameter.name,
+				.out = (parameter.propertyFlags & outParameterFlag) != 0,
 			});
 		}
 
@@ -160,8 +160,7 @@ namespace
 
 	bool StartsWithEngineTypePrefix(const std::string& word, const std::string_view prefixes)
 	{
-		return word.size() > 1 && prefixes.find(word[0]) != std::string_view::npos &&
-		       std::isupper(static_cast<unsigned char>(word[1]));
+		return word.size() > 1 && prefixes.find(word[0]) != std::string_view::npos && std::isupper(static_cast<unsigned char>(word[1]));
 	}
 }
 
@@ -283,22 +282,26 @@ uint32_t Workspace::InheritedSize(const Struct& structEntry)
 
 std::string Workspace::MemberKind(const Member& member)
 {
-	if (member.missed) return "missing";
+	if (member.missed)
+		return "missing";
 
-	if (member.bit >= 0) return "bitfield";
+	if (member.bit >= 0)
+		return "bitfield";
 
-	if (member.type.ends_with('*')) return "pointer";
+	if (member.type.ends_with('*'))
+		return "pointer";
 
 	if (member.type.starts_with("TArray<") || member.type.starts_with("TSet<") || member.type.starts_with("TMap<"))
 		return "container";
 
-	if (member.type.starts_with("TEnumAsByte<") || FindEnum(member.type)) return "enum";
+	if (member.type.starts_with("TEnumAsByte<") || FindEnum(member.type))
+		return "enum";
 
-	if (member.type.starts_with("TWeakObjectPtr<") || member.type.starts_with("TSubclassOf<") ||
-	    member.type.starts_with("TSoftObjectPtr<"))
+	if (member.type.starts_with("TWeakObjectPtr<") || member.type.starts_with("TSubclassOf<") || member.type.starts_with("TSoftObjectPtr<"))
 		return "pointer";
 
-	if (StartsWithEngineTypePrefix(member.type, "F") && !builtinTypes.contains(member.type)) return "struct";
+	if (StartsWithEngineTypePrefix(member.type, "F") && !builtinTypes.contains(member.type))
+		return "struct";
 
 	return "value";
 }

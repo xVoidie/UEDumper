@@ -69,8 +69,7 @@ namespace
 	{
 		const auto objects = ObjectArrayDetection::SampleObjects(process, gObjects, layout, decryption);
 
-		const auto objectHits = std::ranges::count_if(objects, [&process](const uint64_t objectAddress)
-		                                              { return ObjectArrayDetection::HasImageVtable(process, objectAddress); });
+		const auto objectHits = std::ranges::count_if(objects, [&process](const uint64_t objectAddress) { return ObjectArrayDetection::HasImageVtable(process, objectAddress); });
 
 		return objectHits >= minimumObjectHits && objectHits * 2 >= std::ssize(objects);
 	}
@@ -88,8 +87,7 @@ namespace
 		{
 			const std::array<int, 4> offsets{ numElementsOffset, maxElementsOffset, numChunksOffset, maxChunksOffset };
 
-			return std::ranges::any_of(offsets, [objectsOffset](const int offset)
-			                           { return offset >= objectsOffset && offset < objectsOffset + 8; });
+			return std::ranges::any_of(offsets, [objectsOffset](const int offset) { return offset >= objectsOffset && offset < objectsOffset + 8; });
 		}
 	};
 
@@ -235,7 +233,7 @@ namespace
 					continue;
 
 				Logger::Log(LogLevel::Info, "DETECTION", "The object array header is not the engine's: Objects +0x%X, NumElements +0x%X, MaxElements +0x%X, NumChunks +0x%X, MaxChunks +0x%X", candidate.objectsOffset,
-				            candidate.numElementsOffset, candidate.maxElementsOffset, candidate.numChunksOffset, candidate.maxChunksOffset);
+					candidate.numElementsOffset, candidate.maxElementsOffset, candidate.numChunksOffset, candidate.maxChunksOffset);
 
 				return candidate;
 			}
@@ -268,8 +266,7 @@ bool ObjectArrayDetection::DetectChunkedHeader(const Process& process, const uin
 		return value;
 	};
 
-	const auto decryptCount = [&](const DecryptionPoint point, const int offset)
-	{ return static_cast<int32_t>(Decrypt(decryption, point, static_cast<uint32_t>(readCount(offset)), gObjects + offset)); };
+	const auto decryptCount = [&](const DecryptionPoint point, const int offset) { return static_cast<int32_t>(Decrypt(decryption, point, static_cast<uint32_t>(readCount(offset)), gObjects + offset)); };
 
 	constexpr std::array<std::pair<int, int>, 5> countOffsets{ {
 		{ 0x08, 0x10 },
@@ -422,8 +419,7 @@ std::vector<uint64_t> ObjectArrayDetection::ReadItemPointers(const Process& proc
 	std::vector<uint64_t> values(itemSampleSize / sizeof(uint64_t));
 	process.Read(firstItems, values.data(), itemSampleSize);
 
-	std::erase_if(values, [&process](const uint64_t value)
-	              { return !PointerValidation::IsPlausiblePointer(value) || process.IsInsideGameModule(value); });
+	std::erase_if(values, [&process](const uint64_t value) { return !PointerValidation::IsPlausiblePointer(value) || process.IsInsideGameModule(value); });
 
 	return values;
 }
@@ -517,9 +513,7 @@ bool ObjectArrayDetection::DetectItemLayout(const Process& process, const uint64
 std::optional<uint64_t> ObjectArrayDetection::DetectArrayHeader(const Process& process, const uint64_t gObjects, ObjectArrayLayout& layout, const Decryption* decryption)
 {
 	const auto objectsAddress = Decrypt(decryption, DecryptionPoint::GObjectsObjects, process.Read<uint64_t>(gObjects) ^ layout.pointerXorKey, gObjects);
-	const auto firstChunk = PointerValidation::IsPlausiblePointer(objectsAddress)
-	                            ? Decrypt(decryption, DecryptionPoint::GObjectsChunk, process.Read<uint64_t>(objectsAddress), objectsAddress)
-	                            : 0;
+	const auto firstChunk = PointerValidation::IsPlausiblePointer(objectsAddress) ? Decrypt(decryption, DecryptionPoint::GObjectsChunk, process.Read<uint64_t>(objectsAddress), objectsAddress) : 0;
 
 	if (DetectInlineChunks(process, gObjects, layout, decryption))
 		return objectsAddress;
@@ -560,8 +554,7 @@ bool ObjectArrayDetection::DetectObjectArray(const Process& process, const uint6
 
 	if (!itemsDetected)
 	{
-		Logger::Log(LogLevel::Warning, "DETECTION", "Could not detect the FUObjectItem layout; keeping stride 0x%X with UObject* at +0x%X", candidate.itemStride,
-		            candidate.objectPointerOffset);
+		Logger::Log(LogLevel::Warning, "DETECTION", "Could not detect the FUObjectItem layout; keeping stride 0x%X with UObject* at +0x%X", candidate.itemStride, candidate.objectPointerOffset);
 	}
 
 	layout = candidate;

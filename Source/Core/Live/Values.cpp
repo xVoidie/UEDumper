@@ -16,11 +16,7 @@ namespace
 
 	bool HasEnumValue(const Reflection::Enum& enumInfo, const int64_t value)
 	{
-		return std::ranges::any_of(enumInfo.members,
-		                           [value](const std::pair<std::string, int64_t>& entry)
-		                           {
-			                           return entry.second == value;
-		                           });
+		return std::ranges::any_of(enumInfo.members, [value](const std::pair<std::string, int64_t>& entry) { return entry.second == value; });
 	}
 
 	int64_t DecodeEnumValue(const Reflection::Enum* enumInfo, const uint64_t rawValue, const int size)
@@ -40,9 +36,8 @@ namespace
 	}
 }
 
-Live::FieldValue::FieldValue(const ValueReader* reader, SnapshotStorage storage, Reflection::Member info, const size_t storageOffset, const uint64_t address,
-                             const StructLayoutMode layoutMode)
-    : reader(reader), storage(std::move(storage)), info(std::move(info)), storageOffset(storageOffset), address(address), layoutMode(layoutMode)
+Live::FieldValue::FieldValue(const ValueReader* reader, SnapshotStorage storage, Reflection::Member info, const size_t storageOffset, const uint64_t address, const StructLayoutMode layoutMode)
+	: reader(reader), storage(std::move(storage)), info(std::move(info)), storageOffset(storageOffset), address(address), layoutMode(layoutMode)
 {
 }
 
@@ -132,9 +127,8 @@ Live::WeakObjectReference Live::FieldValue::AsWeakObject() const
 	return As<WeakObjectReference>();
 }
 
-Live::StructValue::StructValue(const ValueReader* reader, SnapshotStorage storage, const Reflection::Struct* info, const size_t storageOffset, const uint64_t address,
-                               const StructLayoutMode layoutMode)
-    : reader(reader), storage(std::move(storage)), info(info), storageOffset(storageOffset), address(address), layoutMode(layoutMode)
+Live::StructValue::StructValue(const ValueReader* reader, SnapshotStorage storage, const Reflection::Struct* info, const size_t storageOffset, const uint64_t address, const StructLayoutMode layoutMode)
+	: reader(reader), storage(std::move(storage)), info(info), storageOffset(storageOffset), address(address), layoutMode(layoutMode)
 {
 }
 
@@ -206,8 +200,7 @@ Live::FieldValue Live::StructValue::GetAt(const size_t index) const
 	return MakeField(std::move(fields[index]));
 }
 
-Live::EnumValue::EnumValue(const ValueReader& reader, std::string enumName, const uint64_t rawValue, const int size)
-    : reader(&reader), enumName(std::move(enumName)), size(size)
+Live::EnumValue::EnumValue(const ValueReader& reader, std::string enumName, const uint64_t rawValue, const int size) : reader(&reader), enumName(std::move(enumName)), size(size)
 {
 	value = DecodeEnumValue(reader.GetLayout().FindEnum(this->enumName), rawValue, size);
 }
@@ -223,11 +216,7 @@ std::string Live::EnumValue::GetName() const
 	if (!enumInfo)
 		return {};
 
-	const auto entry = std::ranges::find_if(enumInfo->members,
-	                                        [this](const std::pair<std::string, int64_t>& member)
-	                                        {
-		                                        return member.second == value;
-	                                        });
+	const auto entry = std::ranges::find_if(enumInfo->members, [this](const std::pair<std::string, int64_t>& member) { return member.second == value; });
 
 	return entry != enumInfo->members.end() ? entry->first : std::string();
 }
@@ -254,9 +243,7 @@ std::string Live::EnumNameOf(const Reflection::FieldType& type)
 	return {};
 }
 
-Live::ValueReader::ValueReader(Engine& engine, const Reflection::Database& database) : engine(engine), layout(database, engine.Offsets().name.record.size)
-{
-}
+Live::ValueReader::ValueReader(Engine& engine, const Reflection::Database& database) : engine(engine), layout(database, engine.Offsets().name.record.size) {}
 
 const Process& Live::ValueReader::GetProcess() const
 {

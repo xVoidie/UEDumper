@@ -311,8 +311,7 @@ namespace IdaMappingGenerator
 
 		void WriteObjectArrayStructs(Section& section, StringTable& strings, const ObjectArrayLayout& layout, const int pointerSize)
 		{
-			const MappedMember object = layout.packedItems ? MappedMember{ "unsigned __int64", "PackedObject", 0, 8 } :
-			                                                 MappedMember{ "struct UObject", "Object", layout.objectPointerOffset, pointerSize, 1, true };
+			const MappedMember object = layout.packedItems ? MappedMember{ "unsigned __int64", "PackedObject", 0, 8 } : MappedMember{ "struct UObject", "Object", layout.objectPointerOffset, pointerSize, 1, true };
 
 			WriteLayout(section, strings, "FUObjectItem", {}, layout.itemStride, { object });
 
@@ -325,8 +324,7 @@ namespace IdaMappingGenerator
 
 			const auto addCount = [&members](const std::string& name, const int offset)
 			{
-				const bool isTaken = std::ranges::any_of(members, [offset](const MappedMember& member)
-				                                         { return offset < member.offset + member.elementSize * member.elementCount && member.offset < offset + 4; });
+				const bool isTaken = std::ranges::any_of(members, [offset](const MappedMember& member) { return offset < member.offset + member.elementSize * member.elementCount && member.offset < offset + 4; });
 
 				if (offset >= 0 && !isTaken)
 					members.push_back({ "int", name, offset, 4 });
@@ -585,8 +583,7 @@ namespace IdaMappingGenerator
 		for (const auto* section : { &enums, &structs, &globals, &vtables, &execFunctions })
 			file << section->writer.Data();
 
-		Logger::Log(LogLevel::Info, "IDAMAPPINGS", "Wrote %u enums, %u structs, %u globals, %u vtables and %u exec functions to %s", enums.count, structs.count, globals.count, vtables.count,
-		            execFunctions.count, path.string().c_str());
+		Logger::Log(LogLevel::Info, "IDAMAPPINGS", "Wrote %u enums, %u structs, %u globals, %u vtables and %u exec functions to %s", enums.count, structs.count, globals.count, vtables.count, execFunctions.count, path.string().c_str());
 
 		progress.Finish();
 

@@ -334,8 +334,7 @@ namespace Reflection
 
 			if (firstOwned > 0)
 			{
-				Logger::Log(LogLevel::Warning, "CORE", "%s: %zu members overlap the members of %s and are left out of the layout", structure.cppName.c_str(), firstOwned,
-				            structure.supers.front()->cppName.c_str());
+				Logger::Log(LogLevel::Warning, "CORE", "%s: %zu members overlap the members of %s and are left out of the layout", structure.cppName.c_str(), firstOwned, structure.supers.front()->cppName.c_str());
 			}
 		}
 
@@ -468,8 +467,7 @@ namespace Reflection
 				{
 					structure.owningPackage = &package;
 
-					std::ranges::stable_sort(structure.definedMembers, [](const Member& left, const Member& right)
-					                         { return left.offset != right.offset ? left.offset < right.offset : left.bitOffset < right.bitOffset; });
+					std::ranges::stable_sort(structure.definedMembers, [](const Member& left, const Member& right) { return left.offset != right.offset ? left.offset < right.offset : left.bitOffset < right.bitOffset; });
 
 					structure.supers.clear();
 					structure.superOfOthers.clear();

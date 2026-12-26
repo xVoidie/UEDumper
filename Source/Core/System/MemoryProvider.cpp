@@ -343,10 +343,8 @@ bool MemoryProvider::Connect()
 		return false;
 	}
 
-	Logger::Log(
-	    LogLevel::Info, "MEMORY", "Connected to the memory provider at %s:%u (modules %s, regions %s, write %s, finds offsets %s)", host.c_str(), port,
-	    capabilities & modulesCapability ? "yes" : "no", capabilities & regionsCapability ? "yes" : "no", capabilities & writeCapability ? "yes" : "no",
-	    capabilities & findOffsetsCapability ? "yes" : "no");
+	Logger::Log(LogLevel::Info, "MEMORY", "Connected to the memory provider at %s:%u (modules %s, regions %s, write %s, finds offsets %s)", host.c_str(), port, capabilities & modulesCapability ? "yes" : "no",
+		capabilities & regionsCapability ? "yes" : "no", capabilities & writeCapability ? "yes" : "no", capabilities & findOffsetsCapability ? "yes" : "no");
 
 	reportedFailure = false;
 	return true;

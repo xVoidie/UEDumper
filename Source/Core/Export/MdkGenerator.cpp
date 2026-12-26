@@ -81,10 +81,7 @@ namespace MdkGenerator
 
 			if (member.type.kind == PropertyKind::ArrayProperty && member.arrayDim <= 1)
 			{
-				const auto hookFunction = [&memberDecryption](const std::string& hookName)
-				{
-					return memberDecryption.hookedMembers.contains(hookName) ? "&MDKDecryption::" + DecryptionWriter::ApiName(hookName) : std::string("nullptr");
-				};
+				const auto hookFunction = [&memberDecryption](const std::string& hookName) { return memberDecryption.hookedMembers.contains(hookName) ? "&MDKDecryption::" + DecryptionWriter::ApiName(hookName) : std::string("nullptr"); };
 
 				const auto decryptData = hookFunction(path);
 				const auto decryptCount = hookFunction(path + "_Num");
@@ -159,7 +156,8 @@ namespace MdkGenerator
 				const int isBit = member.isBit ? 1 : 0;
 
 				const auto decryptFunction = MemberDecryptFunction(memberDecryption, structName, member);
-				const auto memberInfo = decryptFunction.empty() ? std::format("{{0x{:X}, {}, {}, {}}}", member.offset, member.size, isBit, member.bitOffset) : std::format("{{0x{:X}, {}, {}, {}, {}}}", member.offset, member.size, isBit, member.bitOffset, decryptFunction);
+				const auto memberInfo = decryptFunction.empty() ? std::format("{{0x{:X}, {}, {}, {}}}", member.offset, member.size, isBit, member.bitOffset)
+																: std::format("{{0x{:X}, {}, {}, {}, {}}}", member.offset, member.size, isBit, member.bitOffset, decryptFunction);
 
 				if (IsStructType(member.type))
 					stream << std::format("\t{:<110} OFFSET(GetStruct<T>, {})", declaration, memberInfo);
@@ -207,7 +205,8 @@ namespace MdkGenerator
 			return hookName.substr(0, hookName.find('.')) == structName && memberDecryption.hookedMembers.contains(std::string(hookName));
 		}
 
-		void WriteLocatedStruct(std::ostream& stream, const std::string_view functionName, const std::string_view typeName, const int componentCount, const std::string_view memberPath, const MemberDecryption& memberDecryption, const std::vector<std::string>& allNames)
+		void WriteLocatedStruct(std::ostream& stream, const std::string_view functionName, const std::string_view typeName, const int componentCount, const std::string_view memberPath, const MemberDecryption& memberDecryption,
+			const std::vector<std::string>& allNames)
 		{
 			if (!std::ranges::contains(allNames, typeName))
 			{
@@ -257,8 +256,8 @@ namespace MdkGenerator
 
 			if (IsLocated(memberDecryption, structName, Decryption::playerNameHook))
 			{
-				const auto nameMember = std::ranges::find_if(structure.definedMembers, [](const Reflection::Member& member)
-				                                             { return !member.missed && (EngineName::Equals(member.name, "PlayerNamePrivate") || EngineName::Equals(member.name, "PlayerName")); });
+				const auto nameMember =
+					std::ranges::find_if(structure.definedMembers, [](const Reflection::Member& member) { return !member.missed && (EngineName::Equals(member.name, "PlayerNamePrivate") || EngineName::Equals(member.name, "PlayerName")); });
 
 				if (nameMember != structure.definedMembers.end())
 				{
@@ -405,8 +404,7 @@ namespace MdkGenerator
 					if (!EngineName::Equals(structure->fullName, "/Script/Engine.LevelCollection"))
 						continue;
 
-					return std::ranges::any_of(structure->definedMembers, [](const Reflection::Member& member)
-					                           { return EngineName::Equals(member.name, "PersistentLevel") && !member.missed; });
+					return std::ranges::any_of(structure->definedMembers, [](const Reflection::Member& member) { return EngineName::Equals(member.name, "PersistentLevel") && !member.missed; });
 				}
 			}
 
@@ -565,12 +563,10 @@ namespace MdkGenerator
 			}
 
 			auto definitions = BasicType::Definitions(config, false, BasicType::TextSize(database), BasicType::LazyObjectPtrSize(database), BasicType::SoftObjectPtrSize(database), database.HasCompactContainers());
-			std::erase_if(definitions, [](const BasicType::DefinedStruct& definition)
-			              { return std::ranges::contains(LibraryTypes, definition.name); });
+			std::erase_if(definitions, [](const BasicType::DefinedStruct& definition) { return std::ranges::contains(LibraryTypes, definition.name); });
 
 			std::vector<std::string> missingDefinitions = database.UnknownTypes();
-			std::erase_if(missingDefinitions, [](const std::string& name)
-			              { return std::ranges::contains(LibraryTypes, name); });
+			std::erase_if(missingDefinitions, [](const std::string& name) { return std::ranges::contains(LibraryTypes, name); });
 
 			for (const auto& definition : definitions)
 			{
@@ -609,7 +605,8 @@ namespace MdkGenerator
 		if (!ExportHelpers::PrepareDirectory(mdkRoot, "MDK GEN") || !ExportHelpers::PrepareDirectory(packageDirectory, "MDK GEN"))
 			return false;
 
-		if (!ExportHelpers::WriteTemplate(mdkRoot, MdkTemplate::Files(), "MDK GEN") || !WriteContainerLayout(mdkRoot / "Library" / "Include" / "MDK" / "ContainerLayout.hpp", database) || !WriteGameInfo(mdkRoot / "Test" / "GameInfo.hpp", database, config, testTarget))
+		if (!ExportHelpers::WriteTemplate(mdkRoot, MdkTemplate::Files(), "MDK GEN") || !WriteContainerLayout(mdkRoot / "Library" / "Include" / "MDK" / "ContainerLayout.hpp", database) ||
+			!WriteGameInfo(mdkRoot / "Test" / "GameInfo.hpp", database, config, testTarget))
 			return false;
 
 		auto offsets = MemberOffsets::Compute(config);

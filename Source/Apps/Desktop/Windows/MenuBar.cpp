@@ -58,155 +58,144 @@ namespace
 			return;
 		}
 
-		State::RunProcessing(title, std::move(work), [toastMessage]
-		                     { State::ShowToast(toastMessage); });
+		State::RunProcessing(title, std::move(work), [toastMessage] { State::ShowToast(toastMessage); });
 	}
 
 	void GenerateSdk(const int featureFlags, const Rml::String& title)
 	{
-		RunExport(
-		    title, [featureFlags](DumpProgress& progress, std::string& error)
-		    {
-			    const auto* engine = Session::GetEngine();
-			    const auto& config = engine ? engine->Config() : Session::Config();
+		RunExport(title, [featureFlags](DumpProgress& progress, std::string& error)
+		{
+			const auto* engine = Session::GetEngine();
+			const auto& config = engine ? engine->Config() : Session::Config();
 
-			    const bool isInternal = featureFlags & FeatureFlags::Sdk::FunctionBodies;
-			    auto runtimeTarget = SdkGenerator::RuntimeTarget{};
+			const bool isInternal = featureFlags & FeatureFlags::Sdk::FunctionBodies;
+			auto runtimeTarget = SdkGenerator::RuntimeTarget{};
 
-			    if (isInternal)
-			    {
-				    auto internalTarget = ExportTargets::InternalSdk(config, Session::GetEngine(), Session::ConfigDirectory());
+			if (isInternal)
+			{
+				auto internalTarget = ExportTargets::InternalSdk(config, Session::GetEngine(), Session::ConfigDirectory());
 
-				    if (!internalTarget)
-				    {
-					    error = internalTarget.error();
-					    return false;
-				    }
+				if (!internalTarget)
+				{
+					error = internalTarget.error();
+					return false;
+				}
 
-				    runtimeTarget = std::move(*internalTarget);
-			    }
+				runtimeTarget = std::move(*internalTarget);
+			}
 
-			    if (SdkGenerator::Generate(Session::Database(), config, Session::ProjectDirectory(), featureFlags, runtimeTarget, Settings::exportOptions, progress))
-				    return true;
+			if (SdkGenerator::Generate(Session::Database(), config, Session::ProjectDirectory(), featureFlags, runtimeTarget, Settings::exportOptions, progress))
+				return true;
 
-			    error = "Writing the SDK failed. The log has the details.";
-			    return false; },
-		    "SDK written to " + (Session::ProjectDirectory() / SdkGenerator::OutputFolderName(featureFlags)).string());
+			error = "Writing the SDK failed. The log has the details.";
+			return false;
+		}, "SDK written to " + (Session::ProjectDirectory() / SdkGenerator::OutputFolderName(featureFlags)).string());
 	}
 
 	void GenerateMdk()
 	{
-		RunExport(
-		    "Generating MDK", [](DumpProgress& progress, std::string& error)
-		    {
-			    const auto* engine = Session::GetEngine();
-			    const auto testTarget = ExportTargets::Mdk(Session::Config(), engine ? &engine->GetProcess() : nullptr, Session::ConfigDirectory());
+		RunExport("Generating MDK", [](DumpProgress& progress, std::string& error)
+		{
+			const auto* engine = Session::GetEngine();
+			const auto testTarget = ExportTargets::Mdk(Session::Config(), engine ? &engine->GetProcess() : nullptr, Session::ConfigDirectory());
 
-			    if (!testTarget)
-			    {
-				    error = testTarget.error();
-				    return false;
-			    }
+			if (!testTarget)
+			{
+				error = testTarget.error();
+				return false;
+			}
 
-			    if (MdkGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), *testTarget, Settings::exportOptions, progress))
-				    return true;
+			if (MdkGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), *testTarget, Settings::exportOptions, progress))
+				return true;
 
-			    error = "Writing the MDK failed. The log has the details.";
-			    return false; },
-		    "MDK written to " + (Session::ProjectDirectory() / "MDK").string());
+			error = "Writing the MDK failed. The log has the details.";
+			return false;
+		}, "MDK written to " + (Session::ProjectDirectory() / "MDK").string());
 	}
 
 	void GenerateDumpspace()
 	{
-		RunExport(
-		    "Generating Dumpspace files", [](DumpProgress& progress, std::string& error)
-		    {
-			    const auto decryptionScriptPath = DecryptionScript::ResolvePath(Session::Config().decryptionScript, Session::ConfigDirectory());
+		RunExport("Generating Dumpspace files", [](DumpProgress& progress, std::string& error)
+		{
+			const auto decryptionScriptPath = DecryptionScript::ResolvePath(Session::Config().decryptionScript, Session::ConfigDirectory());
 
-			    if (DumpspaceGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), decryptionScriptPath, progress))
-				    return true;
+			if (DumpspaceGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), decryptionScriptPath, progress))
+				return true;
 
-			    error = "Writing the Dumpspace files failed. The log has the details.";
-			    return false; },
-		    "Dumpspace files written to " + (Session::ProjectDirectory() / "Dumpspace").string());
+			error = "Writing the Dumpspace files failed. The log has the details.";
+			return false;
+		}, "Dumpspace files written to " + (Session::ProjectDirectory() / "Dumpspace").string());
 	}
 
 	void GenerateNames()
 	{
-		RunExport(
-		    "Generating FName dump", [](DumpProgress& progress, std::string& error)
-		    {
-			    if (NameDump::Generate(Session::Names(), Session::ProjectDirectory(), progress))
-				    return true;
+		RunExport("Generating FName dump", [](DumpProgress& progress, std::string& error)
+		{
+			if (NameDump::Generate(Session::Names(), Session::ProjectDirectory(), progress))
+				return true;
 
-			    error = "Writing FNames.txt failed.";
-			    return false; },
-		    "FNames.txt written to " + Session::ProjectDirectory().string());
+			error = "Writing FNames.txt failed.";
+			return false;
+		}, "FNames.txt written to " + Session::ProjectDirectory().string());
 	}
 
 	void GenerateObjects()
 	{
-		RunExport(
-		    "Generating GObjects dump", [](DumpProgress& progress, std::string& error)
-		    {
-			    auto* engine = Session::GetEngine();
+		RunExport("Generating GObjects dump", [](DumpProgress& progress, std::string& error)
+		{
+			auto* engine = Session::GetEngine();
 
-			    if (!engine)
-			    {
-				    error = "The GObjects dump needs the game attached and dumped.";
-				    return false;
-			    }
+			if (!engine)
+			{
+				error = "The GObjects dump needs the game attached and dumped.";
+				return false;
+			}
 
-			    if (ObjectDump::Generate(*engine, Session::ProjectDirectory(), progress))
-				    return true;
+			if (ObjectDump::Generate(*engine, Session::ProjectDirectory(), progress))
+				return true;
 
-			    error = "Writing GObjects.txt failed. The log has the details.";
-			    return false; },
-		    "GObjects.txt written to " + Session::ProjectDirectory().string());
+			error = "Writing GObjects.txt failed. The log has the details.";
+			return false;
+		}, "GObjects.txt written to " + Session::ProjectDirectory().string());
 	}
 
 	void GenerateVTables()
 	{
-		RunExport(
-		    "Generating vtable dump", [](DumpProgress& progress, std::string& error)
-		    {
-			    auto* engine = Session::GetEngine();
+		RunExport("Generating vtable dump", [](DumpProgress& progress, std::string& error)
+		{
+			auto* engine = Session::GetEngine();
 
-			    if (!engine)
-			    {
-				    error = "The vtable dump needs the game attached and dumped.";
-				    return false;
-			    }
+			if (!engine)
+			{
+				error = "The vtable dump needs the game attached and dumped.";
+				return false;
+			}
 
-			    if (VTableDump::Generate(*engine, Session::ProjectDirectory(), progress))
-				    return true;
+			if (VTableDump::Generate(*engine, Session::ProjectDirectory(), progress))
+				return true;
 
-			    error = "Writing VTables.txt failed. The log has the details.";
-			    return false; },
-		    "VTables.txt written to " + Session::ProjectDirectory().string());
+			error = "Writing VTables.txt failed. The log has the details.";
+			return false;
+		}, "VTables.txt written to " + Session::ProjectDirectory().string());
 	}
 
 	void GenerateIdaMappings()
 	{
-		RunExport(
-		    "Generating IDA mappings", [](DumpProgress& progress, std::string& error)
-		    {
-			    if (IdaMappingGenerator::Generate(Session::Database(), Session::Config(), Session::GetEngine(), Session::ProjectDirectory(), progress))
-				    return true;
+		RunExport("Generating IDA mappings", [](DumpProgress& progress, std::string& error)
+		{
+			if (IdaMappingGenerator::Generate(Session::Database(), Session::Config(), Session::GetEngine(), Session::ProjectDirectory(), progress))
+				return true;
 
-			    error = "Writing the IDA mappings failed. The log has the details.";
-			    return false; },
-		    "IDA mappings written to " + IdaMappingGenerator::OutputPath(Session::ProjectDirectory()).string());
+			error = "Writing the IDA mappings failed. The log has the details.";
+			return false;
+		}, "IDA mappings written to " + IdaMappingGenerator::OutputPath(Session::ProjectDirectory()).string());
 	}
 
 	void SaveProject()
 	{
 		const auto path = Session::ProjectDirectory() / (State::projectName + ".uedproj");
 
-		RunExport(
-		    "Saving project", [path](DumpProgress& progress, std::string& error)
-		    { return Session::SaveProject(path, progress, error); },
-		    "Saved " + path.filename().string());
+		RunExport("Saving project", [path](DumpProgress& progress, std::string& error) { return Session::SaveProject(path, progress, error); }, "Saved " + path.filename().string());
 	}
 
 	void SaveStructDefinitions()
@@ -422,8 +411,7 @@ void MenuBar::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("export_offset_comments", &Settings::exportOptions.offsetComments);
 	constructor.Bind("export_function_comments", &Settings::exportOptions.functionComments);
 
-	constructor.BindFunc("memory_provider_status", [](Rml::Variant& value)
-	                     { value = Settings::memoryProvider.empty() ? Rml::String("Using the operating system") : "Using " + Settings::memoryProvider; });
+	constructor.BindFunc("memory_provider_status", [](Rml::Variant& value) { value = Settings::memoryProvider.empty() ? Rml::String("Using the operating system") : "Using " + Settings::memoryProvider; });
 
 	constructor.BindEventCallback("apply_memory_provider", &ApplyMemoryProvider);
 

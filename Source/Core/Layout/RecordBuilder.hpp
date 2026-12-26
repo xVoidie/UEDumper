@@ -23,9 +23,7 @@ public:
 
 	constexpr RecordBuilder() = default;
 
-	constexpr RecordBuilder(const RecordSize& base, const CompilerAbi abi) : cursor(abi == CompilerAbi::Itanium ? base.dataSize : base.size), alignment(base.alignment)
-	{
-	}
+	constexpr RecordBuilder(const RecordSize& base, const CompilerAbi abi) : cursor(abi == CompilerAbi::Itanium ? base.dataSize : base.size), alignment(base.alignment) {}
 
 	constexpr int Add(const int fieldSize, const int fieldAlignment)
 	{
@@ -40,10 +38,7 @@ public:
 
 	constexpr int AddPointer() { return Add(pointerSize, pointerSize); }
 
-	[[nodiscard]] constexpr RecordSize Finish() const
-	{
-		return { (cursor + alignment - 1) / alignment * alignment, cursor, alignment };
-	}
+	[[nodiscard]] constexpr RecordSize Finish() const { return { (cursor + alignment - 1) / alignment * alignment, cursor, alignment }; }
 
 private:
 	int cursor = 0;

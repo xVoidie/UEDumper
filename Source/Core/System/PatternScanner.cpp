@@ -210,9 +210,7 @@ namespace
 	}
 }
 
-PatternScanner::PatternScanner(const Process& process) : PatternScanner(process, process.MainModule())
-{
-}
+PatternScanner::PatternScanner(const Process& process) : PatternScanner(process, process.MainModule()) {}
 
 PatternScanner::PatternScanner(const Process& process, const Module& module) : process(process), imageBase(module.baseAddress), imageSize(module.size)
 {
@@ -236,8 +234,7 @@ void PatternScanner::ReadPeCodeRegions(const uint64_t imageBase)
 		return;
 	}
 
-	const bool hasTextSection = std::ranges::any_of(sections, [](const PeSectionHeader& section)
-	                                                { return SectionName(section) == ".text"; });
+	const bool hasTextSection = std::ranges::any_of(sections, [](const PeSectionHeader& section) { return SectionName(section) == ".text"; });
 
 	for (const auto& section : sections)
 	{
@@ -371,8 +368,7 @@ std::vector<PatternScanner::FunctionRange> PatternScanner::ReadElfFunctionRanges
 	const uint64_t headerAddress = imageBase + unwindSegment->virtualAddress - layout.firstLoadAddress;
 	const auto header = process.Read<ElfUnwindHeader>(headerAddress);
 
-	const bool knownEncoding = header.version == unwindHeaderVersion && header.framePointerEncoding == relativeSigned4Encoding &&
-	                           header.functionCountEncoding == unsigned4Encoding && header.tableEncoding == headerRelativeSigned4Encoding;
+	const bool knownEncoding = header.version == unwindHeaderVersion && header.framePointerEncoding == relativeSigned4Encoding && header.functionCountEncoding == unsigned4Encoding && header.tableEncoding == headerRelativeSigned4Encoding;
 
 	if (!knownEncoding)
 	{
@@ -417,8 +413,7 @@ std::vector<PatternScanner::FunctionRange> PatternScanner::ReadElfFunctionRanges
 	return ranges;
 }
 
-std::optional<uint64_t> PatternScanner::FollowRelative(
-    const uint64_t instruction, const int displacementOffset, const int instructionSize) const
+std::optional<uint64_t> PatternScanner::FollowRelative(const uint64_t instruction, const int displacementOffset, const int instructionSize) const
 {
 	int32_t displacement = 0;
 

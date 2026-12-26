@@ -308,8 +308,7 @@ std::expected<std::shared_ptr<Decryption>, std::string> DecryptionScript::Load(c
 
 	ProcessBindings::Register(lua, processProvider);
 
-	lua.set_function("Log", [](const sol::variadic_args arguments)
-	                 { Logger::Log(LogLevel::Info, "DECRYPTION", "%s", JoinArguments(arguments).c_str()); });
+	lua.set_function("Log", [](const sol::variadic_args arguments) { Logger::Log(LogLevel::Info, "DECRYPTION", "%s", JoinArguments(arguments).c_str()); });
 
 	lua["print"] = lua["Log"];
 

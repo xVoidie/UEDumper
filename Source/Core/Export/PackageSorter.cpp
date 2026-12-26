@@ -102,8 +102,7 @@ namespace PackageSorter
 
 			if (merged.package.packageName.size() > maximumPackageNameLength)
 			{
-				const auto* largestPackage = *std::ranges::max_element(merged.mergedPackages, {}, [](const Reflection::Package* package)
-				                                                       { return package->structs.size() + package->classes.size(); });
+				const auto* largestPackage = *std::ranges::max_element(merged.mergedPackages, {}, [](const Reflection::Package* package) { return package->structs.size() + package->classes.size(); });
 
 				merged.package.packageName = std::format("merged_{}_and_{}_more", largestPackage->packageName, merged.mergedPackages.size() - 1);
 			}
@@ -318,8 +317,7 @@ namespace PackageSorter
 
 				if (graph.states[dependencyIndex] == VisitState::Visiting)
 				{
-					graph.cyclicImports.push_back(
-					    graph.packages[packageIndex].package.packageName + " -> " + graph.packages[dependencyIndex].package.packageName);
+					graph.cyclicImports.push_back(graph.packages[packageIndex].package.packageName + " -> " + graph.packages[dependencyIndex].package.packageName);
 				}
 			}
 

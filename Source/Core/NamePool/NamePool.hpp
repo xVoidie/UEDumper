@@ -14,9 +14,7 @@
 class NamePool
 {
 public:
-	NamePool(
-	    const Process& process, uint64_t address, const NamePoolLayout& layout, bool casePreservingName, const Decryption* decryption = nullptr,
-	    std::shared_ptr<const NameMap> nameMap = nullptr);
+	NamePool(const Process& process, uint64_t address, const NamePoolLayout& layout, bool casePreservingName, const Decryption* decryption = nullptr, std::shared_ptr<const NameMap> nameMap = nullptr);
 
 	[[nodiscard]] const std::string& Resolve(uint32_t index);
 

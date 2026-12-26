@@ -107,24 +107,19 @@ void Automation::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("mcp_port", &Settings::mcpPort);
 	constructor.Bind("mcp_error", &mcpError);
 
-	constructor.BindFunc("mcp_running", [](Rml::Variant& value)
-	                     { value = mcpServer && mcpServer->IsRunning(); });
+	constructor.BindFunc("mcp_running", [](Rml::Variant& value) { value = mcpServer && mcpServer->IsRunning(); });
 
-	constructor.BindFunc(
-	    "mcp_status",
-	    [](Rml::Variant& value)
-	    {
-		    if (!mcpError.empty())
-			    value = mcpError;
-		    else if (mcpServer && mcpServer->IsRunning())
-			    value = "Listening on " + McpAddress();
-		    else
-			    value = Rml::String("Off");
-	    });
+	constructor.BindFunc("mcp_status", [](Rml::Variant& value)
+	{
+		if (!mcpError.empty())
+			value = mcpError;
+		else if (mcpServer && mcpServer->IsRunning())
+			value = "Listening on " + McpAddress();
+		else
+			value = Rml::String("Off");
+	});
 
-	constructor.BindEventCallback(
-	    "copy_mcp_address", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
-	    { State::CopyText(McpAddress(), "Copied the MCP address"); });
+	constructor.BindEventCallback("copy_mcp_address", [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { State::CopyText(McpAddress(), "Copied the MCP address"); });
 }
 
 void Automation::Initialize()

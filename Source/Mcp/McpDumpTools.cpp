@@ -89,8 +89,7 @@ namespace
 		{
 			for (const auto* structures : { &package.structs, &package.classes })
 			{
-				const auto found = std::ranges::find_if(*structures, [&name](const Reflection::Struct& structure)
-				                                        { return EngineName::Equals(structure.fullName, name); });
+				const auto found = std::ranges::find_if(*structures, [&name](const Reflection::Struct& structure) { return EngineName::Equals(structure.fullName, name); });
 
 				if (found != structures->end())
 					return &*found;
@@ -107,8 +106,7 @@ namespace
 
 		for (const auto& package : database.Packages())
 		{
-			const auto found = std::ranges::find_if(package.enums, [&name](const Reflection::Enum& enumeration)
-			                                        { return EngineName::Equals(enumeration.fullName, name); });
+			const auto found = std::ranges::find_if(package.enums, [&name](const Reflection::Enum& enumeration) { return EngineName::Equals(enumeration.fullName, name); });
 
 			if (found != package.enums.end())
 				return &*found;
@@ -127,8 +125,7 @@ namespace
 
 			for (const auto& package : database.Packages())
 			{
-				const auto found = std::ranges::find_if(package.classes, [&path](const Reflection::Struct& structure)
-				                                        { return EngineName::Equals(structure.fullName, path); });
+				const auto found = std::ranges::find_if(package.classes, [&path](const Reflection::Struct& structure) { return EngineName::Equals(structure.fullName, path); });
 
 				if (found != package.classes.end())
 					return &*found;
@@ -290,8 +287,7 @@ namespace
 		{
 			const auto reference = field.AsWeakObject();
 
-			return std::format("{} (index {}, serial {})", ObjectText(engine, engine.ObjectAt(reference.objectIndex).Address()), reference.objectIndex,
-			                   reference.serialNumber);
+			return std::format("{} (index {}, serial {})", ObjectText(engine, engine.ObjectAt(reference.objectIndex).Address()), reference.objectIndex, reference.serialNumber);
 		}
 
 		case PropertyKind::ArrayProperty:
@@ -378,8 +374,7 @@ namespace
 		}
 	}
 
-	std::expected<std::filesystem::path, std::string> GenerateOutput(const std::string& output, const McpTools::SessionContext& context, const Reflection::Database& database,
-	                                                                 DumpProgress& progress)
+	std::expected<std::filesystem::path, std::string> GenerateOutput(const std::string& output, const McpTools::SessionContext& context, const Reflection::Database& database, DumpProgress& progress)
 	{
 		const auto& config = *context.config;
 		const auto& directory = context.projectDirectory;
@@ -469,603 +464,590 @@ namespace
 void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvider processProvider, SessionProvider sessionProvider)
 {
 	server.AddTool({
-	    "find_types",
-	    "Searches the dumped classes, structs, enums and functions whose C++ name or full path contains the query (case-insensitive). "
-	    "Use get_type for the layout of one result.",
-	    {
-	        { "type", "object" },
-	        {
-	            "properties",
-	            {
-	                { "query", { { "type", "string" }, { "description", "Part of the name, such as \"PlayerController\"" } } },
-	                { "kinds",
-					  { { "type", "array" },
-					    { "items", { { "type", "string" }, { "enum", Json::array({ "class", "struct", "enum", "function" }) } } },
-					    { "description", "Kinds to search (default all)" } } },
-	                { "limit", { { "type", "integer" }, { "minimum", 1 }, { "maximum", maximumResultCount } } },
-	            },
-	        },
-	        { "required", Json::array({ "query" }) },
-	    },
-	    [sessionProvider](const Json& arguments) -> McpToolResult
-	    {
-		    const auto& database = RequireDatabase(sessionProvider());
-		    const auto query = TextHelpers::Lowercase(arguments.at("query").get<std::string>());
-		    const auto kinds = arguments.value("kinds", std::vector<std::string>{ "class", "struct", "enum", "function" });
-		    const auto limit = static_cast<size_t>(ResultCount(arguments));
+		"find_types",
+		"Searches the dumped classes, structs, enums and functions whose C++ name or full path contains the query (case-insensitive). "
+		"Use get_type for the layout of one result.",
+		{
+			{ "type", "object" },
+			{
+				"properties",
+				{
+					{ "query", { { "type", "string" }, { "description", "Part of the name, such as \"PlayerController\"" } } },
+					{ "kinds", { { "type", "array" }, { "items", { { "type", "string" }, { "enum", Json::array({ "class", "struct", "enum", "function" }) } } }, { "description", "Kinds to search (default all)" } } },
+					{ "limit", { { "type", "integer" }, { "minimum", 1 }, { "maximum", maximumResultCount } } },
+				},
+			},
+			{ "required", Json::array({ "query" }) },
+		},
+		[sessionProvider](const Json& arguments) -> McpToolResult
+	{
+		const auto& database = RequireDatabase(sessionProvider());
+		const auto query = TextHelpers::Lowercase(arguments.at("query").get<std::string>());
+		const auto kinds = arguments.value("kinds", std::vector<std::string>{ "class", "struct", "enum", "function" });
+		const auto limit = static_cast<size_t>(ResultCount(arguments));
 
-		    const auto wants = [&kinds](const std::string_view kind)
-		    { return std::ranges::find(kinds, kind) != kinds.end(); };
+		const auto wants = [&kinds](const std::string_view kind) { return std::ranges::find(kinds, kind) != kinds.end(); };
 
-		    std::vector<std::string> lines;
-		    size_t matchCount = 0;
+		std::vector<std::string> lines;
+		size_t matchCount = 0;
 
-		    const auto add = [&](std::string line)
-		    {
-			    matchCount++;
+		const auto add = [&](std::string line)
+		{
+			matchCount++;
 
-			    if (lines.size() < limit)
-				    lines.push_back(std::move(line));
-		    };
+			if (lines.size() < limit)
+				lines.push_back(std::move(line));
+		};
 
-		    for (const auto& package : database.Packages())
-		    {
-			    for (const auto* structures : { &package.classes, &package.structs })
-			    {
-				    for (const auto& structure : *structures)
-				    {
-					    const auto* kind = structure.isClass ? "class" : "struct";
+		for (const auto& package : database.Packages())
+		{
+			for (const auto* structures : { &package.classes, &package.structs })
+			{
+				for (const auto& structure : *structures)
+				{
+					const auto* kind = structure.isClass ? "class" : "struct";
 
-					    if (wants(kind) && (ContainsLowercase(structure.cppName, query) || ContainsLowercase(structure.fullName, query)))
-						    add(std::format("{} {} ({}) size 0x{:X}", kind, structure.cppName, structure.fullName, structure.maxSize));
+					if (wants(kind) && (ContainsLowercase(structure.cppName, query) || ContainsLowercase(structure.fullName, query)))
+						add(std::format("{} {} ({}) size 0x{:X}", kind, structure.cppName, structure.fullName, structure.maxSize));
 
-					    if (!wants("function"))
-						    continue;
+					if (!wants("function"))
+						continue;
 
-					    for (const auto& function : structure.functions)
-					    {
-						    if (ContainsLowercase(function.cppName, query) || ContainsLowercase(function.fullName, query))
-							    add(std::format("function {}::{} ({})", structure.cppName, function.cppName, function.fullName));
-					    }
-				    }
-			    }
+					for (const auto& function : structure.functions)
+					{
+						if (ContainsLowercase(function.cppName, query) || ContainsLowercase(function.fullName, query))
+							add(std::format("function {}::{} ({})", structure.cppName, function.cppName, function.fullName));
+					}
+				}
+			}
 
-			    if (!wants("enum"))
-				    continue;
+			if (!wants("enum"))
+				continue;
 
-			    for (const auto& enumeration : package.enums)
-			    {
-				    if (ContainsLowercase(enumeration.cppName, query) || ContainsLowercase(enumeration.fullName, query))
-					    add(std::format("enum {} ({}) {} values", enumeration.cppName, enumeration.fullName, enumeration.members.size()));
-			    }
-		    }
+			for (const auto& enumeration : package.enums)
+			{
+				if (ContainsLowercase(enumeration.cppName, query) || ContainsLowercase(enumeration.fullName, query))
+					add(std::format("enum {} ({}) {} values", enumeration.cppName, enumeration.fullName, enumeration.members.size()));
+			}
+		}
 
-		    if (lines.empty())
-			    return { "Nothing matches." };
+		if (lines.empty())
+			return { "Nothing matches." };
 
-		    std::string text = std::format("{} of {} matches:\n", lines.size(), matchCount);
+		std::string text = std::format("{} of {} matches:\n", lines.size(), matchCount);
 
-		    for (const auto& line : lines)
-			    text += line + "\n";
+		for (const auto& line : lines)
+			text += line + "\n";
 
-		    return { text };
-	    },
+		return { text };
+	},
 	});
 
 	server.AddTool({
-	    "get_type",
-	    "Shows one dumped type by C++ name (AActor, FVector, EObjectFlags) or full path: for classes and structs the supers, size, "
-	    "own members with offset, size and type, and functions with their parameters; for enums the values.",
-	    {
-	        { "type", "object" },
-	        { "properties", { { "name", { { "type", "string" }, { "description", "C++ name or full path" } } } } },
-	        { "required", Json::array({ "name" }) },
-	    },
-	    [sessionProvider](const Json& arguments) -> McpToolResult
-	    {
-		    const auto& database = RequireDatabase(sessionProvider());
-		    const auto name = arguments.at("name").get<std::string>();
+		"get_type",
+		"Shows one dumped type by C++ name (AActor, FVector, EObjectFlags) or full path: for classes and structs the supers, size, "
+		"own members with offset, size and type, and functions with their parameters; for enums the values.",
+		{
+			{ "type", "object" },
+			{ "properties", { { "name", { { "type", "string" }, { "description", "C++ name or full path" } } } } },
+			{ "required", Json::array({ "name" }) },
+		},
+		[sessionProvider](const Json& arguments) -> McpToolResult
+	{
+		const auto& database = RequireDatabase(sessionProvider());
+		const auto name = arguments.at("name").get<std::string>();
 
-		    if (const auto* structure = FindStructByName(database, name))
-			    return { DescribeStruct(*structure) };
+		if (const auto* structure = FindStructByName(database, name))
+			return { DescribeStruct(*structure) };
 
-		    if (const auto* enumeration = FindEnumByName(database, name))
-			    return { DescribeEnum(*enumeration) };
+		if (const auto* enumeration = FindEnumByName(database, name))
+			return { DescribeEnum(*enumeration) };
 
-		    return { name + " isn't a class, struct or enum in the dump. find_types searches by part of the name.", true };
-	    },
+		return { name + " isn't a class, struct or enum in the dump. find_types searches by part of the name.", true };
+	},
 	});
 
 	server.AddTool({
-	    "find_objects",
-	    "Searches the live objects (GObjects) of the attached game by name, class or exact path. Returns each object's address, class and path.",
-	    {
-	        { "type", "object" },
-	        {
-	            "properties",
-	            {
-	                { "name", { { "type", "string" }, { "description", "Part of the object name (case-insensitive)" } } },
-	                { "class", { { "type", "string" }, { "description", "Engine class name without prefix, such as \"PlayerController\"" } } },
-	                { "subclasses", { { "type", "boolean" }, { "description", "Also match subclasses of class (default false)" } } },
-	                { "path", { { "type", "string" }, { "description", "Exact path, such as \"/Script/Engine.Default__Actor\"" } } },
-	                { "limit", { { "type", "integer" }, { "minimum", 1 }, { "maximum", maximumResultCount } } },
-	            },
-	        },
-	    },
-	    [sessionProvider](const Json& arguments) -> McpToolResult
-	    {
-		    auto& engine = RequireEngine(sessionProvider());
-		    const auto loweredName = TextHelpers::Lowercase(arguments.value("name", std::string()));
-		    const auto className = arguments.value("class", std::string());
-		    const auto path = arguments.value("path", std::string());
-		    const bool subclasses = arguments.value("subclasses", false);
-		    const auto limit = static_cast<size_t>(ResultCount(arguments));
+		"find_objects",
+		"Searches the live objects (GObjects) of the attached game by name, class or exact path. Returns each object's address, class and path.",
+		{
+			{ "type", "object" },
+			{
+				"properties",
+				{
+					{ "name", { { "type", "string" }, { "description", "Part of the object name (case-insensitive)" } } },
+					{ "class", { { "type", "string" }, { "description", "Engine class name without prefix, such as \"PlayerController\"" } } },
+					{ "subclasses", { { "type", "boolean" }, { "description", "Also match subclasses of class (default false)" } } },
+					{ "path", { { "type", "string" }, { "description", "Exact path, such as \"/Script/Engine.Default__Actor\"" } } },
+					{ "limit", { { "type", "integer" }, { "minimum", 1 }, { "maximum", maximumResultCount } } },
+				},
+			},
+		},
+		[sessionProvider](const Json& arguments) -> McpToolResult
+	{
+		auto& engine = RequireEngine(sessionProvider());
+		const auto loweredName = TextHelpers::Lowercase(arguments.value("name", std::string()));
+		const auto className = arguments.value("class", std::string());
+		const auto path = arguments.value("path", std::string());
+		const bool subclasses = arguments.value("subclasses", false);
+		const auto limit = static_cast<size_t>(ResultCount(arguments));
 
-		    if (loweredName.empty() && className.empty() && path.empty())
-			    return { "Give at least one of name, class and path.", true };
+		if (loweredName.empty() && className.empty() && path.empty())
+			return { "Give at least one of name, class and path.", true };
 
-		    std::vector<std::string> lines;
-		    size_t matchCount = 0;
-		    std::unordered_map<uint64_t, bool> classMatches;
+		std::vector<std::string> lines;
+		size_t matchCount = 0;
+		std::unordered_map<uint64_t, bool> classMatches;
 
-		    const auto matchesClass = [&](const UObject& object)
-		    {
-			    const auto objectClass = object.Class();
-			    const auto [cached, inserted] = classMatches.try_emplace(objectClass.Address());
+		const auto matchesClass = [&](const UObject& object)
+		{
+			const auto objectClass = object.Class();
+			const auto [cached, inserted] = classMatches.try_emplace(objectClass.Address());
 
-			    if (inserted)
-				    cached->second = subclasses ? object.IsA(className) : EngineName::Equals(objectClass.NameString(), className);
+			if (inserted)
+				cached->second = subclasses ? object.IsA(className) : EngineName::Equals(objectClass.NameString(), className);
 
-			    return cached->second;
-		    };
+			return cached->second;
+		};
 
-		    engine.ForEachObject(
-		        [&](const UObject& object)
-		        {
-			        const auto objectName = object.NameString();
+		engine.ForEachObject([&](const UObject& object)
+		{
+			const auto objectName = object.NameString();
 
-			        if (!loweredName.empty() && !ContainsLowercase(objectName, loweredName))
-				        return;
+			if (!loweredName.empty() && !ContainsLowercase(objectName, loweredName))
+				return;
 
-			        if (!path.empty() && (!EngineName::EndsWith(path, objectName) || !EngineName::Equals(object.PathName(), path)))
-				        return;
+			if (!path.empty() && (!EngineName::EndsWith(path, objectName) || !EngineName::Equals(object.PathName(), path)))
+				return;
 
-			        if (!className.empty() && !matchesClass(object))
-				        return;
+			if (!className.empty() && !matchesClass(object))
+				return;
 
-			        matchCount++;
+			matchCount++;
 
-			        if (lines.size() < limit)
-				        lines.push_back(std::format("0x{:X} {} {}", object.Address(), object.Class().NameString(), object.PathName()));
-		        });
+			if (lines.size() < limit)
+				lines.push_back(std::format("0x{:X} {} {}", object.Address(), object.Class().NameString(), object.PathName()));
+		});
 
-		    if (lines.empty())
-			    return { "No object matches." };
+		if (lines.empty())
+			return { "No object matches." };
 
-		    std::string text = std::format("{} of {} matches:\n", lines.size(), matchCount);
+		std::string text = std::format("{} of {} matches:\n", lines.size(), matchCount);
 
-		    for (const auto& line : lines)
-			    text += line + "\n";
+		for (const auto& line : lines)
+			text += line + "\n";
 
-		    return { text };
-	    },
+		return { text };
+	},
 	});
 
 	server.AddTool({
-	    "inspect_object",
-	    "Reads the reflected members of an object or struct in the attached game and shows their current values. "
-	    "Without type, the object's class is looked up in the dump. Nested structs are expanded up to depth levels.",
-	    {
-	        { "type", "object" },
-	        {
-	            "properties",
-	            {
-	                { "address", { { "type", "string" }, { "description", "Address of the object or struct, hex (0x...) or decimal" } } },
-	                { "type", { { "type", "string" }, { "description", "C++ name or path of the type at the address (default: the object's class)" } } },
-	                { "depth", { { "type", "integer" }, { "minimum", 0 }, { "maximum", maximumInspectDepth }, { "description", "Nested struct levels to expand (default 1)" } } },
-	            },
-	        },
-	        { "required", Json::array({ "address" }) },
-	    },
-	    [sessionProvider](const Json& arguments) -> McpToolResult
-	    {
-		    const auto context = sessionProvider();
-		    auto& engine = RequireEngine(context);
-		    const auto& database = RequireDatabase(context);
+		"inspect_object",
+		"Reads the reflected members of an object or struct in the attached game and shows their current values. "
+		"Without type, the object's class is looked up in the dump. Nested structs are expanded up to depth levels.",
+		{
+			{ "type", "object" },
+			{
+				"properties",
+				{
+					{ "address", { { "type", "string" }, { "description", "Address of the object or struct, hex (0x...) or decimal" } } },
+					{ "type", { { "type", "string" }, { "description", "C++ name or path of the type at the address (default: the object's class)" } } },
+					{ "depth", { { "type", "integer" }, { "minimum", 0 }, { "maximum", maximumInspectDepth }, { "description", "Nested struct levels to expand (default 1)" } } },
+				},
+			},
+			{ "required", Json::array({ "address" }) },
+		},
+		[sessionProvider](const Json& arguments) -> McpToolResult
+	{
+		const auto context = sessionProvider();
+		auto& engine = RequireEngine(context);
+		const auto& database = RequireDatabase(context);
 
-		    const auto address = ParseAddress(arguments.at("address"));
-		    const auto depth = std::clamp(arguments.value("depth", defaultInspectDepth), 0, maximumInspectDepth);
-		    const auto typeName = arguments.value("type", std::string());
+		const auto address = ParseAddress(arguments.at("address"));
+		const auto depth = std::clamp(arguments.value("depth", defaultInspectDepth), 0, maximumInspectDepth);
+		const auto typeName = arguments.value("type", std::string());
 
-		    const auto* structure = typeName.empty() ? ObjectStruct(engine, database, address) : FindStructByName(database, typeName);
+		const auto* structure = typeName.empty() ? ObjectStruct(engine, database, address) : FindStructByName(database, typeName);
 
-		    if (!structure && typeName.empty())
-			    return { std::format("The class of the object at 0x{:X} isn't in the dump. Pass type to read it as a known type.", address), true };
+		if (!structure && typeName.empty())
+			return { std::format("The class of the object at 0x{:X} isn't in the dump. Pass type to read it as a known type.", address), true };
 
-		    if (!structure)
-			    return { typeName + " isn't a class or struct in the dump.", true };
+		if (!structure)
+			return { typeName + " isn't a class or struct in the dump.", true };
 
-		    const Live::ValueReader reader(engine, database);
-		    const auto value = reader.ReadStruct(address, structure, Live::StructLayoutMode::ReflectedFields);
+		const Live::ValueReader reader(engine, database);
+		const auto value = reader.ReadStruct(address, structure, Live::StructLayoutMode::ReflectedFields);
 
-		    if (!value)
-			    return { std::format("Couldn't read {} at 0x{:X}.", structure->cppName, address), true };
+		if (!value)
+			return { std::format("Couldn't read {} at 0x{:X}.", structure->cppName, address), true };
 
-		    std::string text;
+		std::string text;
 
-		    if (typeName.empty())
-			    text += std::format("Object {}\n", ObjectText(engine, address));
+		if (typeName.empty())
+			text += std::format("Object {}\n", ObjectText(engine, address));
 
-		    text += std::format("{} at 0x{:X}, size 0x{:X}\n", structure->cppName, address, value.GetSize());
+		text += std::format("{} at 0x{:X}, size 0x{:X}\n", structure->cppName, address, value.GetSize());
 
-		    const UObject object(&engine, address);
+		const UObject object(&engine, address);
 
-		    AppendFields(text, engine, value, structure->isClass ? &object : nullptr, depth, 1);
+		AppendFields(text, engine, value, structure->isClass ? &object : nullptr, depth, 1);
 
-		    return { text };
-	    },
+		return { text };
+	},
 	});
 
 	server.AddTool({
-	    "get_config",
-	    "Shows the engine config UEDumper uses for the game as TOML: version, features, offsets, name pool and object array layouts, "
-	    "member offset overrides and the decryption script. Also lists the resolved offset RVAs, every member offset in effect "
-	    "and the loaded decryption hooks.",
-	    { { "type", "object" }, { "properties", Json::object() } },
-	    [processProvider, sessionProvider](const Json&) -> McpToolResult
-	    {
-		    const auto context = sessionProvider();
-		    const auto& config = RequireConfig(context);
-		    const Process* process = processProvider();
+		"get_config",
+		"Shows the engine config UEDumper uses for the game as TOML: version, features, offsets, name pool and object array layouts, "
+		"member offset overrides and the decryption script. Also lists the resolved offset RVAs, every member offset in effect "
+		"and the loaded decryption hooks.",
+		{ { "type", "object" }, { "properties", Json::object() } },
+		[processProvider, sessionProvider](const Json&) -> McpToolResult
+	{
+		const auto context = sessionProvider();
+		const auto& config = RequireConfig(context);
+		const Process* process = processProvider();
 
-		    std::string text = config.ToToml();
+		std::string text = config.ToToml();
 
-		    text += "\n# Resolved offsets\n";
+		text += "\n# Resolved offsets\n";
 
-		    for (const auto& offset : config.offsets)
-		    {
-			    const auto rva = Engine::ResolveRva(config, process, offset.name);
+		for (const auto& offset : config.offsets)
+		{
+			const auto rva = Engine::ResolveRva(config, process, offset.name);
 
-			    text += rva ? std::format("# {} = {}\n", offset.name, TextHelpers::OffsetText(offset.module, rva)) : std::format("# {} = not found\n", offset.name);
-		    }
+			text += rva ? std::format("# {} = {}\n", offset.name, TextHelpers::OffsetText(offset.module, rva)) : std::format("# {} = not found\n", offset.name);
+		}
 
-		    auto memberOffsets = context.engine ? context.engine->Offsets() : MemberOffsets::Compute(config);
+		auto memberOffsets = context.engine ? context.engine->Offsets() : MemberOffsets::Compute(config);
 
-		    if (!context.engine)
-			    memberOffsets.ApplyOverrides(config.memberOffsetOverrides);
+		if (!context.engine)
+			memberOffsets.ApplyOverrides(config.memberOffsetOverrides);
 
-		    text += "\n# Member offsets in effect\n";
+		text += "\n# Member offsets in effect\n";
 
-		    memberOffsets.ForEach(
-		        [&text](const std::string_view className, const std::string_view memberName, const int& offset)
-		        {
-			        text += offset < 0 ? std::format("# {}.{} = unset\n", className, memberName) : std::format("# {}.{} = 0x{:X}\n", className, memberName, offset);
-		        });
+		memberOffsets.ForEach([&text](const std::string_view className, const std::string_view memberName, const int& offset)
+		{ text += offset < 0 ? std::format("# {}.{} = unset\n", className, memberName) : std::format("# {}.{} = 0x{:X}\n", className, memberName, offset); });
 
-		    if (!context.engine)
-			    return { text };
+		if (!context.engine)
+			return { text };
 
-		    text += "\n# Engine detection\n# " + context.engine->DetectionSummary() + "\n";
+		text += "\n# Engine detection\n# " + context.engine->DetectionSummary() + "\n";
 
-		    if (const auto* decryption = context.engine->GetDecryption())
-			    text += "\n# Loaded decryption hooks: " + Join(decryption->HookNames()) + "\n";
+		if (const auto* decryption = context.engine->GetDecryption())
+			text += "\n# Loaded decryption hooks: " + Join(decryption->HookNames()) + "\n";
 
-		    return { text };
-	    },
+		return { text };
+	},
 	});
 
 	server.AddTool({
-	    "scan_pattern",
-	    "Scans the code of the attached process's main module for an IDA-style byte pattern (\"48 8B 05 ?? ?? ?? ?? 48 85 C0\") "
-	    "and returns the first match. With relative true it also follows the RIP-relative operand, for example to find a global "
-	    "such as GWorld from the instruction that loads it.",
-	    {
-	        { "type", "object" },
-	        {
-	            "properties",
-	            {
-	                { "pattern", { { "type", "string" }, { "description", "Hex bytes separated by spaces, ?? or ? for wildcards" } } },
-	                { "relative", { { "type", "boolean" }, { "description", "Follow the RIP-relative displacement of the match (default false)" } } },
-	                { "displacement_offset", { { "type", "integer" }, { "minimum", 0 }, { "description", "Offset of the 4-byte displacement in the instruction (default 3)" } } },
-	                { "instruction_size", { { "type", "integer" }, { "minimum", 1 }, { "description", "Size of the instruction (default 7)" } } },
-	            },
-	        },
-	        { "required", Json::array({ "pattern" }) },
-	    },
-	    [processProvider](const Json& arguments) -> McpToolResult
-	    {
-		    const auto& process = RequireProcess(processProvider);
-		    const auto patternText = arguments.at("pattern").get<std::string>();
+		"scan_pattern",
+		"Scans the code of the attached process's main module for an IDA-style byte pattern (\"48 8B 05 ?? ?? ?? ?? 48 85 C0\") "
+		"and returns the first match. With relative true it also follows the RIP-relative operand, for example to find a global "
+		"such as GWorld from the instruction that loads it.",
+		{
+			{ "type", "object" },
+			{
+				"properties",
+				{
+					{ "pattern", { { "type", "string" }, { "description", "Hex bytes separated by spaces, ?? or ? for wildcards" } } },
+					{ "relative", { { "type", "boolean" }, { "description", "Follow the RIP-relative displacement of the match (default false)" } } },
+					{ "displacement_offset", { { "type", "integer" }, { "minimum", 0 }, { "description", "Offset of the 4-byte displacement in the instruction (default 3)" } } },
+					{ "instruction_size", { { "type", "integer" }, { "minimum", 1 }, { "description", "Size of the instruction (default 7)" } } },
+				},
+			},
+			{ "required", Json::array({ "pattern" }) },
+		},
+		[processProvider](const Json& arguments) -> McpToolResult
+	{
+		const auto& process = RequireProcess(processProvider);
+		const auto patternText = arguments.at("pattern").get<std::string>();
 
-		    const auto pattern = BytePattern::Parse(patternText);
+		const auto pattern = BytePattern::Parse(patternText);
 
-		    if (!pattern)
-			    return { "\"" + patternText + "\" isn't a byte pattern. Use hex bytes and ?? wildcards, such as \"48 8B 05 ?? ?? ?? ??\".", true };
+		if (!pattern)
+			return { "\"" + patternText + "\" isn't a byte pattern. Use hex bytes and ?? wildcards, such as \"48 8B 05 ?? ?? ?? ??\".", true };
 
-		    const PatternScanner scanner(process);
-		    const auto match = scanner.Find(*pattern);
+		const PatternScanner scanner(process);
+		const auto match = scanner.Find(*pattern);
 
-		    if (!match)
-			    return { "The pattern doesn't match in the main module's code." };
+		if (!match)
+			return { "The pattern doesn't match in the main module's code." };
 
-		    const auto imageBase = process.MainModule().baseAddress;
+		const auto imageBase = process.MainModule().baseAddress;
 
-		    Json result = {
-			    { "match", std::format("0x{:X}", *match) },
-			    { "matchRva", std::format("0x{:X}", *match - imageBase) },
-		    };
+		Json result = {
+			{ "match", std::format("0x{:X}", *match) },
+			{ "matchRva", std::format("0x{:X}", *match - imageBase) },
+		};
 
-		    if (arguments.value("relative", false))
-		    {
-			    const auto target = scanner.FollowRelative(*match, arguments.value("displacement_offset", 3), arguments.value("instruction_size", 7));
+		if (arguments.value("relative", false))
+		{
+			const auto target = scanner.FollowRelative(*match, arguments.value("displacement_offset", 3), arguments.value("instruction_size", 7));
 
-			    if (!target)
-				    return { std::format("The match at 0x{:X} has no readable displacement.", *match), true };
+			if (!target)
+				return { std::format("The match at 0x{:X} has no readable displacement.", *match), true };
 
-			    result["target"] = std::format("0x{:X}", *target);
-			    result["targetRva"] = std::format("0x{:X}", *target - imageBase);
-		    }
+			result["target"] = std::format("0x{:X}", *target);
+			result["targetRva"] = std::format("0x{:X}", *target - imageBase);
+		}
 
-		    return { result.dump(2) };
-	    },
+		return { result.dump(2) };
+	},
 	});
 
 	server.AddTool({
-	    "generate",
-	    "Writes outputs from the current dump into the project folder: sdk (external SDK headers), internal_sdk (DLL SDK with "
-	    "callable functions), mdk (memory development kit for external tools), dumpspace (Dumpspace JSON files), ida_mappings "
-	    "(IDAMappings/mappings.idmap for IDA; vtables only with the game attached), names "
-	    "(FNames.txt), objects (GObjects.txt: index, address and full name of every object) and vtables (VTables.txt: vtable RVA "
-	    "of every class, from its default object); objects and vtables need the running game. "
-	    "The asserts and comments in the SDK and MDK follow the SDK and MDK settings in UEDumper. Runs to completion before returning; UEDumper's window doesn't respond meanwhile.",
-	    {
-	        { "type", "object" },
-	        {
-	            "properties",
-	            {
-	                { "outputs",
-					  { { "type", "array" },
-					    { "items", { { "type", "string" }, { "enum", generateOutputs } } },
-					    { "minItems", 1 },
-					    { "description", "Outputs to write" } } },
-	            },
-	        },
-	        { "required", Json::array({ "outputs" }) },
-	    },
-	    [sessionProvider](const Json& arguments) -> McpToolResult
-	    {
-		    const auto context = sessionProvider();
-		    const auto& database = RequireDatabase(context);
-		    const auto outputs = arguments.at("outputs").get<std::vector<std::string>>();
+		"generate",
+		"Writes outputs from the current dump into the project folder: sdk (external SDK headers), internal_sdk (DLL SDK with "
+		"callable functions), mdk (memory development kit for external tools), dumpspace (Dumpspace JSON files), ida_mappings "
+		"(IDAMappings/mappings.idmap for IDA; vtables only with the game attached), names "
+		"(FNames.txt), objects (GObjects.txt: index, address and full name of every object) and vtables (VTables.txt: vtable RVA "
+		"of every class, from its default object); objects and vtables need the running game. "
+		"The asserts and comments in the SDK and MDK follow the SDK and MDK settings in UEDumper. Runs to completion before returning; UEDumper's window doesn't respond meanwhile.",
+		{
+			{ "type", "object" },
+			{
+				"properties",
+				{
+					{ "outputs", { { "type", "array" }, { "items", { { "type", "string" }, { "enum", generateOutputs } } }, { "minItems", 1 }, { "description", "Outputs to write" } } },
+				},
+			},
+			{ "required", Json::array({ "outputs" }) },
+		},
+		[sessionProvider](const Json& arguments) -> McpToolResult
+	{
+		const auto context = sessionProvider();
+		const auto& database = RequireDatabase(context);
+		const auto outputs = arguments.at("outputs").get<std::vector<std::string>>();
 
-		    if (outputs.empty())
-			    return { "Pick at least one output.", true };
+		if (outputs.empty())
+			return { "Pick at least one output.", true };
 
-		    for (const auto& output : outputs)
-		    {
-			    if (std::ranges::find(generateOutputs, output) == generateOutputs.end())
-				    return { "Unknown output \"" + output + "\". Use " + Join(generateOutputs) + ".", true };
-		    }
+		for (const auto& output : outputs)
+		{
+			if (std::ranges::find(generateOutputs, output) == generateOutputs.end())
+				return { "Unknown output \"" + output + "\". Use " + Join(generateOutputs) + ".", true };
+		}
 
-		    std::string text;
-		    bool failed = false;
+		std::string text;
+		bool failed = false;
 
-		    for (const auto& output : outputs)
-		    {
-			    DumpProgress progress;
+		for (const auto& output : outputs)
+		{
+			DumpProgress progress;
 
-			    const auto written = GenerateOutput(output, context, database, progress);
+			const auto written = GenerateOutput(output, context, database, progress);
 
-			    if (!written)
-			    {
-				    text += std::format("{}: {}\n", output, written.error());
-				    failed = true;
-				    continue;
-			    }
+			if (!written)
+			{
+				text += std::format("{}: {}\n", output, written.error());
+				failed = true;
+				continue;
+			}
 
-			    text += std::format("{}: wrote {}\n", output, written->string());
-		    }
+			text += std::format("{}: wrote {}\n", output, written->string());
+		}
 
-		    return { text, failed };
-	    },
+		return { text, failed };
+	},
 	});
 
 	server.AddTool({
-	    "list_dumpspace_configs",
-	    "Lists the UEDumper engine configs other users uploaded to Dumpspace with their dumps: game, platform, uploader and whether a "
-	    "decryption script comes with it. download_dumpspace_config saves one.",
-	    {
-	        { "type", "object" },
-	        { "properties", { { "filter", { { "type", "string" }, { "description", "Part of the game name (case-insensitive)" } } } } },
-	    },
-	    [](const Json& arguments) -> McpToolResult
-	    {
-		    const auto entries = DumpspaceConfigs::List();
-		    if (!entries)
-			    return { entries.error(), true };
+		"list_dumpspace_configs",
+		"Lists the UEDumper engine configs other users uploaded to Dumpspace with their dumps: game, platform, uploader and whether a "
+		"decryption script comes with it. download_dumpspace_config saves one.",
+		{
+			{ "type", "object" },
+			{ "properties", { { "filter", { { "type", "string" }, { "description", "Part of the game name (case-insensitive)" } } } } },
+		},
+		[](const Json& arguments) -> McpToolResult
+	{
+		const auto entries = DumpspaceConfigs::List();
+		if (!entries)
+			return { entries.error(), true };
 
-		    const auto filter = TextHelpers::Lowercase(arguments.value("filter", std::string()));
+		const auto filter = TextHelpers::Lowercase(arguments.value("filter", std::string()));
 
-		    std::string text;
+		std::string text;
 
-		    for (const auto& entry : *entries)
-		    {
-			    if (!filter.empty() && !ContainsLowercase(entry.gameName, filter))
-				    continue;
+		for (const auto& entry : *entries)
+		{
+			if (!filter.empty() && !ContainsLowercase(entry.gameName, filter))
+				continue;
 
-			    text += std::format("{} | {} | {} | {}{}\n", entry.gameName, entry.platform, entry.engine, entry.uploader, entry.hasDecryption ? " | decryption script" : "");
-		    }
+			text += std::format("{} | {} | {} | {}{}\n", entry.gameName, entry.platform, entry.engine, entry.uploader, entry.hasDecryption ? " | decryption script" : "");
+		}
 
-		    return { text.empty() ? "No config matches." : text };
-	    },
+		return { text.empty() ? "No config matches." : text };
+	},
 	});
 
 	server.AddTool({
-	    "find_offsets",
-	    "Searches the attached game for GNames, GObjects, GWorld, GEngine, ProcessEvent and DrawTransition, the way a dump does when the config leaves them empty, and "
-	    "compares them with the engine config. GWorld and GEngine need the engine set up, so they take a few seconds. With save true the found offsets are "
-	    "written into Configs/<executable>.toml and UEDumper loads it.",
-	    {
-	        { "type", "object" },
-	        { "properties", { { "save", { { "type", "boolean" }, { "description", "Write the found offsets into the engine config (default false)" } } } } },
-	    },
-	    [processProvider, sessionProvider](const Json& arguments) -> McpToolResult
-	    {
-		    const auto& process = RequireProcess(processProvider);
+		"find_offsets",
+		"Searches the attached game for GNames, GObjects, GWorld, GEngine, ProcessEvent and DrawTransition, the way a dump does when the config leaves them empty, and "
+		"compares them with the engine config. GWorld and GEngine need the engine set up, so they take a few seconds. With save true the found offsets are "
+		"written into Configs/<executable>.toml and UEDumper loads it.",
+		{
+			{ "type", "object" },
+			{ "properties", { { "save", { { "type", "boolean" }, { "description", "Write the found offsets into the engine config (default false)" } } } } },
+		},
+		[processProvider, sessionProvider](const Json& arguments) -> McpToolResult
+	{
+		const auto& process = RequireProcess(processProvider);
 
-		    const auto context = sessionProvider();
-		    if (context.busy)
-			    return { "UEDumper is busy with a dump or an export. Try again when it finishes.", true };
+		const auto context = sessionProvider();
+		if (context.busy)
+			return { "UEDumper is busy with a dump or an export. Try again when it finishes.", true };
 
-		    const auto config = context.config ? *context.config : EngineConfig::Default(EngineVersion::UE4_27);
+		const auto config = context.config ? *context.config : EngineConfig::Default(EngineVersion::UE4_27);
 
-		    auto decryption = DecryptionScript::Load(config, context.configDirectory, processProvider);
-		    if (!decryption)
-			    return { decryption.error(), true };
+		auto decryption = DecryptionScript::Load(config, context.configDirectory, processProvider);
+		if (!decryption)
+			return { decryption.error(), true };
 
-		    const auto search = OffsetFinder::FindAll(process, config, *decryption);
+		const auto search = OffsetFinder::FindAll(process, config, *decryption);
 
-		    std::string text;
+		std::string text;
 
-		    for (const auto& found : search.found)
-		    {
-			    const auto* configured = config.FindOffset(found.name);
-			    const std::string configuredModule = configured ? configured->module : std::string();
-			    const uint64_t configuredRva = Engine::ResolveRva(config, &process, found.name);
-			    const bool matches = configuredRva == found.rva && TextHelpers::EqualsIgnoreCase(configuredModule, found.module);
+		for (const auto& found : search.found)
+		{
+			const auto* configured = config.FindOffset(found.name);
+			const std::string configuredModule = configured ? configured->module : std::string();
+			const uint64_t configuredRva = Engine::ResolveRva(config, &process, found.name);
+			const bool matches = configuredRva == found.rva && TextHelpers::EqualsIgnoreCase(configuredModule, found.module);
 
-			    const std::string comparison = matches ? "matches the config" : configuredRva ? std::format("the config has {}", TextHelpers::OffsetText(configuredModule, configuredRva))
-				                                                                              : "not in the config";
+			const std::string comparison = matches ? "matches the config" : configuredRva ? std::format("the config has {}", TextHelpers::OffsetText(configuredModule, configuredRva)) : "not in the config";
 
-			    text += std::format("{} {} ({}; {})\n", found.name, TextHelpers::OffsetText(found.module, found.rva), found.method, comparison);
-		    }
+			text += std::format("{} {} ({}; {})\n", found.name, TextHelpers::OffsetText(found.module, found.rva), found.method, comparison);
+		}
 
-		    for (const auto& failure : search.failures)
-			    text += failure + "\n";
+		for (const auto& failure : search.failures)
+			text += failure + "\n";
 
-		    if (!arguments.value("save", false) || search.found.empty())
-			    return { text };
+		if (!arguments.value("save", false) || search.found.empty())
+			return { text };
 
-		    auto savedConfig = config;
+		auto savedConfig = config;
 
-		    for (const auto& found : search.found)
-			    OffsetFinder::Apply(savedConfig, found);
+		for (const auto& found : search.found)
+			OffsetFinder::Apply(savedConfig, found);
 
-		    const auto configPath = context.configDirectory / (std::filesystem::path(process.Name()).stem().string() + ".toml");
+		const auto configPath = context.configDirectory / (std::filesystem::path(process.Name()).stem().string() + ".toml");
 
-		    if (!savedConfig.Save(configPath))
-			    return { text + "Couldn't write " + configPath.string(), true };
+		if (!savedConfig.Save(configPath))
+			return { text + "Couldn't write " + configPath.string(), true };
 
-		    if (context.reloadConfig)
-			    context.reloadConfig();
+		if (context.reloadConfig)
+			context.reloadConfig();
 
-		    return { text + "Saved " + configPath.string() };
-	    },
+		return { text + "Saved " + configPath.string() };
+	},
 	});
 
 	server.AddTool({
-	    "download_dumpspace_config",
-	    "Downloads a game's engine config (and decryption script) from Dumpspace and saves it as Configs/<executable>.toml, the script "
-	    "where the config points. It's named after the attached game unless executable is given; for the attached game, UEDumper "
-	    "loads it right away. With preview true the files are returned instead of saved.",
-	    {
-	        { "type", "object" },
-	        {
-	            "properties",
-	            {
-	                { "game", { { "type", "string" }, { "description", "Game name as list_dumpspace_configs shows it; a unique part works too" } } },
-	                { "platform", { { "type", "string" }, { "description", "Platform, when the game has configs for several (Steam, Epic, ...)" } } },
-	                { "executable", { { "type", "string" }, { "description", "Executable to name the config after, such as Discovery-d.exe (default: the attached game)" } } },
-	                { "preview", { { "type", "boolean" }, { "description", "Return the files without saving them (default false)" } } },
-	            },
-	        },
-	        { "required", Json::array({ "game" }) },
-	    },
-	    [processProvider, sessionProvider](const Json& arguments) -> McpToolResult
-	    {
-		    const auto context = sessionProvider();
-		    if (context.busy)
-			    return { "UEDumper is busy with a dump or an export. Try again when it finishes.", true };
+		"download_dumpspace_config",
+		"Downloads a game's engine config (and decryption script) from Dumpspace and saves it as Configs/<executable>.toml, the script "
+		"where the config points. It's named after the attached game unless executable is given; for the attached game, UEDumper "
+		"loads it right away. With preview true the files are returned instead of saved.",
+		{
+			{ "type", "object" },
+			{
+				"properties",
+				{
+					{ "game", { { "type", "string" }, { "description", "Game name as list_dumpspace_configs shows it; a unique part works too" } } },
+					{ "platform", { { "type", "string" }, { "description", "Platform, when the game has configs for several (Steam, Epic, ...)" } } },
+					{ "executable", { { "type", "string" }, { "description", "Executable to name the config after, such as Discovery-d.exe (default: the attached game)" } } },
+					{ "preview", { { "type", "boolean" }, { "description", "Return the files without saving them (default false)" } } },
+				},
+			},
+			{ "required", Json::array({ "game" }) },
+		},
+		[processProvider, sessionProvider](const Json& arguments) -> McpToolResult
+	{
+		const auto context = sessionProvider();
+		if (context.busy)
+			return { "UEDumper is busy with a dump or an export. Try again when it finishes.", true };
 
-		    const bool preview = arguments.value("preview", false);
-		    const Process* process = processProvider();
+		const bool preview = arguments.value("preview", false);
+		const Process* process = processProvider();
 
-		    auto executable = arguments.value("executable", std::string());
+		auto executable = arguments.value("executable", std::string());
 
-		    if (executable.empty() && process)
-			    executable = process->Name();
+		if (executable.empty() && process)
+			executable = process->Name();
 
-		    if (executable.empty() && !preview)
-			    return { "No game is attached. Attach to it first or pass executable.", true };
+		if (executable.empty() && !preview)
+			return { "No game is attached. Attach to it first or pass executable.", true };
 
-		    const auto entries = DumpspaceConfigs::List();
-		    if (!entries)
-			    return { entries.error(), true };
+		const auto entries = DumpspaceConfigs::List();
+		if (!entries)
+			return { entries.error(), true };
 
-		    const auto entry = DumpspaceConfigs::Find(*entries, arguments.at("game").get<std::string>(), arguments.value("platform", std::string()));
-		    if (!entry)
-			    return { entry.error(), true };
+		const auto entry = DumpspaceConfigs::Find(*entries, arguments.at("game").get<std::string>(), arguments.value("platform", std::string()));
+		if (!entry)
+			return { entry.error(), true };
 
-		    const auto files = DumpspaceConfigs::Download(*entry);
-		    if (!files)
-			    return { files.error(), true };
+		const auto files = DumpspaceConfigs::Download(*entry);
+		if (!files)
+			return { files.error(), true };
 
-		    if (preview)
-		    {
-			    auto text = std::format("{} ({}) UEDumper.toml:\n{}\n", entry->gameName, entry->platform, files->config);
+		if (preview)
+		{
+			auto text = std::format("{} ({}) UEDumper.toml:\n{}\n", entry->gameName, entry->platform, files->config);
 
-			    if (!files->decryption.empty())
-				    text += std::format("\nUEDumper.lua:\n{}\n", files->decryption);
+			if (!files->decryption.empty())
+				text += std::format("\nUEDumper.lua:\n{}\n", files->decryption);
 
-			    return { text };
-		    }
+			return { text };
+		}
 
-		    const auto executableStem = std::filesystem::path(executable).stem().string();
+		const auto executableStem = std::filesystem::path(executable).stem().string();
 
-		    const auto installed = DumpspaceConfigs::Install(*files, context.configDirectory, executableStem);
-		    if (!installed)
-			    return { installed.error(), true };
+		const auto installed = DumpspaceConfigs::Install(*files, context.configDirectory, executableStem);
+		if (!installed)
+			return { installed.error(), true };
 
-		    const bool isAttachedGame = process && std::filesystem::path(process->Name()).stem().string() == executableStem;
+		const bool isAttachedGame = process && std::filesystem::path(process->Name()).stem().string() == executableStem;
 
-		    if (isAttachedGame && context.reloadConfig)
-			    context.reloadConfig();
+		if (isAttachedGame && context.reloadConfig)
+			context.reloadConfig();
 
-		    return { std::format("Saved the Dumpspace config of {} ({}) as {}{}{}", entry->gameName, entry->platform, installed->string(),
-			                     files->decryption.empty() ? "" : ", with its decryption script", isAttachedGame ? ". UEDumper loaded it." : ".") };
-	    },
+		return { std::format(
+			"Saved the Dumpspace config of {} ({}) as {}{}{}", entry->gameName, entry->platform, installed->string(), files->decryption.empty() ? "" : ", with its decryption script", isAttachedGame ? ". UEDumper loaded it." : ".") };
+	},
 	});
 
 	server.AddTool({
-	    "check_decryption",
-	    "Translates the decryption script from the engine config to C++, the way the MDK and internal SDK exports do, and reports "
-	    "the hooks it defines or the first line that can't be translated. With source true it returns the generated C++ too.",
-	    {
-	        { "type", "object" },
-	        { "properties", { { "source", { { "type", "boolean" }, { "description", "Include the generated C++ (default false)" } } } } },
-	    },
-	    [sessionProvider](const Json& arguments) -> McpToolResult
-	    {
-		    const auto context = sessionProvider();
-		    const auto& config = RequireConfig(context);
+		"check_decryption",
+		"Translates the decryption script from the engine config to C++, the way the MDK and internal SDK exports do, and reports "
+		"the hooks it defines or the first line that can't be translated. With source true it returns the generated C++ too.",
+		{
+			{ "type", "object" },
+			{ "properties", { { "source", { { "type", "boolean" }, { "description", "Include the generated C++ (default false)" } } } } },
+		},
+		[sessionProvider](const Json& arguments) -> McpToolResult
+	{
+		const auto context = sessionProvider();
+		const auto& config = RequireConfig(context);
 
-		    if (config.decryptionScript.empty())
-			    return { "The engine config has no decryption script." };
+		if (config.decryptionScript.empty())
+			return { "The engine config has no decryption script." };
 
-		    const auto code = DecryptionExporter::TranslateForConfig(config, context.configDirectory);
+		const auto code = DecryptionExporter::TranslateForConfig(config, context.configDirectory);
 
-		    if (!code)
-			    return { code.error(), true };
+		if (!code)
+			return { code.error(), true };
 
-		    std::string text = std::format("{} translates to C++.\nTranslated hooks: {}\n", config.decryptionScript, Join(code->hooks));
+		std::string text = std::format("{} translates to C++.\nTranslated hooks: {}\n", config.decryptionScript, Join(code->hooks));
 
-		    if (context.engine && context.engine->GetDecryption())
-			    text += "Hooks loaded in UEDumper: " + Join(context.engine->GetDecryption()->HookNames()) + "\n";
+		if (context.engine && context.engine->GetDecryption())
+			text += "Hooks loaded in UEDumper: " + Join(context.engine->GetDecryption()->HookNames()) + "\n";
 
-		    if (arguments.value("source", false))
-			    text += "\n" + code->source;
+		if (arguments.value("source", false))
+			text += "\n" + code->source;
 
-		    return { text };
-	    },
+		return { text };
+	},
 	});
 }

@@ -183,21 +183,20 @@ void Session::RunJob(JobWork work, JobDone done)
 	jobFinished = false;
 	jobDone = std::move(done);
 
-	worker = std::jthread(
-	    [work = std::move(work)]
-	    {
-		    std::string error;
-		    const bool succeeded = work(progress, error);
+	worker = std::jthread([work = std::move(work)]
+	{
+		std::string error;
+		const bool succeeded = work(progress, error);
 
-		    {
-			    const std::scoped_lock lock(resultMutex);
-			    jobSucceeded = succeeded;
-			    jobError = std::move(error);
-			    jobFinished = true;
-		    }
+		{
+			const std::scoped_lock lock(resultMutex);
+			jobSucceeded = succeeded;
+			jobError = std::move(error);
+			jobFinished = true;
+		}
 
-		    Window::Wake();
-	    });
+		Window::Wake();
+	});
 }
 
 bool Session::IsBusy()
@@ -259,8 +258,7 @@ bool Session::CreateEngine(DumpProgress& jobProgress, std::string& error)
 	hasDump = false;
 	dumpGeneration++;
 
-	auto decryption = DecryptionScript::Load(config, ConfigDirectory(), []() -> const Process*
-	                                         { return State::process ? &*State::process : nullptr; });
+	auto decryption = DecryptionScript::Load(config, ConfigDirectory(), []() -> const Process* { return State::process ? &*State::process : nullptr; });
 	if (!decryption)
 	{
 		error = decryption.error();

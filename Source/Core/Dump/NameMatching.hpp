@@ -18,7 +18,5 @@ namespace NameMatching
 		int newNames = 0;
 	};
 
-	[[nodiscard]] std::expected<Result, std::string> Match(
-	    const Reflection::Database& database, const std::filesystem::path& referenceDirectory,
-	    const std::unordered_map<uint32_t, std::string>& resolvedNames, const NameMap& knownNames);
+	[[nodiscard]] std::expected<Result, std::string> Match(const Reflection::Database& database, const std::filesystem::path& referenceDirectory, const std::unordered_map<uint32_t, std::string>& resolvedNames, const NameMap& knownNames);
 }

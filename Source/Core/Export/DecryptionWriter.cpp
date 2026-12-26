@@ -259,21 +259,16 @@ namespace DecryptionWriter
 			return false;
 		}
 
-		const auto hasHook = [&decryption](const std::string_view hookName)
-		{
-			return std::ranges::contains(decryption.hooks, hookName);
-		};
+		const auto hasHook = [&decryption](const std::string_view hookName) { return std::ranges::contains(decryption.hooks, hookName); };
 
 		stream << "#pragma once\n\n";
 		stream << target.includes;
 		stream << "#include <algorithm>\n#include <bit>\n#include <cstdint>\n#include <initializer_list>\n#include <string>\n#include <tuple>\n#include <unordered_map>\n#include <utility>\n\n";
 
-		stream << "namespace " << target.namespaceName << "\n{\n"
-		       << target.memoryAccess << DecryptionHelpers << "}\n\n";
+		stream << "namespace " << target.namespaceName << "\n{\n" << target.memoryAccess << DecryptionHelpers << "}\n\n";
 
 		if (!decryption.source.empty())
-			stream << "namespace " << target.namespaceName << "::Script\n{\n"
-			       << decryption.source << "}\n\n";
+			stream << "namespace " << target.namespaceName << "::Script\n{\n" << decryption.source << "}\n\n";
 
 		stream << "namespace " << target.namespaceName << "\n{\n";
 		stream << std::format("\tconstexpr bool hasCharacterHook = {};\n", hasHook(Decryption::characterHookName));
@@ -325,8 +320,7 @@ namespace DecryptionWriter
 		if (fieldCode.empty())
 			WriteValueFunction(stream, "FNameRecord", "value");
 		else
-			stream << "\n\tinline uint64_t FNameRecord(const uint64_t value, const uint64_t address)\n\t{\n\t\tuint64_t record = value;\n"
-			       << fieldCode << "\n\t\treturn record;\n\t}\n";
+			stream << "\n\tinline uint64_t FNameRecord(const uint64_t value, const uint64_t address)\n\t{\n\t\tuint64_t record = value;\n" << fieldCode << "\n\t\treturn record;\n\t}\n";
 
 		std::set<std::string> memberFunctions(std::begin(RuntimeMembers), std::end(RuntimeMembers));
 

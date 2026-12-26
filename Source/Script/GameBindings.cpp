@@ -293,161 +293,130 @@ namespace
 
 	void RegisterObject(sol::state& lua, const Access& access)
 	{
-		lua.new_usertype<LiveObject>(
-		    "GameObject", sol::no_constructor,
-		    "GetName", [access](const LiveObject& object)
-		    { return UObject(access->For(object.generation).engine, object.address).NameString(); },
-		    "GetPathName", [access](const LiveObject& object)
-		    { return UObject(access->For(object.generation).engine, object.address).PathName(); },
-		    "IsA",
-		    [access](const LiveObject& object, const std::string& className)
-		    {
-			    const auto context = access->For(object.generation);
-			    const auto* structure = RequireClass(*context.database, className);
+		lua.new_usertype<LiveObject>("GameObject", sol::no_constructor, "GetName", [access](const LiveObject& object) { return UObject(access->For(object.generation).engine, object.address).NameString(); }, "GetPathName",
+			[access](const LiveObject& object) { return UObject(access->For(object.generation).engine, object.address).PathName(); }, "IsA",
+			[access](const LiveObject& object, const std::string& className)
+		{
+			const auto context = access->For(object.generation);
+			const auto* structure = RequireClass(*context.database, className);
 
-			    return UObject(context.engine, object.address).IsA(GameTypes::ClassName(*structure));
-		    },
-		    "Cast",
-		    [access](sol::this_state state, const LiveObject& object, const std::string& className)
-		    {
-			    const auto context = access->For(object.generation);
-			    const auto* structure = RequireClass(*context.database, className);
+			return UObject(context.engine, object.address).IsA(GameTypes::ClassName(*structure));
+		}, "Cast",
+			[access](sol::this_state state, const LiveObject& object, const std::string& className)
+		{
+			const auto context = access->For(object.generation);
+			const auto* structure = RequireClass(*context.database, className);
 
-			    if (!UObject(context.engine, object.address).IsA(GameTypes::ClassName(*structure)))
-				    return sol::make_object(state, sol::lua_nil);
+			if (!UObject(context.engine, object.address).IsA(GameTypes::ClassName(*structure)))
+				return sol::make_object(state, sol::lua_nil);
 
-			    return sol::make_object(state, LiveObject{ object.address, structure, object.generation });
-		    },
-		    "As",
-		    [access](const LiveObject& object, const std::string& className)
-		    {
-			    const auto context = access->For(object.generation);
+			return sol::make_object(state, LiveObject{ object.address, structure, object.generation });
+		}, "As",
+			[access](const LiveObject& object, const std::string& className)
+		{
+			const auto context = access->For(object.generation);
 
-			    return LiveObject{ object.address, RequireClass(*context.database, className), object.generation };
-		    },
-		    "Address", [](const LiveObject& object)
-		    { return object.address; },
-		    sol::meta_function::index, [access](sol::this_state state, const LiveObject& object, const std::string& key)
-		    { return ReadMember(state, access, object.address, *object.type, object.generation, key); },
-		    sol::meta_function::new_index, [access](const LiveObject& object, const std::string& key, const sol::object& value)
-		    { WriteMember(access, object.address, *object.type, object.generation, key, value); },
-		    sol::meta_function::equal_to, [](const LiveObject& left, const LiveObject& right)
-		    { return left.address == right.address; },
-		    sol::meta_function::to_string, [](const LiveObject& object)
-		    { return std::format("{} 0x{:X}", GameTypes::CppName(*object.type), object.address); });
+			return LiveObject{ object.address, RequireClass(*context.database, className), object.generation };
+		}, "Address", [](const LiveObject& object) { return object.address; }, sol::meta_function::index, [access](sol::this_state state, const LiveObject& object, const std::string& key)
+		{ return ReadMember(state, access, object.address, *object.type, object.generation, key); }, sol::meta_function::new_index, [access](const LiveObject& object, const std::string& key, const sol::object& value)
+		{ WriteMember(access, object.address, *object.type, object.generation, key, value); }, sol::meta_function::equal_to, [](const LiveObject& left, const LiveObject& right) { return left.address == right.address; },
+			sol::meta_function::to_string, [](const LiveObject& object) { return std::format("{} 0x{:X}", GameTypes::CppName(*object.type), object.address); });
 	}
 
 	void RegisterStruct(sol::state& lua, const Access& access)
 	{
-		lua.new_usertype<LiveStruct>(
-		    "GameStruct", sol::no_constructor,
-		    "Address", [](const LiveStruct& structure)
-		    { return structure.address; },
-		    sol::meta_function::index, [access](sol::this_state state, const LiveStruct& structure, const std::string& key)
-		    { return ReadMember(state, access, structure.address, *structure.type, structure.generation, key); },
-		    sol::meta_function::new_index, [access](const LiveStruct& structure, const std::string& key, const sol::object& value)
-		    { WriteMember(access, structure.address, *structure.type, structure.generation, key, value); },
-		    sol::meta_function::to_string, [](const LiveStruct& structure)
-		    { return std::format("{} 0x{:X}", GameTypes::CppName(*structure.type), structure.address); });
+		lua.new_usertype<LiveStruct>("GameStruct", sol::no_constructor, "Address", [](const LiveStruct& structure) { return structure.address; }, sol::meta_function::index,
+			[access](sol::this_state state, const LiveStruct& structure, const std::string& key) { return ReadMember(state, access, structure.address, *structure.type, structure.generation, key); }, sol::meta_function::new_index,
+			[access](const LiveStruct& structure, const std::string& key, const sol::object& value) { WriteMember(access, structure.address, *structure.type, structure.generation, key, value); }, sol::meta_function::to_string,
+			[](const LiveStruct& structure) { return std::format("{} 0x{:X}", GameTypes::CppName(*structure.type), structure.address); });
 	}
 
 	void RegisterArray(sol::state& lua, const Access& access)
 	{
-		lua.new_usertype<LiveArray>(
-		    "GameArray", sol::no_constructor,
-		    sol::meta_function::length, [access](const LiveArray& array)
-		    { return ArrayCount(access->For(array.generation), array); },
-		    sol::meta_function::index, [access](sol::this_state state, const LiveArray& array, const int64_t index)
-		    { return ArrayElementAt(state, access->For(array.generation), array, index); },
-		    sol::meta_function::new_index, [](const LiveArray&, const sol::object&, const sol::object&)
-		    { throw std::runtime_error("array elements can't be assigned in scripts"); });
+		lua.new_usertype<LiveArray>("GameArray", sol::no_constructor, sol::meta_function::length, [access](const LiveArray& array) { return ArrayCount(access->For(array.generation), array); }, sol::meta_function::index,
+			[access](sol::this_state state, const LiveArray& array, const int64_t index) { return ArrayElementAt(state, access->For(array.generation), array, index); }, sol::meta_function::new_index,
+			[](const LiveArray&, const sol::object&, const sol::object&) { throw std::runtime_error("array elements can't be assigned in scripts"); });
 
 		sol::protected_function originalIpairs = lua["ipairs"];
 
-		lua.set_function(
-		    "ipairs",
-		    [access, originalIpairs](sol::this_state state, const sol::object& value) -> std::tuple<sol::object, sol::object, sol::object>
-		    {
-			    if (!value.is<LiveArray>())
-			    {
-				    auto result = originalIpairs(value);
+		lua.set_function("ipairs", [access, originalIpairs](sol::this_state state, const sol::object& value) -> std::tuple<sol::object, sol::object, sol::object>
+		{
+			if (!value.is<LiveArray>())
+			{
+				auto result = originalIpairs(value);
 
-				    if (!result.valid())
-				    {
-					    const sol::error error = result;
-					    throw std::runtime_error(error.what());
-				    }
+				if (!result.valid())
+				{
+					const sol::error error = result;
+					throw std::runtime_error(error.what());
+				}
 
-				    return { result.get<sol::object>(0), result.get<sol::object>(1), result.get<sol::object>(2) };
-			    }
+				return { result.get<sol::object>(0), result.get<sol::object>(1), result.get<sol::object>(2) };
+			}
 
-			    const auto next = [access](sol::this_state nextState, const LiveArray& array, const int64_t index) -> std::tuple<sol::object, sol::object>
-			    {
-				    const auto context = access->For(array.generation);
+			const auto next = [access](sol::this_state nextState, const LiveArray& array, const int64_t index) -> std::tuple<sol::object, sol::object>
+			{
+				const auto context = access->For(array.generation);
 
-				    if (index + 1 > ArrayCount(context, array))
-					    return { sol::make_object(nextState, sol::lua_nil), sol::make_object(nextState, sol::lua_nil) };
+				if (index + 1 > ArrayCount(context, array))
+					return { sol::make_object(nextState, sol::lua_nil), sol::make_object(nextState, sol::lua_nil) };
 
-				    return { sol::make_object(nextState, index + 1), ArrayElementAt(nextState, context, array, index + 1) };
-			    };
+				return { sol::make_object(nextState, index + 1), ArrayElementAt(nextState, context, array, index + 1) };
+			};
 
-			    return { sol::make_object(state, next), value, sol::make_object(state, int64_t{ 0 }) };
-		    });
+			return { sol::make_object(state, next), value, sol::make_object(state, int64_t{ 0 }) };
+		});
 	}
 
 	void RegisterGlobals(sol::state& lua, const Access& access)
 	{
-		lua.set_function(
-		    "GetWorld",
-		    [access](sol::this_state state)
-		    {
-			    const auto context = access->Current();
-			    const auto& process = context.engine->GetProcess();
+		lua.set_function("GetWorld", [access](sol::this_state state)
+		{
+			const auto context = access->Current();
+			const auto& process = context.engine->GetProcess();
 
-			    const auto* worldClass = GameTypes::FindStruct(*context.database, "UWorld");
-			    if (!worldClass)
-				    throw std::runtime_error("UWorld isn't in the dump");
+			const auto* worldClass = GameTypes::FindStruct(*context.database, "UWorld");
+			if (!worldClass)
+				throw std::runtime_error("UWorld isn't in the dump");
 
-			    const auto* gWorldOffset = context.engine->Config().FindOffset("GWorld");
-			    const auto gWorldAddress = gWorldOffset ? Engine::ResolveOffset(process, *gWorldOffset) : std::nullopt;
-			    if (!gWorldAddress)
-				    throw std::runtime_error("GWorld isn't set in the engine config");
+			const auto* gWorldOffset = context.engine->Config().FindOffset("GWorld");
+			const auto gWorldAddress = gWorldOffset ? Engine::ResolveOffset(process, *gWorldOffset) : std::nullopt;
+			if (!gWorldAddress)
+				throw std::runtime_error("GWorld isn't set in the engine config");
 
-			    const uint64_t gWorld = *gWorldAddress;
-			    const auto world = context.engine->Decrypt(DecryptionPoint::GWorld, process.Read<uint64_t>(gWorld), gWorld);
-			    if (!world)
-				    return sol::make_object(state, sol::lua_nil);
+			const uint64_t gWorld = *gWorldAddress;
+			const auto world = context.engine->Decrypt(DecryptionPoint::GWorld, process.Read<uint64_t>(gWorld), gWorld);
+			if (!world)
+				return sol::make_object(state, sol::lua_nil);
 
-			    return sol::make_object(state, LiveObject{ world, worldClass, context.generation });
-		    });
+			return sol::make_object(state, LiveObject{ world, worldClass, context.generation });
+		});
 
-		lua.set_function(
-		    "FindObject",
-		    [access](sol::this_state state, const std::string& pathName, const sol::optional<std::string> className)
-		    {
-			    const auto context = access->Current();
-			    const auto* structure = RequireClass(*context.database, className.value_or("UObject"));
+		lua.set_function("FindObject", [access](sol::this_state state, const std::string& pathName, const sol::optional<std::string> className)
+		{
+			const auto context = access->Current();
+			const auto* structure = RequireClass(*context.database, className.value_or("UObject"));
 
-			    const auto nameStart = pathName.find_last_of('.');
-			    const auto objectName = nameStart == std::string::npos ? pathName : pathName.substr(nameStart + 1);
+			const auto nameStart = pathName.find_last_of('.');
+			const auto objectName = nameStart == std::string::npos ? pathName : pathName.substr(nameStart + 1);
 
-			    const auto& objects = context.engine->Objects();
+			const auto& objects = context.engine->Objects();
 
-			    for (int32_t index = 0; index < objects.Count(); index++)
-			    {
-				    const UObject object(context.engine, objects.ObjectAddress(index));
+			for (int32_t index = 0; index < objects.Count(); index++)
+			{
+				const UObject object(context.engine, objects.ObjectAddress(index));
 
-				    if (!object || !EngineName::Equals(object.NameString(), objectName) || !EngineName::Equals(object.PathName(), pathName))
-					    continue;
+				if (!object || !EngineName::Equals(object.NameString(), objectName) || !EngineName::Equals(object.PathName(), pathName))
+					continue;
 
-				    if (!object.IsA(GameTypes::ClassName(*structure)))
-					    return sol::make_object(state, sol::lua_nil);
+				if (!object.IsA(GameTypes::ClassName(*structure)))
+					return sol::make_object(state, sol::lua_nil);
 
-				    return sol::make_object(state, LiveObject{ object.Address(), structure, context.generation });
-			    }
+				return sol::make_object(state, LiveObject{ object.Address(), structure, context.generation });
+			}
 
-			    return sol::make_object(state, sol::lua_nil);
-		    });
+			return sol::make_object(state, sol::lua_nil);
+		});
 
 		sol::table globalsMetatable = lua.create_table();
 

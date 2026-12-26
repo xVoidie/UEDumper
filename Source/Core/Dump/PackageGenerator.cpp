@@ -141,8 +141,7 @@ namespace
 			const UObject object(&engine, objectAddress);
 			const auto name = object.NameString();
 
-			const auto wanted = std::ranges::find_if(wantedClasses, [&name](const auto& wantedClass)
-			                                         { return EngineName::Equals(wantedClass.first, name); });
+			const auto wanted = std::ranges::find_if(wantedClasses, [&name](const auto& wantedClass) { return EngineName::Equals(wantedClass.first, name); });
 			if (wanted == wantedClasses.end() || *wanted->second > 0)
 				continue;
 
@@ -179,8 +178,7 @@ namespace
 			container->size = Reflection::compactContainerSize;
 			container->maxSize = Reflection::compactContainerSize;
 
-			std::erase_if(container->definedMembers, [](const Reflection::Member& member)
-			              { return member.offset >= Reflection::compactContainerSize; });
+			std::erase_if(container->definedMembers, [](const Reflection::Member& member) { return member.offset >= Reflection::compactContainerSize; });
 		}
 	}
 
@@ -446,10 +444,7 @@ namespace
 			return header;
 		};
 
-		const auto isPlausibleArray = [](const ArrayHeader& header)
-		{
-			return PointerValidation::IsPlausiblePointer(header.data) && header.count > 0 && header.count <= header.capacity && header.count <= maximumActorCount;
-		};
+		const auto isPlausibleArray = [](const ArrayHeader& header) { return PointerValidation::IsPlausiblePointer(header.data) && header.count > 0 && header.count <= header.capacity && header.count <= maximumActorCount; };
 
 		const auto isActorArray = [&](const int offset)
 		{
@@ -464,10 +459,7 @@ namespace
 			return UObject(&engine, firstElement).IsA(actorClass);
 		};
 
-		const auto isAnyArray = [&](const int offset)
-		{
-			return isPlausibleArray(readArray(offset));
-		};
+		const auto isAnyArray = [&](const int offset) { return isPlausibleArray(readArray(offset)); };
 
 		const auto* urlStruct = database.FindStruct(std::string(urlFullName));
 		const int searchStart = urlStruct ? engine.Offsets().object.record.size + urlStruct->size : 0x20;
@@ -508,8 +500,7 @@ namespace
 			return;
 		}
 
-		const bool hasActors = std::ranges::any_of(level->definedMembers, [](const Reflection::Member& member)
-		                                           { return EngineName::Equals(member.name, "Actors"); });
+		const bool hasActors = std::ranges::any_of(level->definedMembers, [](const Reflection::Member& member) { return EngineName::Equals(member.name, "Actors"); });
 
 		if (hasActors)
 			return;
@@ -544,8 +535,7 @@ namespace
 	{
 		const auto memberOffset = [&actor](const std::string_view name)
 		{
-			const auto member = std::ranges::find_if(actor.definedMembers, [name](const Reflection::Member& candidate)
-			                                         { return EngineName::Equals(candidate.name, name); });
+			const auto member = std::ranges::find_if(actor.definedMembers, [name](const Reflection::Member& candidate) { return EngineName::Equals(candidate.name, name); });
 
 			return member != actor.definedMembers.end() ? member->offset : 0;
 		};
@@ -566,13 +556,14 @@ namespace
 			return false;
 
 		return std::ranges::none_of(owner.definedMembers, [&](const Reflection::Member& member)
-		                            {
-			                            if (member.missed)
-				                            return false;
+		{
+			if (member.missed)
+				return false;
 
-			                            const int end = member.offset + member.size * std::max(member.arrayDim, 1);
+			const int end = member.offset + member.size * std::max(member.arrayDim, 1);
 
-			                            return member.offset < offset + size && end > offset; });
+			return member.offset < offset + size && end > offset;
+		});
 	}
 
 	OwnedComponentsLayout FindOwnedComponentsLayout(Engine& engine, const Reflection::Struct& actor, const UClass& actorClass, const UClass& componentClass, const std::vector<uint64_t>& objectAddresses, const bool hasCompactContainers)
@@ -605,8 +596,7 @@ namespace
 		if (actors.empty())
 			actors = std::move(defaultActors);
 
-		const auto rootMember = std::ranges::find_if(actor.definedMembers, [](const Reflection::Member& member)
-		                                             { return EngineName::Equals(member.name, "RootComponent"); });
+		const auto rootMember = std::ranges::find_if(actor.definedMembers, [](const Reflection::Member& member) { return EngineName::Equals(member.name, "RootComponent"); });
 		const int rootOffset = rootMember != actor.definedMembers.end() ? rootMember->offset : -1;
 
 		const auto isComponentOf = [&](const uint64_t candidate, const uint64_t owner)
@@ -666,8 +656,7 @@ namespace
 					if (rootComponent && !std::ranges::contains(components, rootComponent))
 						continue;
 
-					const bool allComponents = std::ranges::all_of(components, [&](const uint64_t component)
-					                                               { return isComponentOf(component, actorAddress); });
+					const bool allComponents = std::ranges::all_of(components, [&](const uint64_t component) { return isComponentOf(component, actorAddress); });
 
 					if (allComponents)
 					{
@@ -697,8 +686,7 @@ namespace
 			return;
 		}
 
-		const bool hasOwnedComponents = std::ranges::any_of(actor->definedMembers, [](const Reflection::Member& member)
-		                                                    { return EngineName::Equals(member.name, "OwnedComponents"); });
+		const bool hasOwnedComponents = std::ranges::any_of(actor->definedMembers, [](const Reflection::Member& member) { return EngineName::Equals(member.name, "OwnedComponents"); });
 
 		if (hasOwnedComponents)
 			return;

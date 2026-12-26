@@ -264,9 +264,10 @@ namespace
 			for (const auto& region : scanner.CodeRegions())
 			{
 				ForEachReference(region, 0, region.bytes.size(), [&](uint64_t, const uint64_t target)
-				                        {
-					                    if ((target & 7) == 0 && IsData(target))
-						                    references[target]++; });
+				{
+					if ((target & 7) == 0 && IsData(target))
+						references[target]++;
+				});
 			}
 
 			return references;
@@ -292,8 +293,7 @@ namespace
 
 				for (const auto& region : dataRegions)
 				{
-					for (auto found = std::search(region.bytes.begin(), region.bytes.end(), searcher); found != region.bytes.end();
-					     found = std::search(found + 1, region.bytes.end(), searcher))
+					for (auto found = std::search(region.bytes.begin(), region.bytes.end(), searcher); found != region.bytes.end(); found = std::search(found + 1, region.bytes.end(), searcher))
 						addresses.insert(region.start + static_cast<uint64_t>(found - region.bytes.begin()));
 				}
 			}
@@ -311,9 +311,10 @@ namespace
 			for (const auto& region : scanner.CodeRegions())
 			{
 				ForEachReference(region, 0, region.bytes.size(), [&](const uint64_t instruction, const uint64_t target)
-				                        {
-					                    if (targets.contains(target))
-						                    references.emplace_back(instruction, target); });
+				{
+					if (targets.contains(target))
+						references.emplace_back(instruction, target);
+				});
 			}
 
 			return references;
@@ -423,8 +424,7 @@ namespace
 				const size_t beginOffset = start > region.start ? start - region.start : 0;
 				const size_t endOffset = std::min(end, regionEnd) - region.start;
 
-				ForEachReference(region, beginOffset, endOffset, [&](uint64_t, const uint64_t target)
-				                 { targets.insert(target); });
+				ForEachReference(region, beginOffset, endOffset, [&](uint64_t, const uint64_t target) { targets.insert(target); });
 			}
 
 			return targets;
@@ -639,8 +639,7 @@ namespace
 		{
 			NamePool names(process, address, layout, false);
 
-			return static_cast<int>(std::ranges::count_if(legacyReachIndices, [&](const uint32_t index)
-			                                              { return names.Resolve(index).size() >= 2; }));
+			return static_cast<int>(std::ranges::count_if(legacyReachIndices, [&](const uint32_t index) { return names.Resolve(index).size() >= 2; }));
 		}
 
 		int blocks = 0;
@@ -653,8 +652,7 @@ namespace
 
 	bool MayHoldNamePool(const ModuleImage& image, const uint64_t address)
 	{
-		return std::ranges::any_of(poolBlockOffsets, [&](const int offset)
-		                           { return image.IsHeapPointer(image.ReadPointer(address + offset)); });
+		return std::ranges::any_of(poolBlockOffsets, [&](const int offset) { return image.IsHeapPointer(image.ReadPointer(address + offset)); });
 	}
 
 	class NamePoolCandidates
@@ -706,11 +704,12 @@ namespace
 				ranked.push_back(candidate);
 
 			std::ranges::sort(ranked, [](const NamePoolCandidate& left, const NamePoolCandidate& right)
-			                  {
-				                  const bool leftStandard = left.layout.blocksOffset == standardBlocksOffset;
-				                  const bool rightStandard = right.layout.blocksOffset == standardBlocksOffset;
+			{
+				const bool leftStandard = left.layout.blocksOffset == standardBlocksOffset;
+				const bool rightStandard = right.layout.blocksOffset == standardBlocksOffset;
 
-				                  return std::tie(left.reach, left.references, leftStandard, right.address) > std::tie(right.reach, right.references, rightStandard, left.address); });
+				return std::tie(left.reach, left.references, leftStandard, right.address) > std::tie(right.reach, right.references, rightStandard, left.address);
+			});
 
 			return ranked;
 		}
@@ -750,11 +749,12 @@ namespace
 			targets.push_back(target);
 
 		ForEachBatch(targets, [&](const std::span<const uint64_t> batch)
-		             {
-			             PrefetchPointerChains(image, batch, poolBlockOffsets, nameWalkDepth);
+		{
+			PrefetchPointerChains(image, batch, poolBlockOffsets, nameWalkDepth);
 
-			             for (const auto target : batch)
-				             candidates.AddWithTarget(target, references.at(target)); });
+			for (const auto target : batch)
+				candidates.AddWithTarget(target, references.at(target));
+		});
 
 		if (!candidates.Empty())
 			return { candidates.Ranked(), "code references" };
@@ -794,8 +794,7 @@ namespace
 
 	bool IsPlausibleName(const std::string& name)
 	{
-		return name.size() >= 2 && name.size() <= 64 && name != "None" && std::ranges::all_of(name, [](const unsigned char character)
-		                                                                                      { return character >= 0x20 && character < 0x7F; });
+		return name.size() >= 2 && name.size() <= 64 && name != "None" && std::ranges::all_of(name, [](const unsigned char character) { return character >= 0x20 && character < 0x7F; });
 	}
 
 	std::string ObjectNameAt(const Process& process, NamePool& names, const uint64_t objectAddress, const int nameOffset)
@@ -833,8 +832,7 @@ namespace
 
 	bool IsNamedCoreUObject(const Process& process, NamePool& names, const uint64_t objectAddress)
 	{
-		return std::ranges::any_of(firstObjectNameOffsets, [&](const int nameOffset)
-		                           { return IsCoreUObjectName(ObjectNameAt(process, names, objectAddress, nameOffset)); });
+		return std::ranges::any_of(firstObjectNameOffsets, [&](const int nameOffset) { return IsCoreUObjectName(ObjectNameAt(process, names, objectAddress, nameOffset)); });
 	}
 
 	bool IsCoreUObjectPackage(const Process& process, NamePool& names, const uint64_t objectAddress)
@@ -844,8 +842,8 @@ namespace
 			if (!IsCoreUObjectName(ObjectNameAt(process, names, objectAddress, nameOffset)))
 				continue;
 
-			const bool packageClass = std::ranges::any_of(objectClassOffsets, [&](const int classOffset)
-			                                              { return EngineName::Equals(ObjectNameAt(process, names, process.Read<uint64_t>(objectAddress + classOffset), nameOffset), "Package"); });
+			const bool packageClass =
+				std::ranges::any_of(objectClassOffsets, [&](const int classOffset) { return EngineName::Equals(ObjectNameAt(process, names, process.Read<uint64_t>(objectAddress + classOffset), nameOffset), "Package"); });
 
 			if (packageClass)
 				return true;
@@ -964,17 +962,17 @@ namespace
 
 		for (const auto& [target, count] : references)
 		{
-			const bool scannedAlready = std::ranges::any_of(image.DataRegions(), [target](const ImageRegion& region)
-			                                                { return region.writable && target >= region.start && target < region.End(); });
+			const bool scannedAlready = std::ranges::any_of(image.DataRegions(), [target](const ImageRegion& region) { return region.writable && target >= region.start && target < region.End(); });
 
 			if (!scannedAlready)
 				collect(target);
 		}
 
 		ForEachBatch(candidates, [&](const std::span<const uint64_t> batch)
-		             {
-			             PrefetchObjectArrays(image, batch);
-			             std::ranges::for_each(batch, consider); });
+		{
+			PrefetchObjectArrays(image, batch);
+			std::ranges::for_each(batch, consider);
+		});
 
 		if (!best)
 			return std::nullopt;
@@ -1099,8 +1097,7 @@ std::expected<uint64_t, std::string> OffsetFinder::FindWithHook(const Process& p
 	return *address;
 }
 
-OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(
-    const Process& process, const Decryption* decryption, const bool findGNames, const bool findGObjects, const uint64_t knownGNames, const uint64_t knownGObjects)
+OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(const Process& process, const Decryption* decryption, const bool findGNames, const bool findGObjects, const uint64_t knownGNames, const uint64_t knownGObjects)
 {
 	GlobalsSearch search;
 
@@ -1197,9 +1194,10 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(
 		const auto firstObject = FirstObject(process, gObjects, findGObjects && !objectsFromHook ? nullptr : decryption);
 
 		const auto confirmed = std::ranges::find_if(nameCandidates, [&](const NamePoolCandidate& candidate)
-		                                            {
-			                                            NamePool names(process, candidate.address, candidate.layout, false);
-			                                            return IsNamedCoreUObject(process, names, firstObject); });
+		{
+			NamePool names(process, candidate.address, candidate.layout, false);
+			return IsNamedCoreUObject(process, names, firstObject);
+		});
 
 		if (confirmed != nameCandidates.end())
 			gNames = confirmed->address;
@@ -1243,8 +1241,7 @@ namespace
 		{
 			const auto thunk = image.CodeAt(entry, 5 * Arm64Code::instructionSize);
 
-			return Arm64Code::ResolveThunk(thunk, entry, [&image](const uint64_t address)
-			                               { return image.ReadPointer(address); });
+			return Arm64Code::ResolveThunk(thunk, entry, [&image](const uint64_t address) { return image.ReadPointer(address); });
 		}
 
 		const auto code = image.CodeAt(entry, 6);
@@ -1336,8 +1333,7 @@ namespace
 			referenceCount++;
 		}
 
-		const auto best = std::ranges::max_element(functionScores, [](const auto& left, const auto& right)
-		                                           { return std::pair(left.second.first.size(), left.second.second) < std::pair(right.second.first.size(), right.second.second); });
+		const auto best = std::ranges::max_element(functionScores, [](const auto& left, const auto& right) { return std::pair(left.second.first.size(), left.second.second) < std::pair(right.second.first.size(), right.second.second); });
 
 		if (best == functionScores.end() || best->second.first.size() < 2)
 			return std::nullopt;
@@ -1396,9 +1392,10 @@ namespace
 		std::unordered_set<uint64_t> worlds;
 
 		engine.ForEachObject([&](const UObject& object)
-		                     {
-			                     if (object.IsA(*worldClass) && !EngineName::StartsWith(object.NameString(), "Default__"))
-				                     worlds.insert(object.Address()); });
+		{
+			if (object.IsA(*worldClass) && !EngineName::StartsWith(object.NameString(), "Default__"))
+				worlds.insert(object.Address());
+		});
 
 		if (worlds.empty())
 			return std::unexpected("no World is loaded yet");
@@ -1466,9 +1463,10 @@ namespace
 		std::unordered_set<uint64_t> engines;
 
 		engine.ForEachObject([&](const UObject& object)
-		                     {
-			                     if (object.IsA(*engineClass) && !EngineName::StartsWith(object.NameString(), "Default__"))
-				                     engines.insert(object.Address()); });
+		{
+			if (object.IsA(*engineClass) && !EngineName::StartsWith(object.NameString(), "Default__"))
+				engines.insert(object.Address());
+		});
 
 		if (engines.empty())
 			return std::unexpected("no Engine object exists yet");
@@ -1562,11 +1560,12 @@ namespace
 		std::unordered_set<uint64_t> worlds;
 
 		engine.ForEachObject([&](const UObject& object)
-		                     {
-			                     objects.insert(object.Address());
+		{
+			objects.insert(object.Address());
 
-			                     if (object.IsA(*worldClass) && !EngineName::StartsWith(object.NameString(), "Default__"))
-				                     worlds.insert(object.Address()); });
+			if (object.IsA(*worldClass) && !EngineName::StartsWith(object.NameString(), "Default__"))
+				worlds.insert(object.Address());
+		});
 
 		if (worlds.empty())
 			return std::unexpected("no World is loaded yet");
@@ -1583,8 +1582,7 @@ namespace
 
 			const auto entries = OffsetFinder::SignificanceMapWorlds(engine, candidate);
 
-			const bool valid = std::ranges::all_of(entries, [&](const auto& entry)
-			                                       { return worlds.contains(entry.first) && objects.contains(entry.second); });
+			const bool valid = std::ranges::all_of(entries, [&](const auto& entry) { return worlds.contains(entry.first) && objects.contains(entry.second); });
 
 			if (valid && entries.size() > bestWorldCount)
 			{
@@ -1616,8 +1614,7 @@ namespace
 
 				for (size_t position = 0; position + instructionSize <= window.size(); position++)
 				{
-					const bool ripOperand = std::ranges::any_of(ripOperands, [&](const auto& operand)
-					                                            { return std::equal(operand.begin(), operand.end(), window.begin() + position); });
+					const bool ripOperand = std::ranges::any_of(ripOperands, [&](const auto& operand) { return std::equal(operand.begin(), operand.end(), window.begin() + position); });
 
 					if (!ripOperand)
 						continue;
@@ -1643,9 +1640,10 @@ namespace
 		uint64_t defaultViewport = 0;
 
 		engine.ForEachObject([&](const UObject& object)
-		                     {
-			                     if (!defaultViewport && EngineName::Equals(object.NameString(), "Default__GameViewportClient") && EngineName::Equals(object.Class().NameString(), "GameViewportClient"))
-				                     defaultViewport = object.Address(); });
+		{
+			if (!defaultViewport && EngineName::Equals(object.NameString(), "Default__GameViewportClient") && EngineName::Equals(object.Class().NameString(), "GameViewportClient"))
+				defaultViewport = object.Address();
+		});
 
 		if (!defaultViewport)
 			return std::unexpected("there's no Default__GameViewportClient among the objects");
@@ -1879,20 +1877,16 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindEngineOffsets(Engine& engine, cons
 	};
 
 	if (findGWorld)
-		record("GWorld", "Engine", [&](const ModuleImage& image)
-		       { return SearchWorld(engine, image); });
+		record("GWorld", "Engine", [&](const ModuleImage& image) { return SearchWorld(engine, image); });
 
 	if (findGEngine)
-		record("GEngine", "Engine", [&](const ModuleImage& image)
-		       { return SearchGameEngine(engine, image); });
+		record("GEngine", "Engine", [&](const ModuleImage& image) { return SearchGameEngine(engine, image); });
 
 	if (findDrawTransition)
-		record("DrawTransition", "Engine", [&](const ModuleImage& image)
-		       { return SearchDrawTransition(engine, image); });
+		record("DrawTransition", "Engine", [&](const ModuleImage& image) { return SearchDrawTransition(engine, image); });
 
 	if (findWorldSignificanceManagers)
-		record("WorldSignificanceManagers", "SignificanceManager", [&](const ModuleImage& image)
-		       { return SearchWorldSignificanceManagers(engine, image); });
+		record("WorldSignificanceManagers", "SignificanceManager", [&](const ModuleImage& image) { return SearchWorldSignificanceManagers(engine, image); });
 
 	return search;
 }
@@ -1945,8 +1939,7 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 	{
 		const auto hookNames = decryption ? decryption->HookNames() : std::vector<std::string>();
 
-		std::erase_if(engineConfig.memberOffsetOverrides, [&hookNames](const auto& entry)
-		              { return !std::ranges::contains(hookNames, entry.first); });
+		std::erase_if(engineConfig.memberOffsetOverrides, [&hookNames](const auto& entry) { return !std::ranges::contains(hookNames, entry.first); });
 	}
 
 	const auto providerSearch = FindOnProvider(process, config, decryption.get());
@@ -1964,11 +1957,12 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindAll(const Process& process, const 
 		Logger::Log(LogLevel::Warning, "FINDER", "Not found: %s", failure.c_str());
 
 	std::erase_if(engineConfig.offsets, [foundByProvider = providerSearch.has_value()](const OffsetLocation& offset)
-	              {
-		              const bool isProviderGlobal = foundByProvider && (offset.name == "GNames" || offset.name == "GObjects");
-		              const bool isEngineOffset = offset.name == "GWorld" || offset.name == "GEngine" || offset.name == "ProcessEvent" || offset.name == "DrawTransition" || offset.name == "WorldSignificanceManagers";
+	{
+		const bool isProviderGlobal = foundByProvider && (offset.name == "GNames" || offset.name == "GObjects");
+		const bool isEngineOffset = offset.name == "GWorld" || offset.name == "GEngine" || offset.name == "ProcessEvent" || offset.name == "DrawTransition" || offset.name == "WorldSignificanceManagers";
 
-		              return !offset.ignored && (isProviderGlobal || isEngineOffset); });
+		return !offset.ignored && (isProviderGlobal || isEngineOffset);
+	});
 
 	engineConfig.detectionDone = false;
 

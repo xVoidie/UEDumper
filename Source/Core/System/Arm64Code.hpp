@@ -277,10 +277,7 @@ namespace Arm64Code
 			const uint32_t instruction = InstructionAt(code, offset);
 			const uint32_t destination = Destination(instruction);
 
-			const auto testedBit = [&](const uint32_t loadedRegister, const int registerBit)
-			{
-				return loadedOffsets[loadedRegister] != notLoaded && (loadedOffsets[loadedRegister] - memberOffset) * 8 + registerBit == flagBit;
-			};
+			const auto testedBit = [&](const uint32_t loadedRegister, const int registerBit) { return loadedOffsets[loadedRegister] != notLoaded && (loadedOffsets[loadedRegister] - memberOffset) * 8 + registerBit == flagBit; };
 
 			if ((instruction & 0x7E000000) == 0x36000000)
 			{
@@ -294,8 +291,7 @@ namespace Arm64Code
 				if (!access->load || access->vector)
 					continue;
 
-				const bool coversMember = access->size && !access->writeback && !access->secondRegister && access->offset >= memberOffset &&
-				                          access->offset < memberOffset + static_cast<int>(sizeof(mask));
+				const bool coversMember = access->size && !access->writeback && !access->secondRegister && access->offset >= memberOffset && access->offset < memberOffset + static_cast<int>(sizeof(mask));
 
 				loadedOffsets[access->transferRegister] = coversMember ? static_cast<int>(access->offset) : notLoaded;
 

@@ -124,8 +124,7 @@ namespace
 
 		const auto folder = DumpspaceUpload::GameFolder(gameName);
 
-		const auto found = std::ranges::find_if(games, [&](const DumpspaceUpload::Game& game)
-		                                        { return game.engine == engine && TextHelpers::EqualsIgnoreCase(game.folder, folder); });
+		const auto found = std::ranges::find_if(games, [&](const DumpspaceUpload::Game& game) { return game.engine == engine && TextHelpers::EqualsIgnoreCase(game.folder, folder); });
 
 		if (found == games.end())
 			return;
@@ -154,9 +153,9 @@ namespace
 					continue;
 
 				gameMatches.push_back({
-				    .name = game.name,
-				    .detail = game.engine + " · " + TextHelpers::JoinNames(game.platforms),
-				    .gameIndex = static_cast<int>(gameIndex),
+					.name = game.name,
+					.detail = game.engine + " · " + TextHelpers::JoinNames(game.platforms),
+					.gameIndex = static_cast<int>(gameIndex),
 				});
 			}
 		}
@@ -187,7 +186,8 @@ namespace
 
 			const bool hasPlatform = std::ranges::find(listedGame->platforms, platform) != listedGame->platforms.end();
 
-			gameState = hasPlatform ? "Updates " + listedGame->name + " (" + platform + ") on Dumpspace." : "Adds " + platform + " to " + listedGame->name + ", which is on Dumpspace for " + TextHelpers::JoinNames(listedGame->platforms) + ".";
+			gameState =
+				hasPlatform ? "Updates " + listedGame->name + " (" + platform + ") on Dumpspace." : "Adds " + platform + " to " + listedGame->name + ", which is on Dumpspace for " + TextHelpers::JoinNames(listedGame->platforms) + ".";
 		}
 
 		State::Dirty("dsu_matches");
@@ -287,9 +287,7 @@ namespace
 
 		ShowStatus();
 
-		std::thread([uploadProgress = progress, request = std::move(request)]
-		            { DumpspaceUpload::Run(request, *uploadProgress); })
-		    .detach();
+		std::thread([uploadProgress = progress, request = std::move(request)] { DumpspaceUpload::Run(request, *uploadProgress); }).detach();
 	}
 
 	void CancelUpload()
@@ -325,9 +323,10 @@ namespace
 	void PickImage()
 	{
 		Window::ShowOpenFileDialog("JPEG images", "jpg;jpeg", [](const std::filesystem::path& path)
-		                           {
-			                           const std::scoped_lock lock(pickedImageMutex);
-			                           pickedImage = path; });
+		{
+			const std::scoped_lock lock(pickedImageMutex);
+			pickedImage = path;
+		});
 	}
 
 	void PickGame(const int gameIndex)
@@ -417,23 +416,17 @@ void DumpspaceUploadDialog::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("dsu_image_error", &imageError);
 	constructor.Bind("dsu_form_error", &formError);
 
-	constructor.BindFunc("dsu_show_image", [](Rml::Variant& value)
-	                     { value = newGame || !gamesError.empty(); });
+	constructor.BindFunc("dsu_show_image", [](Rml::Variant& value) { value = newGame || !gamesError.empty(); });
 
-	constructor.BindFunc("dsu_step", [](Rml::Variant& value)
-	                     { value = uploadStatus.step; });
+	constructor.BindFunc("dsu_step", [](Rml::Variant& value) { value = uploadStatus.step; });
 
-	constructor.BindFunc("dsu_message", [](Rml::Variant& value)
-	                     { value = uploadStatus.message; });
+	constructor.BindFunc("dsu_message", [](Rml::Variant& value) { value = uploadStatus.message; });
 
-	constructor.BindFunc("dsu_pr_url", [](Rml::Variant& value)
-	                     { value = uploadStatus.pullRequestUrl; });
+	constructor.BindFunc("dsu_pr_url", [](Rml::Variant& value) { value = uploadStatus.pullRequestUrl; });
 
-	constructor.BindFunc("dsu_failed", [](Rml::Variant& value)
-	                     { value = uploadStatus.failed; });
+	constructor.BindFunc("dsu_failed", [](Rml::Variant& value) { value = uploadStatus.failed; });
 
-	constructor.BindFunc("dsu_ready", [](Rml::Variant& value)
-	                     { value = Session::HasDump() && DumpspaceUpload::GeneratedFiles(DumpspaceDirectory()).has_value(); });
+	constructor.BindFunc("dsu_ready", [](Rml::Variant& value) { value = Session::HasDump() && DumpspaceUpload::GeneratedFiles(DumpspaceDirectory()).has_value(); });
 
 	constructor.BindEventCallback("dsu", &UploadAction);
 }

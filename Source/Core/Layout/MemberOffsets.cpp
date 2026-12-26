@@ -5,9 +5,7 @@ namespace
 	constexpr int pointerSize = RecordBuilder::pointerSize;
 	constexpr int arraySize = RecordBuilder::arraySize;
 
-	PropertyOffsets ComputePropertyOffsets(
-	    const RecordSize& base, const CompilerAbi abi, const int nameSize, const EngineVersion version,
-	    const bool fieldBased, const EngineFeatures& features)
+	PropertyOffsets ComputePropertyOffsets(const RecordSize& base, const CompilerAbi abi, const int nameSize, const EngineVersion version, const bool fieldBased, const EngineFeatures& features)
 	{
 		PropertyOffsets offsets;
 		offsets.sizeFieldBytes = features.shortPropertySizes ? 2 : 4;
@@ -74,9 +72,7 @@ namespace
 		return builder.Finish();
 	}
 
-	PropertyFamilyOffsets ComputePropertyFamily(
-	    const RecordSize& base, const CompilerAbi abi, const int nameSize, const EngineVersion version,
-	    const bool fieldBased, const EngineFeatures& features)
+	PropertyFamilyOffsets ComputePropertyFamily(const RecordSize& base, const CompilerAbi abi, const int nameSize, const EngineVersion version, const bool fieldBased, const EngineFeatures& features)
 	{
 		PropertyFamilyOffsets family;
 		family.property = ComputePropertyOffsets(base, abi, nameSize, version, fieldBased, features);
@@ -120,18 +116,15 @@ namespace
 
 		family.arrayProperty.record = arrayProperty.Finish();
 
-		family.mapProperty.record =
-		    PointerPair(property, abi, family.mapProperty.keyProperty, family.mapProperty.valueProperty);
+		family.mapProperty.record = PointerPair(property, abi, family.mapProperty.keyProperty, family.mapProperty.valueProperty);
 
 		family.setProperty.record = SinglePointer(property, abi, family.setProperty.elementProperty);
 
 		family.delegateProperty.record = SinglePointer(property, abi, family.delegateProperty.signatureFunction);
 
-		family.multicastDelegateProperty.record =
-		    SinglePointer(property, abi, family.multicastDelegateProperty.signatureFunction);
+		family.multicastDelegateProperty.record = SinglePointer(property, abi, family.multicastDelegateProperty.signatureFunction);
 
-		family.enumProperty.record =
-		    PointerPair(property, abi, family.enumProperty.underlyingProperty, family.enumProperty.enumObject);
+		family.enumProperty.record = PointerPair(property, abi, family.enumProperty.underlyingProperty, family.enumProperty.enumObject);
 
 		if (fieldBased)
 			family.fieldPathProperty.record = SinglePointer(property, abi, family.fieldPathProperty.propertyClass);
@@ -139,12 +132,9 @@ namespace
 		return family;
 	}
 
-	void VisitPropertyFamily(
-	    const std::string_view prefix, PropertyFamilyOffsets& family,
-	    const std::function<void(std::string_view, std::string_view, int&)>& visit)
+	void VisitPropertyFamily(const std::string_view prefix, PropertyFamilyOffsets& family, const std::function<void(std::string_view, std::string_view, int&)>& visit)
 	{
-		const auto className = [prefix](const char* name)
-		{ return std::string(prefix) + name; };
+		const auto className = [prefix](const char* name) { return std::string(prefix) + name; };
 
 		const auto property = className("Property");
 		visit(property, "ArrayDim", family.property.arrayDim);
@@ -176,9 +166,7 @@ namespace
 		visit(className("SetProperty"), "ElementProp", family.setProperty.elementProperty);
 		visit(className("DelegateProperty"), "SignatureFunction", family.delegateProperty.signatureFunction);
 
-		visit(
-		    className("MulticastDelegateProperty"), "SignatureFunction",
-		    family.multicastDelegateProperty.signatureFunction);
+		visit(className("MulticastDelegateProperty"), "SignatureFunction", family.multicastDelegateProperty.signatureFunction);
 
 		const auto enumProperty = className("EnumProperty");
 		visit(enumProperty, "UnderlyingProp", family.enumProperty.underlyingProperty);
@@ -553,19 +541,16 @@ std::vector<std::string> MemberOffsets::ApplyOverrides(const std::map<std::strin
 	{
 		bool applied = false;
 
-		ForEach(
-		    [&](const std::string_view className, const std::string_view memberName, int& offset)
-		    {
-			    const bool matches = memberPath.size() == className.size() + 1 + memberName.size() &&
-				                     memberPath.starts_with(className) && memberPath[className.size()] == '.' &&
-				                     memberPath.ends_with(memberName);
+		ForEach([&](const std::string_view className, const std::string_view memberName, int& offset)
+		{
+			const bool matches = memberPath.size() == className.size() + 1 + memberName.size() && memberPath.starts_with(className) && memberPath[className.size()] == '.' && memberPath.ends_with(memberName);
 
-			    if (!matches)
-				    return;
+			if (!matches)
+				return;
 
-			    offset = value;
-			    applied = true;
-		    });
+			offset = value;
+			applied = true;
+		});
 
 		if (!applied)
 			unknownNames.push_back(memberPath);

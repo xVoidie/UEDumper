@@ -54,8 +54,7 @@ namespace
 			if (position == std::string::npos)
 				return;
 
-			const size_t rank = lowerName == lowerQuery ? 0 : position == 0 ? 1
-			                                                                : 2;
+			const size_t rank = lowerName == lowerQuery ? 0 : position == 0 ? 1 : 2;
 
 			candidates.push_back({ &name, kind, position, rank * 1000 + name.size() });
 		};
@@ -85,13 +84,13 @@ namespace
 			const auto& name = *candidate.name;
 
 			results.push_back({
-			    .id = name,
-			    .kind = candidate.kind,
-			    .before = name.substr(0, candidate.position),
-			    .match = name.substr(candidate.position, matchLength),
-			    .after = name.substr(candidate.position + matchLength),
-			    .where = Workspace::PackageOf(name)->name,
-			    .selected = static_cast<int>(index) == selectedIndex,
+				.id = name,
+				.kind = candidate.kind,
+				.before = name.substr(0, candidate.position),
+				.match = name.substr(candidate.position, matchLength),
+				.after = name.substr(candidate.position + matchLength),
+				.where = Workspace::PackageOf(name)->name,
+				.selected = static_cast<int>(index) == selectedIndex,
 			});
 		}
 	}
@@ -128,15 +127,13 @@ void Palette::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("palette_query", &query);
 	constructor.Bind("palette_results", &results);
 
-	constructor.BindFunc(
-	    "palette_hint",
-	    [](Rml::Variant& value)
-	    {
-		    if (!Rml::StringUtilities::StripWhitespace(query).empty())
-			    value = Rml::String("No objects match.");
-		    else
-			    value = "Type to search " + Workspace::FormatCount(static_cast<int64_t>(Workspace::ObjectCount())) + " classes, structs, enums and functions.";
-	    });
+	constructor.BindFunc("palette_hint", [](Rml::Variant& value)
+	{
+		if (!Rml::StringUtilities::StripWhitespace(query).empty())
+			value = Rml::String("No objects match.");
+		else
+			value = "Type to search " + Workspace::FormatCount(static_cast<int64_t>(Workspace::ObjectCount())) + " classes, structs, enums and functions.";
+	});
 
 	constructor.BindEventCallback("palette_open", &PaletteOpen);
 }

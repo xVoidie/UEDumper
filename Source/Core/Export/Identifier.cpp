@@ -1705,9 +1705,7 @@ namespace Identifier
 
 	std::string EnumValue(const std::string_view type, const int64_t value)
 	{
-		const int bits = type.ends_with("8_t") ? 8 : type.ends_with("16_t") ? 16
-		                                         : type.ends_with("32_t")   ? 32
-		                                                                    : 64;
+		const int bits = type.ends_with("8_t") ? 8 : type.ends_with("16_t") ? 16 : type.ends_with("32_t") ? 32 : 64;
 		const int unusedBits = 64 - bits;
 
 		if (type.starts_with("u"))

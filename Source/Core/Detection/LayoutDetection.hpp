@@ -10,6 +10,5 @@
 
 namespace LayoutDetection
 {
-	std::expected<std::string, std::string> Run(const Process& process, uint64_t gNames, uint64_t gObjects, EngineConfig& config,
-	                                            const Decryption* decryption = nullptr);
+	std::expected<std::string, std::string> Run(const Process& process, uint64_t gNames, uint64_t gObjects, EngineConfig& config, const Decryption* decryption = nullptr);
 }

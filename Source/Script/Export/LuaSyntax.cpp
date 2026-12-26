@@ -498,10 +498,7 @@ namespace LuaSyntax
 				return Take().text;
 			}
 
-			[[nodiscard]] bool BlockEnds() const
-			{
-				return Current().kind == TokenKind::End || Is("end") || Is("else") || Is("elseif") || Is("until");
-			}
+			[[nodiscard]] bool BlockEnds() const { return Current().kind == TokenKind::End || Is("end") || Is("else") || Is("elseif") || Is("until"); }
 
 			std::vector<std::string> AnnotationsBefore(const int line) const
 			{

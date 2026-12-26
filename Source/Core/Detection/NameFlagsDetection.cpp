@@ -60,8 +60,7 @@ void NameFlagsDetection::DetectNameFlags(const Process& process, const std::vect
 	{
 		casePreserving = secondIsDisplayIndex;
 
-		Logger::Log(LogLevel::Info, "DETECTION", "UObject::Outer doesn't follow the name (%d and %d of %d objects); the FName size comes from its second field", outerAfterEightBytes,
-		            outerAfterSixteenBytes, sampleCount);
+		Logger::Log(LogLevel::Info, "DETECTION", "UObject::Outer doesn't follow the name (%d and %d of %d objects); the FName size comes from its second field", outerAfterEightBytes, outerAfterSixteenBytes, sampleCount);
 	}
 	else if (outerAfterSixteenBytes > outerAfterEightBytes)
 	{

@@ -7,10 +7,7 @@ class UFunction : public UStruct
 public:
 	using UStruct::UStruct;
 
-	[[nodiscard]] uint32_t FunctionFlags() const
-	{
-		return ReadMember<uint32_t>(engine->Offsets().function.functionFlags);
-	}
+	[[nodiscard]] uint32_t FunctionFlags() const { return ReadMember<uint32_t>(engine->Offsets().function.functionFlags); }
 
 	[[nodiscard]] uint16_t ParmsSize() const { return ReadMember<uint16_t>(engine->Offsets().function.parmsSize); }
 

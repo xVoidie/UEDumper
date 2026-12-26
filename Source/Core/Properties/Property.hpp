@@ -17,9 +17,7 @@ class Property
 public:
 	Property() = default;
 
-	Property(Engine* engine, const uint64_t address, const PropertyFamily family) : engine(engine), address(address), family(family)
-	{
-	}
+	Property(Engine* engine, const uint64_t address, const PropertyFamily family) : engine(engine), address(address), family(family) {}
 
 	[[nodiscard]] uint64_t Address() const { return address; }
 
@@ -50,10 +48,7 @@ public:
 	}
 
 protected:
-	[[nodiscard]] const PropertyFamilyOffsets& Offsets() const
-	{
-		return family == PropertyFamily::FFieldBased ? engine->Offsets().fProperties : engine->Offsets().uProperties;
-	}
+	[[nodiscard]] const PropertyFamilyOffsets& Offsets() const { return family == PropertyFamily::FFieldBased ? engine->Offsets().fProperties : engine->Offsets().uProperties; }
 
 	template <typename T>
 	[[nodiscard]] T ReadMember(const int& offset) const

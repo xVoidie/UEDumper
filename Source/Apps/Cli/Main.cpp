@@ -321,9 +321,8 @@ download-config:
 			{
 				options.saveProject = false;
 			}
-			else if (argument == "--process" || argument == "--project" || argument == "--filter" || argument == "--config" ||
-			         argument == "--output" || argument == "--engine-version" || argument == "--script" || argument == "--game" || argument == "--platform" ||
-			         argument == "--executable" || argument == "--memory-provider" || argument == "--reference")
+			else if (argument == "--process" || argument == "--project" || argument == "--filter" || argument == "--config" || argument == "--output" || argument == "--engine-version" || argument == "--script" || argument == "--game" ||
+					 argument == "--platform" || argument == "--executable" || argument == "--memory-provider" || argument == "--reference")
 			{
 				const auto value = nextValue();
 				if (!value)
@@ -398,9 +397,8 @@ download-config:
 		return std::format("{:.1f}s", elapsed.count());
 	}
 
-	bool WriteOutputs(
-	    const Outputs& outputs, const Reflection::Database& database, const EngineConfig& config,
-	    const std::unordered_map<uint32_t, std::string>& names, const std::filesystem::path& directory, const ExportOptions& exportOptions, Engine* engine)
+	bool WriteOutputs(const Outputs& outputs, const Reflection::Database& database, const EngineConfig& config, const std::unordered_map<uint32_t, std::string>& names, const std::filesystem::path& directory,
+		const ExportOptions& exportOptions, Engine* engine)
 	{
 		DumpProgress progress;
 
@@ -418,57 +416,54 @@ download-config:
 			return true;
 		};
 
-		if (outputs.sdk && !run("SDK", directory / SdkGenerator::OutputFolderName(FeatureFlags::Sdk::Stable), [&]
-		                        { return SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::Stable, {}, exportOptions, progress); }))
+		if (outputs.sdk && !run("SDK", directory / SdkGenerator::OutputFolderName(FeatureFlags::Sdk::Stable), [&] { return SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::Stable, {}, exportOptions, progress); }))
 			return false;
 
 		if (outputs.internalSdk && !run("internal SDK", directory / SdkGenerator::OutputFolderName(FeatureFlags::Sdk::ExperimentalInternal), [&]
-		                                {
-			                                const auto runtimeTarget = ExportTargets::InternalSdk(config, engine, ExecutableDirectory() / "Configs");
+		{
+			const auto runtimeTarget = ExportTargets::InternalSdk(config, engine, ExecutableDirectory() / "Configs");
 
-			                                if (!runtimeTarget)
-			                                {
-				                                std::fprintf(stderr, "%s\n", runtimeTarget.error().c_str());
-				                                return false;
-			                                }
+			if (!runtimeTarget)
+			{
+				std::fprintf(stderr, "%s\n", runtimeTarget.error().c_str());
+				return false;
+			}
 
-			                                if (runtimeTarget->processEventIndex < 0)
-				                                std::fprintf(stderr, "Warning: the ProcessEvent index is unknown, generated functions won't run. Set Engine.ProcessEventIndex in the config.\n");
+			if (runtimeTarget->processEventIndex < 0)
+				std::fprintf(stderr, "Warning: the ProcessEvent index is unknown, generated functions won't run. Set Engine.ProcessEventIndex in the config.\n");
 
-			                                return SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::ExperimentalInternal, *runtimeTarget, exportOptions, progress); }))
+			return SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::ExperimentalInternal, *runtimeTarget, exportOptions, progress);
+		}))
 			return false;
 
 		if (outputs.mdk && !run("MDK", directory / "MDK", [&]
-		                        {
-			                        const auto testTarget = ExportTargets::Mdk(config, engine ? &engine->GetProcess() : nullptr, ExecutableDirectory() / "Configs");
+		{
+			const auto testTarget = ExportTargets::Mdk(config, engine ? &engine->GetProcess() : nullptr, ExecutableDirectory() / "Configs");
 
-			                        if (!testTarget)
-			                        {
-				                        std::fprintf(stderr, "%s\n", testTarget.error().c_str());
-				                        return false;
-			                        }
+			if (!testTarget)
+			{
+				std::fprintf(stderr, "%s\n", testTarget.error().c_str());
+				return false;
+			}
 
-			                        return MdkGenerator::Generate(database, config, directory, *testTarget, exportOptions, progress); }))
+			return MdkGenerator::Generate(database, config, directory, *testTarget, exportOptions, progress);
+		}))
 			return false;
 
-		if (outputs.dumpspace && !run("Dumpspace files", directory, [&]
-		                              { return DumpspaceGenerator::Generate(database, config, directory, DecryptionScript::ResolvePath(config.decryptionScript, ExecutableDirectory() / "Configs"), progress); }))
+		if (outputs.dumpspace &&
+			!run("Dumpspace files", directory, [&] { return DumpspaceGenerator::Generate(database, config, directory, DecryptionScript::ResolvePath(config.decryptionScript, ExecutableDirectory() / "Configs"), progress); }))
 			return false;
 
-		if (outputs.names && !run("FName dump", directory, [&]
-		                          { return NameDump::Generate(names, directory, progress); }))
+		if (outputs.names && !run("FName dump", directory, [&] { return NameDump::Generate(names, directory, progress); }))
 			return false;
 
-		if (outputs.idaMappings && !run("IDA mappings", IdaMappingGenerator::OutputPath(directory), [&]
-		                                { return IdaMappingGenerator::Generate(database, config, engine, directory, progress); }))
+		if (outputs.idaMappings && !run("IDA mappings", IdaMappingGenerator::OutputPath(directory), [&] { return IdaMappingGenerator::Generate(database, config, engine, directory, progress); }))
 			return false;
 
-		if (outputs.objects && engine && !run("GObjects dump", directory, [&]
-		                                      { return ObjectDump::Generate(*engine, directory, progress); }))
+		if (outputs.objects && engine && !run("GObjects dump", directory, [&] { return ObjectDump::Generate(*engine, directory, progress); }))
 			return false;
 
-		if (outputs.vtables && engine && !run("vtable dump", directory, [&]
-		                                      { return VTableDump::Generate(*engine, directory, progress); }))
+		if (outputs.vtables && engine && !run("vtable dump", directory, [&] { return VTableDump::Generate(*engine, directory, progress); }))
 			return false;
 
 		return true;
@@ -609,8 +604,7 @@ download-config:
 	{
 		const auto engineStart = std::chrono::steady_clock::now();
 
-		auto decryption = DecryptionScript::Load(config, ExecutableDirectory() / "Configs", [&process]()
-		                                         { return &process; });
+		auto decryption = DecryptionScript::Load(config, ExecutableDirectory() / "Configs", [&process]() { return &process; });
 		if (!decryption)
 		{
 			std::fprintf(stderr, "%s\n", decryption.error().c_str());
@@ -802,9 +796,7 @@ download-config:
 
 		const Process& attachedProcess = *process;
 
-		ScriptEngine scriptEngine([&attachedProcess]() -> const Process*
-		                          { return &attachedProcess; }, [&engine, &database]()
-		                          { return ScriptEngine::GameContext{ engine.get(), &database, 1 }; });
+		ScriptEngine scriptEngine([&attachedProcess]() -> const Process* { return &attachedProcess; }, [&engine, &database]() { return ScriptEngine::GameContext{ engine.get(), &database, 1 }; });
 		scriptEngine.SetTimeLimit(std::chrono::hours(24));
 
 		const auto result = scriptEngine.Run(*code, options.scriptPath.filename().string());
@@ -915,8 +907,7 @@ download-config:
 		if (!config)
 			return exitFailure;
 
-		auto decryption = DecryptionScript::Load(*config, ExecutableDirectory() / "Configs", [&process]()
-		                                         { return &*process; });
+		auto decryption = DecryptionScript::Load(*config, ExecutableDirectory() / "Configs", [&process]() { return &*process; });
 		if (!decryption)
 		{
 			std::fprintf(stderr, "%s\n", decryption.error().c_str());
@@ -934,8 +925,7 @@ download-config:
 			const uint64_t configuredRva = Engine::ResolveRva(*config, &*process, found.name);
 			const bool matches = configuredRva == found.rva && TextHelpers::EqualsIgnoreCase(configuredModule, found.module);
 
-			const std::string comparison = matches ? "matches the config" : configuredRva ? std::format("the config has {}", TextHelpers::OffsetText(configuredModule, configuredRva))
-			                                                                              : "not in the config";
+			const std::string comparison = matches ? "matches the config" : configuredRva ? std::format("the config has {}", TextHelpers::OffsetText(configuredModule, configuredRva)) : "not in the config";
 
 			std::printf("%-25s %-12s %s; %s\n", found.name.c_str(), TextHelpers::OffsetText(found.module, found.rva).c_str(), found.method.c_str(), comparison.c_str());
 		}
@@ -946,9 +936,7 @@ download-config:
 		for (const auto& [memberPath, value] : search.memberOffsets)
 		{
 			const auto pinned = config->memberOffsetOverrides.find(memberPath);
-			const std::string comparison = pinned == config->memberOffsetOverrides.end() ? "not pinned in the config"
-			                               : pinned->second == value                     ? "matches the config"
-			                                                                             : std::format("the config has 0x{:X}", pinned->second);
+			const std::string comparison = pinned == config->memberOffsetOverrides.end() ? "not pinned in the config" : pinned->second == value ? "matches the config" : std::format("the config has 0x{:X}", pinned->second);
 
 			std::printf("%-45s 0x%-8X %s\n", memberPath.c_str(), value, comparison.c_str());
 		}
@@ -1058,8 +1046,7 @@ download-config:
 			return exitFailure;
 		}
 
-		std::printf("Saved the Dumpspace config of %s (%s) as %s%s\n", entry->gameName.c_str(), entry->platform.c_str(), installed->string().c_str(),
-		            files->decryption.empty() ? "" : ", with its decryption script");
+		std::printf("Saved the Dumpspace config of %s (%s) as %s%s\n", entry->gameName.c_str(), entry->platform.c_str(), installed->string().c_str(), files->decryption.empty() ? "" : ", with its decryption script");
 
 		return exitSuccess;
 	}

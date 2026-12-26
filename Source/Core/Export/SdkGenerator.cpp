@@ -201,15 +201,14 @@ namespace SdkGenerator
 
 			const auto* base = structure.supers.front();
 
-			return std::ranges::any_of(structure.definedMembers, [base](const Reflection::Member& member)
-			                           { return member.offset == 0 && member.type.info && DerivesFrom(member.type.info->structure, base); });
+			return std::ranges::any_of(structure.definedMembers, [base](const Reflection::Member& member) { return member.offset == 0 && member.type.info && DerivesFrom(member.type.info->structure, base); });
 		}
 
 		class PackageWriter
 		{
 		public:
 			PackageWriter(const Reflection::Database& database, const int featureFlags, const ExportOptions& options, const std::unordered_map<std::string, std::string>& originalPackageToMerged)
-			    : featureFlags(featureFlags), options(options), originalPackageToMerged(originalPackageToMerged), unknownTypes(database.UnknownTypes().begin(), database.UnknownTypes().end())
+				: featureFlags(featureFlags), options(options), originalPackageToMerged(originalPackageToMerged), unknownTypes(database.UnknownTypes().begin(), database.UnknownTypes().end())
 			{
 			}
 
@@ -240,8 +239,7 @@ namespace SdkGenerator
 				}
 
 				stream << "\n";
-				stream << "#pragma pack(push, 0x1)\n"
-				       << std::endl;
+				stream << "#pragma pack(push, 0x1)\n" << std::endl;
 
 				if (featureFlags & FeatureFlags::Sdk::ForwardDeclarations)
 				{
@@ -273,8 +271,7 @@ namespace SdkGenerator
 				else
 					WriteStructs(stream, package.combinedStructsAndClasses);
 
-				stream << "#pragma pack(pop)\n\n"
-				       << std::endl;
+				stream << "#pragma pack(pop)\n\n" << std::endl;
 
 				if (options.sizeAsserts)
 					WriteObjectSizeAsserts(stream, package.combinedStructsAndClasses);
@@ -684,8 +681,7 @@ namespace SdkGenerator
 		public:
 			[[nodiscard]] bool HasCallableCode(const Reflection::Package& package) const
 			{
-				return std::ranges::any_of(package.combinedStructsAndClasses, [this](const Reflection::Struct* structure)
-				                           { return classPlans.contains(structure); });
+				return std::ranges::any_of(package.combinedStructsAndClasses, [this](const Reflection::Struct* structure) { return classPlans.contains(structure); });
 			}
 
 			void WriteParameters(std::ostream& stream, const Reflection::Package& package) const
@@ -909,7 +905,9 @@ namespace SdkGenerator
 						stream << (structure->isClass ? "/// Class " : "/// Struct ") << structure->fullName << std::endl;
 
 						const std::string alignment = structure->minAlignment > 0 ? std::to_string(structure->minAlignment) : "n/a";
-						stream << "/// " << std::format("Size: 0x{:04X} ({} bytes) (0x{:06X} - 0x{:06X}) align {} MaxSize: 0x{:04X}", structure->size, structure->size, structure->InheritedSize(), structure->size, alignment, structure->maxSize) << std::endl;
+						stream << "/// "
+							   << std::format("Size: 0x{:04X} ({} bytes) (0x{:06X} - 0x{:06X}) align {} MaxSize: 0x{:04X}", structure->size, structure->size, structure->InheritedSize(), structure->size, alignment, structure->maxSize)
+							   << std::endl;
 					}
 
 					stream << (structure->isClass ? "class " : "struct ") << structName;
@@ -996,7 +994,8 @@ namespace SdkGenerator
 					if (structure->size == 1 && structure->maxSize == 0)
 						actualSize = 1;
 
-					stream << std::format("static_assert(sizeof({}) == 0x{:04X}); // {} bytes (0x{:06X} - 0x{:06X})", Identifier::Sanitize(structure->cppName), actualSize, structure->maxSize, structure->InheritedSize(), actualSize) << std::endl;
+					stream << std::format("static_assert(sizeof({}) == 0x{:04X}); // {} bytes (0x{:06X} - 0x{:06X})", Identifier::Sanitize(structure->cppName), actualSize, structure->maxSize, structure->InheritedSize(), actualSize)
+						   << std::endl;
 				}
 			}
 
@@ -1110,8 +1109,7 @@ namespace SdkGenerator
 			const auto& objectArray = config.objectArray;
 			const auto& namePool = config.namePool;
 
-			const auto boolText = [](const bool value)
-			{ return value ? "true" : "false"; };
+			const auto boolText = [](const bool value) { return value ? "true" : "false"; };
 
 			constexpr std::array poolKindNames{ "Pool", "LegacyFlat", "LegacyChunked", "LegacyChunkTable" };
 
@@ -1220,7 +1218,8 @@ namespace SdkGenerator
 		return runtimeTarget;
 	}
 
-	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const int featureFlags, const RuntimeTarget& runtimeTarget, const ExportOptions& options, DumpProgress& progress)
+	bool Generate(
+		const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const int featureFlags, const RuntimeTarget& runtimeTarget, const ExportOptions& options, DumpProgress& progress)
 	{
 		Logger::Log(LogLevel::Info, "SDK GEN", "Baking SDK...");
 
@@ -1232,7 +1231,8 @@ namespace SdkGenerator
 
 		const bool isInternal = featureFlags & FeatureFlags::Sdk::FunctionBodies;
 
-		if (isInternal && (!ExportHelpers::WriteTemplate(sdkRoot, SdkTemplate::Files(), "SDK GEN") || !WriteOffsets(packageDirectory / "Offsets.h", config, runtimeTarget) || !WriteDecryption(packageDirectory / "Decryption.h", config, runtimeTarget)))
+		if (isInternal &&
+			(!ExportHelpers::WriteTemplate(sdkRoot, SdkTemplate::Files(), "SDK GEN") || !WriteOffsets(packageDirectory / "Offsets.h", config, runtimeTarget) || !WriteDecryption(packageDirectory / "Decryption.h", config, runtimeTarget)))
 			return false;
 
 		std::ofstream masterHeader(sdkRoot / "SDK.h");
@@ -1245,8 +1245,7 @@ namespace SdkGenerator
 		masterHeader << MasterHeaderPreamble;
 
 		if (isInternal)
-			masterHeader << "#include \"SDK/Offsets.h\"\n"
-			             << std::endl;
+			masterHeader << "#include \"SDK/Offsets.h\"\n" << std::endl;
 
 		std::vector<PackageSorter::MergedPackage> mergedPackages;
 		const auto sortedPackages = PackageSorter::Sort(database, mergedPackages, progress);

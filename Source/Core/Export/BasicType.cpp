@@ -72,7 +72,7 @@ namespace BasicType
 		DefinedStruct definedStruct;
 		definedStruct.name = "TArray";
 		definedStruct.definition =
-		    R"(
+			R"(
 template <class T = char>
 struct TArray
 {
@@ -143,7 +143,7 @@ public:
 
 		definedStruct.name = "FString";
 		definedStruct.definition =
-		    R"(
+			R"(
 #ifdef _WIN32
 using FStringChar = wchar_t;
 #else
@@ -225,7 +225,7 @@ struct FString : public TArray<FStringChar>
 
 		definedStruct.name = "FName";
 		definedStruct.definition =
-		    R"(
+			R"(
 typedef uint32_t FNameEntryId;
 
 struct FName
@@ -248,8 +248,7 @@ struct FName
 )" },
 		};
 
-		std::erase_if(nameFields, [](const auto& nameField)
-		              { return nameField.first < 0; });
+		std::erase_if(nameFields, [](const auto& nameField) { return nameField.first < 0; });
 
 		std::ranges::sort(nameFields);
 
@@ -259,13 +258,13 @@ struct FName
 		if (withRuntime)
 		{
 			definedStruct.definition +=
-			    R"(
+				R"(
     std::string ToString() const;
 )";
 		}
 
 		definedStruct.definition +=
-		    R"(
+			R"(
 };
 )";
 
@@ -273,7 +272,7 @@ struct FName
 
 		definedStruct.name = "FScriptInterface";
 		definedStruct.definition =
-		    R"(
+			R"(
 class FScriptInterface
 {
 private:
@@ -302,7 +301,7 @@ public:
 
 		definedStruct.name = "TScriptInterface";
 		definedStruct.definition =
-		    R"(
+			R"(
 template<class InterfaceType>
 class TScriptInterface : public FScriptInterface
 {
@@ -328,7 +327,7 @@ public:
 
 		definedStruct.name = "TEnumAsByte";
 		definedStruct.definition =
-		    R"(
+			R"(
 template<class TEnum>
 class TEnumAsByte
 {
@@ -371,7 +370,7 @@ private:
 
 		definedStruct.name = "FWeakObjectPtr";
 		definedStruct.definition =
-		    R"(
+			R"(
 class FWeakObjectPtr
 {
 public:
@@ -384,7 +383,7 @@ public:
 
 		definedStruct.name = "TWeakObjectPtr";
 		definedStruct.definition =
-		    R"(
+			R"(
 template<typename UEType>
 class TWeakObjectPtr : public FWeakObjectPtr
 {
@@ -396,7 +395,7 @@ public:
 
 		definedStruct.name = "TPersistentObjectPtr";
 		definedStruct.definition =
-		    R"(
+			R"(
 template<typename TObjectID>
 class TPersistentObjectPtr
 {
@@ -411,7 +410,7 @@ public:
 
 		definedStruct.name = "FUniqueObjectGuid";
 		definedStruct.definition =
-		    R"(
+			R"(
 class FUniqueObjectGuid final
 {
 public:
@@ -426,7 +425,7 @@ public:
 
 		definedStruct.name = "TLazyObjectPtr";
 		definedStruct.definition = lazyObjectPtrSize == untaggedLazyObjectPtrSize ?
-		                                                                          R"(
+																				  R"(
 template<typename UEType>
 class TLazyObjectPtr
 {
@@ -435,8 +434,8 @@ public:
 	FUniqueObjectGuid ObjectID;
 };
 )"
-		                                                                          :
-		                                                                          R"(
+																				  :
+																				  R"(
 template<typename UEType>
 class TLazyObjectPtr : public TPersistentObjectPtr<FUniqueObjectGuid>
 {
@@ -448,15 +447,15 @@ public:
 
 		definedStruct.name = "FSoftObjectPath_";
 		definedStruct.definition = softObjectPtrSize == stringSoftObjectPtrSize ?
-		                                                                        R"(
+																				R"(
 struct FSoftObjectPath_
 {
 public:
 	FString AssetLongPathname;
 };
 )"
-		                                                                        :
-		                                                                        R"(
+																				:
+																				R"(
 struct FSoftObjectPath_
 {
 public:
@@ -469,7 +468,7 @@ public:
 
 		definedStruct.name = "FSoftObjectPtr";
 		definedStruct.definition =
-		    R"(
+			R"(
 class FSoftObjectPtr : public TPersistentObjectPtr<FSoftObjectPath_>
 {
 };
@@ -479,7 +478,7 @@ class FSoftObjectPtr : public TPersistentObjectPtr<FSoftObjectPath_>
 
 		definedStruct.name = "TSoftObjectPtr";
 		definedStruct.definition =
-		    R"(
+			R"(
 template<typename UEType>
 class TSoftObjectPtr : public FSoftObjectPtr
 {
@@ -491,7 +490,7 @@ public:
 
 		definedStruct.name = "TSoftClassPtr";
 		definedStruct.definition =
-		    R"(
+			R"(
 template<typename UEType>
 class TSoftClassPtr : public FSoftObjectPtr
 {
@@ -503,7 +502,7 @@ public:
 
 		definedStruct.name = "TPair";
 		definedStruct.definition =
-		    R"(
+			R"(
 template <typename KeyType, typename ValueType>
 class TPair
 {
@@ -517,7 +516,7 @@ public:
 
 		definedStruct.name = "TUniquePtr";
 		definedStruct.definition =
-		    R"(
+			R"(
 template <typename PtrType>
 class TUniquePtr
 {
@@ -530,7 +529,7 @@ public:
 
 		definedStruct.name = "FScriptMulticastDelegate";
 		definedStruct.definition =
-		    R"(
+			R"(
 struct FScriptMulticastDelegate
 {
     char UnknownData[16];
@@ -542,7 +541,7 @@ struct FScriptMulticastDelegate
 
 		definedStruct.name = "FTextData";
 		definedStruct.definition =
-		    R"(
+			R"(
 class FTextData {
 public:
     char pad_0x0000[0x28];  //0x0000
@@ -564,9 +563,9 @@ struct FText
     char UnknownData[0x{:X}];
 }};
 )",
-		                                                                        textSize - textDataPointerSize)
-		                                                          :
-		                                                          R"(
+																		textSize - textDataPointerSize)
+																  :
+																  R"(
 struct FText
 {
     FTextData* Data;
@@ -577,7 +576,7 @@ struct FText
 
 		definedStruct.name = "TSetElement";
 		definedStruct.definition =
-		    R"(
+			R"(
 template<typename ElementType>
 class TSetElement
 {
@@ -598,8 +597,8 @@ public:
 	TArray<TPair<Key, Value>>                                  Data;                                                    // 0x0000(0x0010)
 };
 )"
-		                                             :
-		                                             R"(
+													 :
+													 R"(
 template<typename Key, typename Value>
 class TMap
 {
@@ -630,8 +629,8 @@ public:
 	TArray<ElementType>                                        Data;                                                    // 0x0000(0x0010)
 };
 )"
-		                                             :
-		                                             R"(
+													 :
+													 R"(
 template<typename ElementType>
 class TSet
 {
@@ -645,7 +644,7 @@ private:
 
 		definedStruct.name = "FDelegateProperty";
 		definedStruct.definition =
-		    R"(
+			R"(
 struct FDelegateProperty
 {
     FWeakObjectPtr Object;
@@ -656,7 +655,7 @@ struct FDelegateProperty
 
 		definedStruct.name = "FMulticastInlineDelegate";
 		definedStruct.definition =
-		    R"(
+			R"(
 struct FMulticastInlineDelegate
 {
     TArray<FDelegateProperty> InvocationList;
@@ -666,7 +665,7 @@ struct FMulticastInlineDelegate
 
 		definedStruct.name = "TDelegate";
 		definedStruct.definition =
-		    R"(
+			R"(
 template<typename FunctionSignature>
 struct TDelegate;
 
@@ -679,7 +678,7 @@ struct TDelegate<ReturnType(ParameterTypes...)> : public FDelegateProperty
 
 		definedStruct.name = "TMulticastInlineDelegate";
 		definedStruct.definition =
-		    R"(
+			R"(
 template<typename FunctionSignature>
 struct TMulticastInlineDelegate;
 
@@ -692,7 +691,7 @@ struct TMulticastInlineDelegate<ReturnType(ParameterTypes...)> : public FMultica
 
 		definedStruct.name = "FMulticastSparseDelegate";
 		definedStruct.definition =
-		    R"(
+			R"(
 struct FMulticastSparseDelegate
 {
     uint8_t UnknownData;
@@ -702,7 +701,7 @@ struct FMulticastSparseDelegate
 
 		definedStruct.name = "FFieldPath";
 		definedStruct.definition =
-		    R"(
+			R"(
 struct FFieldPath
 {
     void* ResolvedField;
@@ -714,7 +713,7 @@ struct FFieldPath
 
 		definedStruct.name = "FStructBaseChain";
 		definedStruct.definition =
-		    R"(
+			R"(
 struct FStructBaseChain
 {
     FStructBaseChain** StructBaseChainArray;
@@ -726,7 +725,7 @@ struct FStructBaseChain
 		definedStruct.name = "EObjectFlags";
 
 		definedStruct.definition =
-		    R"(
+			R"(
 enum class EObjectFlags : uint32_t
 {
 	// Do not add new flags unless they truly belong here. There are alternatives.

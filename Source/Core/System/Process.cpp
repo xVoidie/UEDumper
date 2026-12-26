@@ -234,7 +234,7 @@ const char* Process::Describe(const AttachError error)
 		return "Access denied. Run UEDumper as administrator.";
 #else
 		return "Access denied. Run UEDumper as root, grant it CAP_SYS_PTRACE (setcap cap_sys_ptrace=eip), or set "
-		       "kernel.yama.ptrace_scope to 0.";
+			   "kernel.yama.ptrace_scope to 0.";
 #endif
 	case AttachError::NoMainModule: return "Couldn't find the game's main module.";
 	}
@@ -242,9 +242,9 @@ const char* Process::Describe(const AttachError error)
 	return "Couldn't attach to the process.";
 }
 
-Process::Process(Process&& other) noexcept : processId(std::exchange(other.processId, 0)), processName(std::move(other.processName)),
-                                             mainImage(std::move(other.mainImage)), gameModules(std::move(other.gameModules)), arm64(other.arm64), handle(std::exchange(other.handle, -1)),
-                                             provider(std::move(other.provider)), readCache(other.readCache.exchange(nullptr)), readCacheDepth(other.readCacheDepth.exchange(0))
+Process::Process(Process&& other) noexcept
+	: processId(std::exchange(other.processId, 0)), processName(std::move(other.processName)), mainImage(std::move(other.mainImage)), gameModules(std::move(other.gameModules)), arm64(other.arm64), handle(std::exchange(other.handle, -1)),
+	  provider(std::move(other.provider)), readCache(other.readCache.exchange(nullptr)), readCacheDepth(other.readCacheDepth.exchange(0))
 {
 }
 

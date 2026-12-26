@@ -58,9 +58,7 @@ Live::AlignmentRule Live::AlignmentRuleOf(const PropertyKind kind)
 	}
 }
 
-Live::Layout::Layout(const Reflection::Database& database, const int nameSize) : database(database), nameSize(nameSize)
-{
-}
+Live::Layout::Layout(const Reflection::Database& database, const int nameSize) : database(database), nameSize(nameSize) {}
 
 Reflection::Struct* Live::Layout::FindStruct(const std::string& cppName) const
 {
@@ -148,8 +146,7 @@ const Reflection::Member* Live::Layout::FindMember(const Reflection::Struct* str
 
 	const auto findIn = [&memberName](const Reflection::Struct* owner) -> const Reflection::Member*
 	{
-		const auto member = std::ranges::find_if(owner->definedMembers, [&memberName](const Reflection::Member& candidate)
-		                                         { return EngineName::Equals(candidate.name, memberName); });
+		const auto member = std::ranges::find_if(owner->definedMembers, [&memberName](const Reflection::Member& candidate) { return EngineName::Equals(candidate.name, memberName); });
 		return member != owner->definedMembers.end() ? &*member : nullptr;
 	};
 
@@ -191,12 +188,8 @@ std::vector<Reflection::Member> Live::Layout::BuildStructLayout(const Reflection
 
 	std::ranges::stable_sort(reflected, {}, &Reflection::Member::offset);
 
-	const auto duplicates = std::ranges::unique(reflected,
-	                                            [](const Reflection::Member& first, const Reflection::Member& second)
-	                                            {
-		                                            return first.name == second.name && first.type.name == second.type.name && first.offset == second.offset &&
-													       first.size == second.size && first.bitOffset == second.bitOffset;
-	                                            });
+	const auto duplicates = std::ranges::unique(reflected, [](const Reflection::Member& first, const Reflection::Member& second)
+	{ return first.name == second.name && first.type.name == second.type.name && first.offset == second.offset && first.size == second.size && first.bitOffset == second.bitOffset; });
 
 	reflected.erase(duplicates.begin(), duplicates.end());
 
