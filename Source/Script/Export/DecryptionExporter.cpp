@@ -1,5 +1,6 @@
 #include "Script/Export/DecryptionExporter.hpp"
 
+#include "Core/Base/Logger.hpp"
 #include "Core/Engine/Decryption.hpp"
 #include "Core/Layout/MemberOffsets.hpp"
 #include "Script/DecryptionScript.hpp"
@@ -390,6 +391,18 @@ namespace DecryptionExporter
 			return table.kind == ExpressionKind::Name && table.text == tableName;
 		}
 
+		bool IsNameHook(const Expression& target)
+		{
+			constexpr std::array<std::string_view, 6> nameHookNames{ "GNames.Block", "GNames.Entry", "GNames.EntryAddress", "FName.Header", Decryption::characterHookName, Decryption::nameEntryHook };
+
+			if (!IsTableEntry(target, decryptTableName))
+				return false;
+
+			const auto& hookName = target.kind == ExpressionKind::Field ? target.text : target.operands.back()->text;
+
+			return std::ranges::contains(nameHookNames, hookName);
+		}
+
 		void CollectAssignedNames(const Block& block, std::set<std::string>& assignedNames)
 		{
 			for (const auto& statement : block)
@@ -426,6 +439,8 @@ namespace DecryptionExporter
 				scopes.emplace_back();
 				currentBody = &chunk;
 
+				hasNameHook = std::ranges::any_of(chunk, [](const auto& statement) { return statement->kind == StatementKind::Assign && statement->targets.size() == 1 && IsNameHook(*statement->targets.front()); });
+
 				for (const auto& statement : chunk)
 					TranslateTopLevel(*statement);
 
@@ -442,6 +457,7 @@ namespace DecryptionExporter
 			std::set<std::string> memberHookNames;
 			std::vector<std::string> fieldHooks;
 			std::set<std::string> assignedNames;
+			bool hasNameHook = false;
 			std::vector<std::unordered_map<std::string, Symbol>> scopes;
 			std::set<std::string> moduleNames;
 			std::set<std::string> functionNames;
@@ -811,6 +827,12 @@ namespace DecryptionExporter
 
 				if (statement.values.size() != 1 || statement.values.front()->kind != ExpressionKind::Function)
 					throw TranslationError(statement.line, std::format("{} has to be a function", hookName));
+
+				if (hookName == Decryption::resolveHookName && hasNameHook)
+				{
+					Logger::Log(LogLevel::Warning, "DECRYPTION", "Line %d: %s can't become C++ and is left out; the generated code reads names with the other name hooks", statement.line, hookName.c_str());
+					return;
+				}
 
 				if (hookName == Decryption::resolveHookName)
 					throw TranslationError(statement.line, std::format("{} can't become C++; decrypt names with Decrypt[\"{}\"] = function(bytes, index)", hookName, Decryption::nameEntryHook));

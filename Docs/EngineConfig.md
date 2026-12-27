@@ -174,7 +174,7 @@ When the config has a decryption script, generating the MDK or the internal SDK 
 - `Process.Base`, `Process.Read*` (integer reads), the `Bits` functions except `Pshufb`, `math.min` and `math.max`. `Log` and `print` calls are dropped.
 - Top-level constants become `constexpr`; other top-level code runs once in `MDKDecryption::Initialize()`.
 
-`GNames.Resolve` can't be translated; decrypt names with `FName.Entry` or `FName.Character` instead. The members the MDK reads (`UObject.ClassPrivate`, FName members and any other hooked member) carry their decrypt function, so `Get` returns decrypted values.
+`GNames.Resolve` can't be translated: it is left out with a warning when the script has other name hooks, and fails the MDK otherwise. Names only `GNames.Resolve` can read are then missing in the generated code. The members the MDK reads (`UObject.ClassPrivate`, FName members and any other hooked member) carry their decrypt function, so `Get` returns decrypted values.
 
 The MDK also gets `Runtime/Runtime.hpp` (`MDKRuntime`), which reads GObjects and GNames through the same hooks: `Initialize`, `ObjectCount`, `ObjectAt`, `Objects`, `ResolveName`, `NameOf`, `PathName`, `FullName`, `ClassOf`, `OuterOf`, `IsA`, `FindObject(path)`, `FindObject<T>(path)`, `FindObjectsOfClass`, `FindEngine` and `FindWorld`. `FindEngine` uses GEngine when it is set, and otherwise returns the first live `Engine` object. `FindWorld` uses GWorld when it is set, and otherwise searches GObjects for a `World` whose `LevelCollections` holds levels, for games that encrypt GWorld. The MDK test program uses it when neither `--gworld` nor `--world` is given.
 
