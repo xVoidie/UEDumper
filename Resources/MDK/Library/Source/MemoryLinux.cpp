@@ -12,6 +12,7 @@
 #include <sstream>
 #include <vector>
 
+#include <elf.h>
 #include <fcntl.h>
 #include <sys/uio.h>
 #include <unistd.h>
@@ -180,6 +181,29 @@ namespace
 		return (signature & 0xFFFF) == 0x5A4D || signature == 0x464C457F;
 	}
 
+	uint64_t ReadElfImageSize(const uint32_t processId, const uint64_t address)
+	{
+		Elf64_Ehdr header{};
+
+		if (!ReadChunk(processId, address, &header, sizeof(header)) || std::memcmp(header.e_ident, ELFMAG, SELFMAG) != 0 || header.e_ident[EI_CLASS] != ELFCLASS64)
+			return 0;
+
+		uint64_t imageSize = 0;
+
+		for (uint16_t index = 0; index < header.e_phnum; index++)
+		{
+			Elf64_Phdr segment{};
+
+			if (!ReadChunk(processId, address + header.e_phoff + index * sizeof(segment), &segment, sizeof(segment)))
+				return 0;
+
+			if (segment.p_type == PT_LOAD)
+				imageSize = std::max<uint64_t>(imageSize, segment.p_vaddr + segment.p_memsz);
+		}
+
+		return imageSize;
+	}
+
 	bool IsWineExecutableImage(const uint32_t processId, const Mapping& mapping)
 	{
 		constexpr uint32_t peSignature = 0x4550;
@@ -318,15 +342,28 @@ std::expected<MemoryPlatform::Target, Memory::AttachError> MemoryPlatform::Open(
 uint64_t MemoryPlatform::FindModuleBase(const Target& target, const std::string_view moduleName)
 {
 	const auto wantedLower = ToLower(std::string(moduleName));
-	uint64_t baseAddress = 0;
 
-	for (const auto& mapping : ReadMappings(target.processId))
+	auto mappings = ReadMappings(target.processId);
+	std::erase_if(mappings, [&wantedLower](const Mapping& mapping) { return ToLower(BaseName(mapping.path)) != wantedLower; });
+
+	if (mappings.empty())
+		return 0;
+
+	std::ranges::sort(mappings, {}, &Mapping::start);
+
+	if (std::ranges::count(mappings, uint64_t{ 0 }, &Mapping::fileOffset) < 2)
+		return mappings.front().start;
+
+	for (size_t index = 0; index + 1 < mappings.size(); index++)
 	{
-		if ((!baseAddress || mapping.start < baseAddress) && ToLower(BaseName(mapping.path)) == wantedLower)
-			baseAddress = mapping.start;
+		const auto& mapping = mappings[index];
+		const uint64_t imageSize = mapping.fileOffset == 0 ? ReadElfImageSize(target.processId, mapping.start) : 0;
+
+		if (mappings[index + 1].start < mapping.start + imageSize)
+			return mapping.start;
 	}
 
-	return baseAddress;
+	return mappings.front().start;
 }
 
 void MemoryPlatform::Close(Target& target)

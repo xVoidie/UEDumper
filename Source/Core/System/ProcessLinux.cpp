@@ -359,6 +359,58 @@ namespace
 		return (signature & 0xFFFF) == 0x5A4D || signature == 0x464C457F;
 	}
 
+	uint64_t ReadElfImageSize(const uint32_t processId, const uint64_t imageBase)
+	{
+		Elf64_Ehdr header{};
+
+		if (!ReadChunk(processId, imageBase, &header, sizeof(header)) || std::memcmp(header.e_ident, ELFMAG, SELFMAG) != 0 || header.e_ident[EI_CLASS] != ELFCLASS64)
+			return 0;
+
+		uint64_t imageSize = 0;
+
+		for (uint16_t index = 0; index < header.e_phnum; index++)
+		{
+			Elf64_Phdr segment{};
+
+			if (!ReadChunk(processId, imageBase + header.e_phoff + index * sizeof(segment), &segment, sizeof(segment)))
+				return 0;
+
+			if (segment.p_type == PT_LOAD)
+				imageSize = std::max<uint64_t>(imageSize, segment.p_vaddr + segment.p_memsz);
+		}
+
+		return imageSize;
+	}
+
+	void RemoveLibraryFileViews(const uint32_t processId, std::vector<Mapping>& mappings)
+	{
+		std::map<std::string, std::vector<Mapping>> mappingsByPath;
+
+		for (const auto& mapping : mappings)
+			mappingsByPath[mapping.path].push_back(mapping);
+
+		for (const auto& [path, pathMappings] : mappingsByPath)
+		{
+			if (std::ranges::count(pathMappings, uint64_t{ 0 }, &Mapping::fileOffset) < 2)
+				continue;
+
+			for (const auto& first : pathMappings)
+			{
+				if (first.fileOffset != 0 || !HasImageHeader(processId, first.start))
+					continue;
+
+				const uint64_t imageEnd = first.start + ReadElfImageSize(processId, first.start);
+				const auto isInside = [&](const Mapping& mapping) { return mapping.start >= first.start && mapping.start < imageEnd; };
+
+				if (std::ranges::count_if(pathMappings, isInside) < 2)
+					continue;
+
+				std::erase_if(mappings, [&](const Mapping& mapping) { return mapping.path == path && !isInside(mapping); });
+				break;
+			}
+		}
+	}
+
 	bool IsWineExecutableImage(const uint32_t processId, const Mapping& mapping)
 	{
 		constexpr uint32_t peSignature = 0x4550;
@@ -486,9 +538,11 @@ std::expected<Process, AttachError> Process::NativeAttach(const uint32_t process
 	if (!processId || !std::filesystem::exists(ProcPath(processId, "maps")))
 		return std::unexpected(AttachError::NotFound);
 
-	const auto mappings = ReadMappings(processId);
+	auto mappings = ReadMappings(processId);
 	if (mappings.empty())
 		return std::unexpected(AttachError::AccessDenied);
+
+	RemoveLibraryFileViews(processId, mappings);
 
 	uint8_t probe = 0;
 	errno = 0;
@@ -540,7 +594,10 @@ std::vector<Module> Process::NativeModules() const
 {
 	std::map<std::string, Module> modulesByPath;
 
-	for (const auto& mapping : ReadMappings(processId))
+	auto mappings = ReadMappings(processId);
+	RemoveLibraryFileViews(processId, mappings);
+
+	for (const auto& mapping : mappings)
 	{
 		auto& module = modulesByPath[mapping.path];
 
