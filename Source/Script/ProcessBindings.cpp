@@ -156,13 +156,9 @@ void ProcessBindings::Register(sol::state& lua, const ScriptEngine::ProcessProvi
 
 	processTable.set_function("FindModule", [attachedProcess](sol::this_state state, const std::string& name) -> sol::object
 	{
-		for (const auto& module : attachedProcess().Modules())
-		{
-			if (module.name == name)
-				return ModuleTable(state, module);
-		}
+		const auto module = attachedProcess().FindModule(name);
 
-		return sol::lua_nil;
+		return module ? sol::object(ModuleTable(state, *module)) : sol::object(sol::lua_nil);
 	});
 
 	BindValueAccess<uint8_t>(processTable, "U8", attachedProcess);
