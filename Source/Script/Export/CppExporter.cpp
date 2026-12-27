@@ -726,6 +726,8 @@ namespace CppExporter
 
 						initializer = type.kind == Kind::Object ? defaults[0] : type.kind == Kind::Boolean ? defaults[1] : type.kind == Kind::Integer ? defaults[2] : type.kind == Kind::Float ? defaults[3] : defaults[4];
 					}
+					else if (!declaredType)
+						initializer = WithoutParentheses(value.code);
 					else
 					{
 						auto converted = ConvertTo(value, type, statement.line, luaName);
