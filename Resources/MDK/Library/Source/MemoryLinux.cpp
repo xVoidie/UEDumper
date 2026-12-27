@@ -237,6 +237,13 @@ namespace
 		return !(characteristics & dllCharacteristic) && imageBase == mapping.start;
 	}
 
+	bool IsFileView(const uint32_t processId, const std::vector<Mapping>& mappings, const Mapping& view)
+	{
+		const uint64_t imageEnd = view.start + ReadElfImageSize(processId, view.start);
+
+		return imageEnd != view.start && std::ranges::none_of(mappings, [&](const Mapping& mapping) { return mapping.path == view.path && mapping.start > view.start && mapping.start < imageEnd; });
+	}
+
 	uint64_t FindMainModuleBase(const uint32_t processId, const std::vector<Mapping>& mappings, const std::string& processName)
 	{
 		const auto wantedLower = ToLower(processName);
@@ -245,17 +252,20 @@ namespace
 		const auto lowestImage = [&](const auto& matches)
 		{
 			uint64_t lowest = 0;
+			uint64_t lowestFileView = 0;
 
 			for (const auto& mapping : mappings)
 			{
-				if (mapping.fileOffset != 0 || !matches(mapping))
+				if (mapping.fileOffset != 0 || !matches(mapping) || !HasImageHeader(processId, mapping.start))
 					continue;
 
-				if ((!lowest || mapping.start < lowest) && HasImageHeader(processId, mapping.start))
-					lowest = mapping.start;
+				auto& candidate = IsFileView(processId, mappings, mapping) ? lowestFileView : lowest;
+
+				if (!candidate || mapping.start < candidate)
+					candidate = mapping.start;
 			}
 
-			return lowest;
+			return lowest ? lowest : lowestFileView;
 		};
 
 		const uint64_t wineImage = lowestImage([&](const Mapping& mapping)

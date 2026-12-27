@@ -83,6 +83,7 @@ namespace CppExporter
 			"case",
 			"catch",
 			"char",
+			"chosenObject",
 			"class",
 			"const",
 			"constexpr",
@@ -937,6 +938,21 @@ namespace CppExporter
 
 			std::expected<std::string, std::string> TranslateCondition(const Expression& expression)
 			{
+				if (IsLogic(expression))
+				{
+					const auto left = TranslateCondition(*expression.operands[0]);
+					if (!left)
+						return left;
+
+					const auto right = TranslateCondition(*expression.operands[1]);
+					if (!right)
+						return right;
+
+					const auto operandCode = [&](const Expression& operand, const std::string& condition) { return IsLogic(operand) && operand.text != expression.text ? std::format("({})", condition) : condition; };
+
+					return std::format("{} {} {}", operandCode(*expression.operands[0], *left), expression.text == "and" ? "&&" : "||", operandCode(*expression.operands[1], *right));
+				}
+
 				auto value = TranslateExpression(expression);
 				if (!value)
 					return std::unexpected(value.error());
@@ -1675,8 +1691,120 @@ namespace CppExporter
 				return Fail(call.line, std::format("{} has no method {} with {} arguments", TypeName(object->type), method, argumentCount));
 			}
 
+			static bool IsSimple(const std::string& code)
+			{
+				return std::ranges::all_of(code, [](const char character) { return std::isalnum(static_cast<unsigned char>(character)) || character == '_' || character == ':' || character == '.' || character == '>' || character == '-'; });
+			}
+
+			static bool IsLogic(const Expression& expression)
+			{
+				return expression.kind == ExpressionKind::Binary && (expression.text == "and" || expression.text == "or");
+			}
+
+			static bool IsAlwaysTrue(const Value& value)
+			{
+				return value.type.kind == Kind::Integer || value.type.kind == Kind::Float || value.type.kind == Kind::String;
+			}
+
+			std::expected<Type, std::string> CommonType(const Type& first, const Type& second, const int line) const
+			{
+				const bool isPlain = first.kind == Kind::Nil || first.kind == Kind::Boolean || first.kind == Kind::Integer || first.kind == Kind::Float || first.kind == Kind::String || first.kind == Kind::Object;
+
+				if (isPlain && IsAssignable(first, second))
+					return first;
+
+				if (isPlain && IsAssignable(second, first))
+					return second;
+
+				return Fail(line, std::format("this gives {} or {}, but a value in an exported script has one type; use if", TypeName(first), TypeName(second)));
+			}
+
+			Result Choose(const std::string& condition, const Value& chosen, const Value& other, const int line) const
+			{
+				const auto type = CommonType(chosen.type, other.type, line);
+				if (!type)
+					return std::unexpected(type.error());
+
+				const auto codeOf = [&](const Value& value) { return type->kind == Kind::Integer ? IntegerArgument(value) : *ConvertTo(value, *type, line, std::string()); };
+
+				return Value{ std::format("({} ? {} : {})", condition, codeOf(chosen), codeOf(other)), *type };
+			}
+
+			Result ChooseObject(const Value& object, const Value& other, const int line) const
+			{
+				if (IsSimple(object.code))
+					return Choose(std::format("{} != nullptr", object.code), object, other, line);
+
+				auto choice = Choose("chosenObject != nullptr", Value{ "chosenObject", object.type }, other, line);
+				if (!choice)
+					return choice;
+
+				choice->code = std::format("[&]() -> {} {{ const auto chosenObject = {}; return {}; }}()", CppType(choice->type), WithoutParentheses(object.code), WithoutParentheses(choice->code));
+
+				return choice;
+			}
+
+			Result TranslateLogic(const Expression& expression)
+			{
+				const auto& leftExpression = *expression.operands[0];
+				const auto& rightExpression = *expression.operands[1];
+				const bool isAnd = expression.text == "and";
+
+				if (!isAnd && leftExpression.kind == ExpressionKind::Binary && leftExpression.text == "and")
+				{
+					const auto chosen = TranslateExpression(*leftExpression.operands[1]);
+
+					if (chosen && IsAlwaysTrue(*chosen))
+					{
+						const auto condition = TranslateCondition(*leftExpression.operands[0]);
+						if (!condition)
+							return std::unexpected(condition.error());
+
+						const auto other = TranslateExpression(rightExpression);
+						if (!other)
+							return other;
+
+						return Choose(*condition, *chosen, *other, expression.line);
+					}
+				}
+
+				const auto left = TranslateExpression(leftExpression);
+				if (!left)
+					return left;
+
+				const auto condition = Condition(*left, expression.line);
+				if (!condition)
+					return std::unexpected(condition.error());
+
+				const auto right = TranslateExpression(rightExpression);
+				if (!right)
+					return right;
+
+				if (right->type.kind == Kind::Boolean && (isAnd || left->type.kind == Kind::Boolean))
+					return Value{ std::format("({} {} {})", *condition, isAnd ? "&&" : "||", WithoutParentheses(right->code)), MakeType(Kind::Boolean) };
+
+				if (!isAnd && left->type.kind == Kind::Object)
+					return ChooseObject(*left, *right, expression.line);
+
+				if (isAnd && right->type.kind == Kind::Object)
+					return Choose(*condition, *right, Value{ "nullptr", MakeType(Kind::Nil) }, expression.line);
+
+				const auto leftType = isAnd ? std::string(left->type.kind == Kind::Boolean ? "false" : "nil") : TypeName(left->type);
+
+				return Fail(expression.line, std::format("this gives {} or {}, but a value in an exported script has one type; use if{}", leftType, TypeName(right->type), isAnd ? ", or add a fallback with or" : ""));
+			}
+
 			Result TranslateUnary(const Expression& expression)
 			{
+				if (expression.text == "not" && IsLogic(*expression.operands.front()))
+				{
+					const auto condition = TranslateCondition(*expression.operands.front());
+					if (!condition)
+						return std::unexpected(condition.error());
+
+					return Value{ std::format("!({})", *condition), MakeType(Kind::Boolean) };
+				}
+
 				auto operand = TranslateExpression(*expression.operands.front());
 				if (!operand)
 					return operand;
@@ -1690,10 +1818,7 @@ namespace CppExporter
 					if (!condition)
 						return std::unexpected(condition.error());
 
-					const bool isSimple = std::ranges::all_of(
-						*condition, [](const char character) { return std::isalnum(static_cast<unsigned char>(character)) || character == '_' || character == ':' || character == '.' || character == '>' || character == '-'; });
-
-					return Value{ isSimple ? "!" + *condition : std::format("!({})", *condition), MakeType(Kind::Boolean) };
+					return Value{ IsSimple(*condition) ? "!" + *condition : std::format("!({})", *condition), MakeType(Kind::Boolean) };
 				}
 
 				if (expression.text == "-")
@@ -1750,6 +1875,9 @@ namespace CppExporter
 
 			Result TranslateBinary(const Expression& expression)
 			{
+				if (IsLogic(expression))
+					return TranslateLogic(expression);
+
 				const auto& symbol = expression.text;
 
 				auto left = TranslateExpression(*expression.operands[0]);
@@ -1759,19 +1887,6 @@ namespace CppExporter
 				auto right = TranslateExpression(*expression.operands[1]);
 				if (!right)
 					return right;
-
-				if (symbol == "and" || symbol == "or")
-				{
-					auto leftCondition = Condition(*left, expression.line);
-					if (!leftCondition)
-						return std::unexpected(leftCondition.error());
-
-					auto rightCondition = Condition(*right, expression.line);
-					if (!rightCondition)
-						return std::unexpected(rightCondition.error());
-
-					return Value{ std::format("({} {} {})", *leftCondition, symbol == "and" ? "&&" : "||", *rightCondition), MakeType(Kind::Boolean) };
-				}
 
 				if (symbol == "==" || symbol == "~=")
 					return TranslateEquality(*left, *right, symbol, expression.line);
