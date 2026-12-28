@@ -9,6 +9,8 @@
 - Every run starts fresh: globals of an earlier run are gone, and the agent's `run_lua` globals are separate.
 - An error marks its line. Click the message to go there.
 - **Export to C++** does the same as `export-lua`, into the open project.
+- **Suggestions** appear while you type. After `object.` they list the fields of its class from the dump, with their type and the class they come from. They also cover object methods after `:`, enum values, class names in `IsA`, `Cast`, `As` and `FindObject`, the functions below, your own variables, and hook names in decryption scripts. Up and Down choose, Enter or Tab inserts, Esc closes, Ctrl+Space opens them.
+- The editor follows types through `local` variables, `ipairs` loops, `Cast`, `As` and `---@param`, `---@type` and `---@return` comments. It shows no fields when it can't tell the type; adding such a comment helps.
 - Tab and Shift+Tab indent, Ctrl+/ comments lines out, Ctrl+Z and Ctrl+Y undo and redo, Ctrl+S saves. Scripts are also saved when you run them, switch to another one or close UEDumper. Changes made in another editor are picked up.
 - Scripts that use `GetWorld` or `FindObject` need a dump. Until there is one they are hidden; the last row of the list shows them anyway.
 - Closing the project, changing the process and starting a dump have to wait until the script is stopped.

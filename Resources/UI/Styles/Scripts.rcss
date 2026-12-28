@@ -155,3 +155,62 @@
 	color: var(--error);
 	cursor: pointer;
 }
+
+.script-suggestions {
+	position: absolute;
+	z-index: 5;
+	width: 560dp;
+	padding: 4dp;
+	border: 1dp var(--line-strong);
+	border-radius: 6dp;
+	background-color: var(--overlay);
+}
+
+.script-suggestion {
+	height: 22dp;
+	padding: 0 8dp;
+	display: flex;
+	align-items: center;
+	gap: 12dp;
+	border-radius: 4dp;
+	line-height: 22dp;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.script-suggestion:hover {
+	background-color: var(--hover);
+}
+
+.script-suggestion.selected {
+	background-color: var(--accent-soft);
+}
+
+.script-suggestion span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.suggestion-name {
+	flex: 0 0 auto;
+	max-width: 280dp;
+}
+
+.suggestion-detail {
+	flex: 1;
+	min-width: 0;
+	color: var(--syn-type);
+}
+
+.suggestion-origin {
+	flex: 0 0 auto;
+	max-width: 160dp;
+	color: var(--fg-3);
+}
+
+.suggestion-foot {
+	height: 22dp;
+	padding: 0 8dp;
+	line-height: 22dp;
+	color: var(--fg-3);
+}

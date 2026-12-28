@@ -11,6 +11,7 @@
 #include "Mcp/McpTools.hpp"
 #include "Script/DecryptionScript.hpp"
 #include "Script/Export/CppExporter.hpp"
+#include "Script/LuaCompletion.hpp"
 #include "Script/Repair/DumpRepair.hpp"
 #include "Script/ScriptEngine.hpp"
 
@@ -320,6 +321,20 @@ namespace
 		return true;
 	}
 
+	ScriptWindow::Suggestions Suggest(const std::string& source, const size_t cursor, const bool isDecryption)
+	{
+		const bool hasTypes = Session::HasDump() && !Session::IsBusy();
+		auto found = LuaCompletion::Find(source, cursor, hasTypes ? &Session::Database() : nullptr, isDecryption);
+
+		ScriptWindow::Suggestions suggestions{ .start = found.start, .canUseLibrary = found.canUseLibrary };
+		suggestions.entries.reserve(found.entries.size());
+
+		for (auto& entry : found.entries)
+			suggestions.entries.push_back({ std::move(entry.name), std::move(entry.detail), std::move(entry.origin), std::move(entry.arguments) });
+
+		return suggestions;
+	}
+
 	ScriptWindow::Task TestDecryption(const std::filesystem::path& path)
 	{
 		EngineSetup setup{ .config = Session::Config(), .configPath = Session::ConfigPath() };
@@ -387,6 +402,7 @@ void Automation::Initialize()
 		.usedDecryption = &UsedDecryption,
 		.useDecryption = &UseDecryption,
 		.testDecryption = &TestDecryption,
+		.suggest = &Suggest,
 	});
 
 	scriptEngine = std::make_unique<ScriptEngine>(&AttachedProcess, &CurrentGame);

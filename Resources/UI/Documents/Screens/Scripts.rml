@@ -56,6 +56,12 @@
 							<div class="script-line" data-for="line : script_lines" data-class-error="line.error"><span data-for="token : line.tokens" data-attr-class="'token-' + token.style">{{token.text}}</span></div>
 						</div>
 						<textarea id="script-editor" class="script-editor" wrap="nowrap"></textarea>
+						<div class="script-suggestions" data-if="script_suggestions.size > 0" data-style-top="script_suggestions_top" data-style-left="script_suggestions_left">
+							<div class="script-suggestion" data-for="suggestion : script_suggestions" data-class-selected="suggestion.selected" data-event-click="script('accept_suggestion', suggestion.index)">
+								<span class="suggestion-name">{{suggestion.name}}</span><span class="suggestion-detail">{{suggestion.detail}}</span><span class="suggestion-origin">{{suggestion.origin}}</span>
+							</div>
+							<div class="suggestion-foot">{{script_suggestion_position}}</div>
+						</div>
 					</div>
 				</div>
 

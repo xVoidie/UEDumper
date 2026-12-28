@@ -10,6 +10,7 @@
 
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/ElementUtilities.h>
 #include <RmlUi/Core/Elements/ElementFormControlTextArea.h>
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/Input.h>
@@ -30,8 +31,10 @@
 #include <mutex>
 #include <optional>
 #include <span>
+#include <sstream>
 #include <string_view>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -50,6 +53,47 @@ namespace
 	constexpr size_t maximumHistory = 200;
 	constexpr auto historyInterval = std::chrono::milliseconds(700);
 	constexpr auto fileCheckInterval = std::chrono::seconds(1);
+	constexpr size_t visibleSuggestions = 10;
+	constexpr size_t maximumSuggestions = 500;
+	constexpr float suggestionHeight = 22.0f;
+	constexpr float suggestionsWidth = 560.0f;
+	constexpr float editorPadding = 8.0f;
+	constexpr float editorSidePadding = 10.0f;
+
+	constexpr const char* listFunctionsScript = "for name, value in pairs(_G) do\n"
+												"    if type(value) == 'table' and name ~= '_G' then\n"
+												"        for key, member in next, value do print(name .. '.' .. tostring(key) .. ' ' .. type(member)) end\n"
+												"    end\n"
+												"    print(name .. ' ' .. type(value))\n"
+												"end\n";
+
+	const std::unordered_map<std::string_view, std::string_view> functionArguments{
+		{ "Process.IsAttached", "()" },
+		{ "Process.Id", "()" },
+		{ "Process.Name", "()" },
+		{ "Process.Base", "()" },
+		{ "Process.MainModule", "()" },
+		{ "Process.Modules", "()" },
+		{ "Process.FindModule", "(name)" },
+		{ "Process.Regions", "()" },
+		{ "Process.ReadBytes", "(address, count)" },
+		{ "Process.WriteBytes", "(address, bytes)" },
+		{ "Process.ReadString", "(address, maxLength)" },
+		{ "Process.ReadWideString", "(address, maxLength)" },
+		{ "Process.Threads", "()" },
+		{ "Process.ThreadLocalStorage", "(tlsIndex, threadId)" },
+		{ "Process.TlsValue", "(slot, threadId)" },
+		{ "Process.FindPattern", "(signature, start, size)" },
+		{ "Bits.Clmul", "(a, b)" },
+		{ "Bits.ClmulHigh", "(a, b)" },
+		{ "Bits.Pshufb", "(bytes, control)" },
+		{ "Oodle.Decompress", "(bytes, size)" },
+		{ "Oodle.IsAvailable", "()" },
+		{ "Hex", "(value, width)" },
+		{ "Sleep", "(milliseconds)" },
+		{ "GetWorld", "()" },
+		{ "FindObject", "(path, className)" },
+	};
 
 	constexpr std::string_view decryptionPrefix = "Decryption/";
 
@@ -113,6 +157,15 @@ namespace
 		bool isError = false;
 	};
 
+	struct SuggestionRow
+	{
+		Rml::String name;
+		Rml::String detail;
+		Rml::String origin;
+		int index = 0;
+		bool isSelected = false;
+	};
+
 	struct ScriptRun
 	{
 		ScriptWindow::Task task;
@@ -163,6 +216,18 @@ namespace
 	Clock::time_point nextFileCheck;
 
 	std::unique_ptr<ScriptRun> scriptRun;
+
+	std::vector<ScriptWindow::Suggestion> suggestions;
+	std::vector<SuggestionRow> suggestionRows;
+	size_t suggestionStart = 0;
+	size_t selectedSuggestion = 0;
+	size_t firstSuggestion = 0;
+	Rml::String suggestionsTop = "0px";
+	Rml::String suggestionsLeft = "0px";
+	bool ignoresNewline = false;
+	bool skipsClosingParenthesis = false;
+
+	std::optional<std::vector<ScriptWindow::Suggestion>> libraryFunctions;
 
 	std::filesystem::path Folder()
 	{
@@ -230,6 +295,13 @@ namespace
 		const auto* editor = EditorElement();
 
 		return editor && Interface::GetContext()->GetFocusElement() == editor;
+	}
+
+	bool AreSuggestionsFocused()
+	{
+		auto* focused = Interface::GetContext()->GetFocusElement();
+
+		return focused && focused->Closest(".script-suggestions");
 	}
 
 	std::string WithSpaces(const std::string_view source)
@@ -430,6 +502,35 @@ namespace
 		State::Dirty("script_in_use");
 	}
 
+	void RefreshSuggestions()
+	{
+		if (selectedSuggestion < firstSuggestion)
+			firstSuggestion = selectedSuggestion;
+		else if (selectedSuggestion >= firstSuggestion + visibleSuggestions)
+			firstSuggestion = selectedSuggestion - visibleSuggestions + 1;
+
+		suggestionRows.clear();
+
+		for (size_t index = firstSuggestion; index < std::min(firstSuggestion + visibleSuggestions, suggestions.size()); index++)
+		{
+			const auto& suggestion = suggestions[index];
+
+			suggestionRows.push_back({ suggestion.name, suggestion.detail, suggestion.origin, static_cast<int>(index), index == selectedSuggestion });
+		}
+
+		State::Dirty("script_suggestions");
+		State::Dirty("script_suggestion_position");
+	}
+
+	void CloseSuggestions()
+	{
+		if (suggestions.empty())
+			return;
+
+		suggestions.clear();
+		RefreshSuggestions();
+	}
+
 	void ShowDocument()
 	{
 		auto* document = CurrentDocument();
@@ -446,6 +547,8 @@ namespace
 
 		nameDraft = LabelOf(document->name);
 		deleteArmed = false;
+
+		CloseSuggestions();
 
 		State::Dirty("script_name");
 		State::Dirty("script_delete_armed");
@@ -782,6 +885,252 @@ namespace
 		});
 	}
 
+	bool IsNameCharacter(const char character)
+	{
+		return std::isalnum(static_cast<unsigned char>(character)) || character == '_';
+	}
+
+	char Folded(const char character)
+	{
+		return static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+	}
+
+	bool StartsWithFolded(const std::string_view text, const std::string_view prefix)
+	{
+		return text.size() >= prefix.size() && std::ranges::equal(text.substr(0, prefix.size()), prefix, {}, &Folded, &Folded);
+	}
+
+	bool ContainsFolded(const std::string_view text, const std::string_view part)
+	{
+		return part.empty() || !std::ranges::search(text, part, {}, &Folded, &Folded).empty();
+	}
+
+	std::string ArgumentsOf(const std::string_view name)
+	{
+		if (const auto found = functionArguments.find(name); found != functionArguments.end())
+			return std::string(found->second);
+
+		if (name.starts_with("Process.Read"))
+			return "(address)";
+
+		if (name.starts_with("Process.Write"))
+			return "(address, value)";
+
+		if (name.starts_with("Bits.Ro"))
+			return "(value, count)";
+
+		return name.starts_with("Bits.Bswap") ? "(value)" : "(...)";
+	}
+
+	const std::vector<ScriptWindow::Suggestion>& LibraryFunctions()
+	{
+		if (libraryFunctions)
+			return *libraryFunctions;
+
+		libraryFunctions.emplace();
+
+		std::istringstream lines(handlers.createEngine()->Run(listFunctionsScript).output);
+
+		for (std::string line; std::getline(lines, line);)
+		{
+			const size_t separator = line.rfind(' ');
+			auto name = line.substr(0, separator);
+			const auto kind = line.substr(separator + 1);
+
+			const bool isName = std::ranges::all_of(name, [](const char character) { return IsNameCharacter(character) || character == '.'; });
+			const bool isInternal = name.starts_with("sol") || name.starts_with("Game") || name.starts_with('_') || name.contains("._");
+
+			if (!isName || isInternal)
+				continue;
+
+			auto arguments = kind == "function" ? ArgumentsOf(name) : std::string();
+
+			libraryFunctions->push_back({ std::move(name), arguments.empty() ? (kind == "table" ? "library" : kind) : arguments, "", arguments });
+		}
+
+		std::ranges::sort(*libraryFunctions, {}, &ScriptWindow::Suggestion::name);
+
+		return *libraryFunctions;
+	}
+
+	void AddLibrarySuggestions(std::vector<ScriptWindow::Suggestion>& entries, const std::string& text, const size_t start, const bool isDecryption)
+	{
+		std::string table;
+
+		if (start > 0 && text[start - 1] == '.')
+		{
+			size_t tableStart = start - 1;
+
+			while (tableStart > 0 && IsNameCharacter(text[tableStart - 1]))
+				tableStart--;
+
+			if (tableStart > 0 && (text[tableStart - 1] == '.' || text[tableStart - 1] == ':'))
+				return;
+
+			table = text.substr(tableStart, start - tableStart);
+		}
+
+		for (const auto& function : LibraryFunctions())
+		{
+			const bool isMember = function.name.contains('.');
+			const bool isGameFunction = function.name == "GetWorld" || function.name == "FindObject" || function.name == "Sleep";
+
+			if (isMember != !table.empty() || !function.name.starts_with(table) || (isDecryption && isGameFunction))
+				continue;
+
+			auto entry = function;
+			entry.name.erase(0, table.size());
+			entries.push_back(std::move(entry));
+		}
+
+		if (!table.empty())
+			return;
+
+		for (const char* keyword : { "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in", "local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while" })
+			entries.push_back({ keyword, "keyword" });
+
+		if (isDecryption)
+		{
+			for (const char* hookTable : { "Decrypt", "Find", "Exec" })
+				entries.push_back({ hookTable, "hooks" });
+		}
+	}
+
+	void PlaceSuggestions(const Document& document)
+	{
+		auto* editor = EditorElement();
+		const float scale = Interface::GetContext()->GetDensityIndependentPixelRatio();
+
+		const size_t lineStart = suggestionStart == 0 ? 0 : document.text.rfind('\n', suggestionStart - 1) + 1;
+		const auto line = std::count(document.text.begin(), document.text.begin() + static_cast<ptrdiff_t>(suggestionStart), '\n');
+		const auto textBefore = document.text.substr(lineStart, suggestionStart - lineStart);
+
+		const float lineTop = (editorPadding + static_cast<float>(line) * lineHeight) * scale - editor->GetScrollTop();
+		const float textLeft = editorSidePadding * scale + static_cast<float>(Rml::ElementUtilities::GetStringWidth(editor, textBefore)) - editor->GetScrollLeft();
+
+		const float height = (static_cast<float>(suggestionRows.size() + 1) * suggestionHeight + 10.0f) * scale;
+		const float below = lineTop + lineHeight * scale;
+		const bool fitsBelow = below + height <= editor->GetClientHeight() || lineTop < height;
+
+		suggestionsTop = std::format("{}px", fitsBelow ? below : lineTop - height);
+		suggestionsLeft = std::format("{}px", std::max(0.0f, std::min(textLeft, editor->GetClientWidth() - suggestionsWidth * scale)));
+
+		State::Dirty("script_suggestions_top");
+		State::Dirty("script_suggestions_left");
+	}
+
+	void FindSuggestions(const bool isRequested)
+	{
+		constexpr size_t minimumTypedLength = 2;
+
+		const auto* document = CurrentDocument();
+		if (!document)
+			return;
+
+		const auto cursor = static_cast<size_t>(Rml::StringUtilities::ConvertCharacterOffsetToByteOffset(document->text, document->cursor));
+		const bool isDecryption = IsDecryption(document->name);
+
+		auto found = handlers.suggest(document->text, cursor, isDecryption);
+
+		const auto typed = std::string_view(document->text).substr(found.start, cursor - found.start);
+		const char previous = found.start > 0 ? document->text[found.start - 1] : ' ';
+		const bool isMember = previous == '.' || previous == ':';
+		const bool isInString = previous == '"' || previous == '\'';
+		const bool canUseLibrary = found.canUseLibrary && !isInString && previous != ':';
+
+		if (canUseLibrary && (!isMember || found.entries.empty()))
+			AddLibrarySuggestions(found.entries, document->text, found.start, isDecryption);
+
+		const bool isTooShort = !isMember && !isInString && !isRequested && typed.size() < minimumTypedLength;
+
+		if (isTooShort)
+			found.entries.clear();
+
+		std::erase_if(found.entries, [&](const ScriptWindow::Suggestion& entry) { return isMember || isInString ? !ContainsFolded(entry.name, typed) : !StartsWithFolded(entry.name, typed); });
+
+		std::ranges::stable_sort(found.entries, {}, [&](const ScriptWindow::Suggestion& entry) { return entry.name == typed ? 0 : entry.name.starts_with(typed) ? 1 : StartsWithFolded(entry.name, typed) ? 2 : 3; });
+
+		if (found.entries.size() > maximumSuggestions)
+			found.entries.resize(maximumSuggestions);
+
+		const bool isComplete = !found.entries.empty() && found.entries.front().name == typed;
+
+		if (found.entries.empty() || (isComplete && !isRequested))
+		{
+			CloseSuggestions();
+			return;
+		}
+
+		suggestions = std::move(found.entries);
+		suggestionStart = found.start;
+		selectedSuggestion = 0;
+		firstSuggestion = 0;
+
+		RefreshSuggestions();
+		PlaceSuggestions(*document);
+	}
+
+	void MoveSuggestion(const int rows)
+	{
+		const auto count = static_cast<ptrdiff_t>(suggestions.size());
+
+		selectedSuggestion = static_cast<size_t>((static_cast<ptrdiff_t>(selectedSuggestion) + rows + count) % count);
+		RefreshSuggestions();
+	}
+
+	void AcceptSuggestion(const size_t index)
+	{
+		auto* document = CurrentDocument();
+		auto* editor = EditorElement();
+
+		if (!document || !editor || index >= suggestions.size())
+			return;
+
+		const auto suggestion = suggestions[index];
+		const size_t start = suggestionStart;
+		const auto cursor = static_cast<size_t>(Rml::StringUtilities::ConvertCharacterOffsetToByteOffset(document->text, document->cursor));
+
+		CloseSuggestions();
+		editor->Focus();
+
+		const bool isFollowedByCall = cursor < document->text.size() && document->text[cursor] == '(';
+		const bool addsCall = !suggestion.arguments.empty() && !isFollowedByCall;
+		const bool takesArguments = addsCall && suggestion.arguments != "()";
+
+		auto text = document->text;
+		text.replace(start, cursor - start, suggestion.name + (addsCall ? "()" : ""));
+
+		const auto newCursor = start + suggestion.name.size() + (addsCall ? (takesArguments ? 1 : 2) : 0);
+		const int position = Rml::StringUtilities::ConvertByteOffsetToCharacterOffset(text, static_cast<int>(newCursor));
+
+		Replace(*document, std::move(text), position, position);
+		skipsClosingParenthesis = takesArguments;
+
+		RefreshFiles();
+	}
+
+	bool HandleSuggestionKey(const Rml::Input::KeyIdentifier key)
+	{
+		if (suggestions.empty())
+			return false;
+
+		switch (key)
+		{
+		case Rml::Input::KI_UP: MoveSuggestion(-1); return true;
+		case Rml::Input::KI_DOWN: MoveSuggestion(1); return true;
+		case Rml::Input::KI_ESCAPE: CloseSuggestions(); return true;
+		case Rml::Input::KI_TAB: AcceptSuggestion(selectedSuggestion); return true;
+
+		case Rml::Input::KI_RETURN:
+		case Rml::Input::KI_NUMPADENTER:
+			ignoresNewline = true;
+			AcceptSuggestion(selectedSuggestion);
+			return true;
+
+		default: return false;
+		}
+	}
+
 	void ReadEditor()
 	{
 		auto* document = CurrentDocument();
@@ -797,8 +1146,13 @@ namespace
 
 		if (text == document->text)
 		{
-			if (IsEditorFocused())
+			const bool movedCursor = IsEditorFocused() && document->cursor != cursor;
+
+			if (movedCursor)
+			{
 				document->cursor = cursor;
+				CloseSuggestions();
+			}
 
 			return;
 		}
@@ -808,6 +1162,13 @@ namespace
 
 		const auto cursorByte = static_cast<size_t>(Rml::StringUtilities::ConvertCharacterOffsetToByteOffset(text, cursor));
 		const bool addedLine = text.size() == document->text.size() + 1 && cursorByte > 0 && text[cursorByte - 1] == '\n';
+
+		if (std::exchange(ignoresNewline, false) && addedLine)
+		{
+			editor->SetValue(document->text);
+			editor->SetSelectionRange(document->cursor, document->cursor);
+			return;
+		}
 
 		if (addedLine)
 		{
@@ -823,6 +1184,19 @@ namespace
 			}
 		}
 
+		const bool typedClosing = text.size() == document->text.size() + 1 && cursorByte > 0 && cursorByte < text.size() && text[cursorByte - 1] == ')' && text[cursorByte] == ')';
+
+		if (skipsClosingParenthesis && typedClosing)
+		{
+			text.erase(cursorByte, 1);
+
+			editor->SetValue(text);
+			editor->SetSelectionRange(cursor, cursor);
+		}
+
+		if (typedClosing || addedLine)
+			skipsClosingParenthesis = false;
+
 		if (!joinsLastEdit)
 			document->undo.push_back({ document->text, document->cursor });
 
@@ -830,6 +1204,10 @@ namespace
 			document->undo.erase(document->undo.begin());
 
 		document->redo.clear();
+
+		const bool hasTyped = text.size() > document->text.size() && !addedLine;
+		const bool updatesSuggestions = hasTyped || (!suggestions.empty() && !addedLine);
+
 		document->text = std::move(text);
 		document->cursor = cursor;
 		document->lastEdit = now;
@@ -837,6 +1215,11 @@ namespace
 
 		highlightedLines = LuaText::Highlight(document->text);
 		linesChanged = true;
+
+		if (updatesSuggestions)
+			FindSuggestions(false);
+		else
+			CloseSuggestions();
 
 		RefreshFiles();
 	}
@@ -1275,6 +1658,8 @@ namespace
 		}
 		else if (action == "copy")
 			CopyOutput();
+		else if (action == "accept_suggestion")
+			AcceptSuggestion(static_cast<size_t>(WindowHelpers::ArgumentInt(arguments, 1)));
 		else if (action == "jump")
 			JumpToLine(ErrorLine(WindowHelpers::ArgumentString(arguments, 1), selectedName));
 	}
@@ -1301,6 +1686,7 @@ namespace
 
 		switch (key)
 		{
+		case Rml::Input::KI_SPACE: FindSuggestions(true); return true;
 		case Rml::Input::KI_Z: StepHistory(document, shiftDown ? document.redo : document.undo, shiftDown ? document.undo : document.redo); return true;
 		case Rml::Input::KI_Y: StepHistory(document, document.redo, document.undo); return true;
 		case Rml::Input::KI_OEM_2: ToggleComment(document); return true;
@@ -1362,6 +1748,22 @@ void ScriptWindow::Bind(Rml::DataModelConstructor& constructor)
 
 	constructor.RegisterArray<std::vector<OutputRow>>();
 
+	if (auto suggestionHandle = constructor.RegisterStruct<SuggestionRow>())
+	{
+		suggestionHandle.RegisterMember("name", &SuggestionRow::name);
+		suggestionHandle.RegisterMember("detail", &SuggestionRow::detail);
+		suggestionHandle.RegisterMember("origin", &SuggestionRow::origin);
+		suggestionHandle.RegisterMember("index", &SuggestionRow::index);
+		suggestionHandle.RegisterMember("selected", &SuggestionRow::isSelected);
+	}
+
+	constructor.RegisterArray<std::vector<SuggestionRow>>();
+
+	constructor.Bind("script_suggestions", &suggestionRows);
+	constructor.Bind("script_suggestions_top", &suggestionsTop);
+	constructor.Bind("script_suggestions_left", &suggestionsLeft);
+	constructor.BindFunc("script_suggestion_position", [](Rml::Variant& value) { value = std::format("{} of {}", selectedSuggestion + 1, suggestions.size()); });
+
 	constructor.Bind("script_files", &fileRows);
 	constructor.Bind("script_lines", &lineRows);
 	constructor.Bind("script_lines_top", &linesTop);
@@ -1394,6 +1796,9 @@ void ScriptWindow::Update()
 
 	ReadEditor();
 	CheckFiles();
+
+	if (!suggestions.empty() && !IsEditorFocused() && !AreSuggestionsFocused())
+		CloseSuggestions();
 
 	auto* editor = EditorElement();
 
@@ -1442,6 +1847,8 @@ bool ScriptWindow::HandleKey(Rml::Event& event)
 
 	if (key == Rml::Input::KI_F5 || (controlDown && isEnter))
 	{
+		ignoresNewline = isEnter && IsEditorFocused();
+		CloseSuggestions();
 		RunScript();
 		return true;
 	}
@@ -1457,6 +1864,9 @@ bool ScriptWindow::HandleKey(Rml::Event& event)
 		RefreshFiles();
 		return true;
 	}
+
+	if (document && IsEditorFocused() && !controlDown && !shiftDown && HandleSuggestionKey(key))
+		return true;
 
 	return document && IsEditorFocused() && HandleEditorKey(*document, key, controlDown, shiftDown);
 }
