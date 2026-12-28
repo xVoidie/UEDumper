@@ -11,6 +11,7 @@
 #include "Core/Objects/UClass.hpp"
 #include "Core/System/PatternScanner.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <format>
 #include <iterator>
@@ -110,9 +111,20 @@ std::optional<uint64_t> Engine::ResolveGlobal(const Process& process, const Engi
 	return decryption ? decryption->Apply(point, *location, *location) : *location;
 }
 
-std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption, std::optional<OffsetFinder::GlobalsSearch> providerSearch)
+std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption, std::optional<OffsetFinder::GlobalsSearch> providerSearch, EngineSetup* setup)
 {
 	const ProviderPageHold pageHold(process);
+
+	const auto beginStep = [setup, &config](const char* step)
+	{
+		if (!setup)
+			return;
+
+		setup->config = config;
+		setup->step = step;
+	};
+
+	beginStep("Finding GNames and GObjects");
 
 	const bool missesGlobals = !IsOffsetSet(config, "GNames") || !IsOffsetSet(config, "GObjects");
 
@@ -121,7 +133,9 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 	const bool reuseDetection = config.autoVersion && config.detectionDone;
 
-	if (config.autoVersion && !reuseDetection)
+	const bool versionKnown = setup && setup->versionDetected;
+
+	if (config.autoVersion && !reuseDetection && !versionKnown)
 	{
 		const auto version = providerSearch && providerSearch->version ? std::expected<EngineVersion, std::string>(*providerSearch->version) : VersionDetection::Run(process);
 
@@ -146,6 +160,9 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		if (version)
 			Logger::Log(LogLevel::Info, "DETECTION", "Detected Unreal Engine %s in the game", std::string(EngineVersionName(config.version)).c_str());
 	}
+
+	if (setup)
+		setup->versionDetected = true;
 
 	std::vector<OffsetFinder::FoundOffset> foundOffsets;
 
@@ -173,6 +190,14 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 		auto search = OffsetFinder::FindGlobals(process, decryption.get(), findGNames, findGObjects, knownGNames, knownGObjects);
 
+		for (auto& found : search.found)
+		{
+			Logger::Log(LogLevel::Info, "FINDER", "Found %s at RVA 0x%llX (%s)", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str());
+
+			OffsetFinder::Apply(config, found);
+			foundOffsets.push_back(std::move(found));
+		}
+
 		if (!search.failures.empty())
 		{
 			std::string failures;
@@ -180,15 +205,9 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 			for (const auto& failure : search.failures)
 				failures += (failures.empty() ? "" : "; ") + failure;
 
+			beginStep("Finding GNames and GObjects");
+
 			return std::unexpected(std::format("Not set in the engine config and not found: {}.", failures));
-		}
-
-		for (auto& found : search.found)
-		{
-			Logger::Log(LogLevel::Info, "FINDER", "Found %s at RVA 0x%llX (%s)", found.name.c_str(), static_cast<unsigned long long>(found.rva), found.method.c_str());
-
-			OffsetFinder::Apply(config, found);
-			foundOffsets.push_back(std::move(found));
 		}
 	}
 
@@ -201,6 +220,8 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		return std::unexpected("GObjects couldn't be resolved.");
 
 	Logger::Log(LogLevel::Info, "ENGINE", "GNames at 0x%llX, GObjects at 0x%llX", static_cast<unsigned long long>(*gNames), static_cast<unsigned long long>(*gObjects));
+
+	beginStep("Reading the layout of the name table and the object list");
 
 	std::string detectionSummary = "Layouts and member offsets from the engine config.";
 
@@ -464,10 +485,10 @@ FName Engine::ReadName(const uint64_t objectAddress, const int& offset) const
 {
 	const uint64_t nameAddress = objectAddress + offset;
 
-	std::vector<uint8_t> nameBytes(static_cast<size_t>(offsets.name.record.size));
+	std::vector<uint8_t> nameBytes(std::max(static_cast<size_t>(offsets.name.record.size), sizeof(uint64_t)));
 	process.Read(nameAddress, nameBytes.data(), nameBytes.size());
 
-	if (decryption && nameBytes.size() >= sizeof(uint64_t))
+	if (decryption)
 	{
 		uint64_t rawName = 0;
 		std::memcpy(&rawName, nameBytes.data(), sizeof(rawName));

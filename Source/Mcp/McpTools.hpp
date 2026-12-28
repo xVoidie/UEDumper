@@ -3,9 +3,11 @@
 #include "Core/Engine/EngineConfig.hpp"
 #include "Core/Export/ExportOptions.hpp"
 #include "Mcp/McpServer.hpp"
+#include "Script/Repair/DumpRepair.hpp"
 #include "Script/ScriptEngine.hpp"
 
 #include <cstdint>
+#include <expected>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -16,6 +18,7 @@ namespace McpTools
 	struct SessionContext
 	{
 		bool busy = false;
+		std::string status;
 		Engine* engine = nullptr;
 		const EngineConfig* config = nullptr;
 		const Reflection::Database* database = nullptr;
@@ -24,6 +27,10 @@ namespace McpTools
 		std::filesystem::path configDirectory;
 		ExportOptions exportOptions;
 		std::function<void()> reloadConfig;
+		const DumpRepair::Problem* problem = nullptr;
+		const EngineSetup* setup = nullptr;
+		std::function<std::expected<std::string, std::string>(const DumpRepair::Fix& fix)> applyFix;
+		std::function<bool(bool ignoreProblem)> continueDump;
 	};
 
 	using SessionProvider = std::function<SessionContext()>;
@@ -31,6 +38,10 @@ namespace McpTools
 	void Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEngine::ProcessProvider processProvider, SessionProvider sessionProvider);
 
 	void RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvider processProvider, SessionProvider sessionProvider);
+
+	void RegisterRepairTools(McpServer& server, ScriptEngine::ProcessProvider processProvider, SessionProvider sessionProvider);
+
+	void RegisterCodeTools(McpServer& server, ScriptEngine::ProcessProvider processProvider, SessionProvider sessionProvider);
 
 	[[nodiscard]] const Process& RequireProcess(const ScriptEngine::ProcessProvider& processProvider);
 

@@ -7,10 +7,10 @@
 #include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Dump/PackageGenerator.hpp"
 #include "Core/Project/ProjectFile.hpp"
-#include "Script/DecryptionScript.hpp"
 
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 namespace
@@ -34,6 +34,9 @@ namespace
 	bool jobSucceeded = false;
 	std::string jobError;
 	Session::JobDone jobDone;
+
+	EngineSetup dumpSetup;
+	std::optional<DumpRepair::Problem> dumpProblem;
 
 	std::string ExecutableStem(const Process& process)
 	{
@@ -242,7 +245,37 @@ void Session::Update()
 		done(succeeded, error);
 }
 
-bool Session::CreateEngine(DumpProgress& jobProgress, std::string& error)
+void Session::BeginDump()
+{
+	dumpSetup = {};
+	dumpProblem.reset();
+}
+
+const DumpRepair::Problem* Session::DumpProblem()
+{
+	return dumpProblem ? &*dumpProblem : nullptr;
+}
+
+const EngineSetup& Session::DumpSetup()
+{
+	return dumpSetup;
+}
+
+std::expected<std::string, std::string> Session::ApplyFix(const DumpRepair::Fix& fix)
+{
+	if (!State::process)
+		return std::unexpected("No process is attached.");
+
+	dumpSetup.config = config;
+
+	auto applied = DumpRepair::Apply(*State::process, dumpSetup, ConfigDirectory(), fix);
+
+	config = dumpSetup.config;
+
+	return applied;
+}
+
+bool Session::CreateEngine(DumpProgress& jobProgress, std::string& error, const bool ignoreProblem)
 {
 	jobProgress.BeginPhase(0, 1);
 
@@ -258,28 +291,30 @@ bool Session::CreateEngine(DumpProgress& jobProgress, std::string& error)
 	hasDump = false;
 	dumpGeneration++;
 
-	auto decryption = DecryptionScript::Load(config, ConfigDirectory(), []() -> const Process* { return State::process ? &*State::process : nullptr; });
-	if (!decryption)
+	const auto previousConfig = config.ToToml();
+
+	dumpSetup.config = config;
+	dumpProblem.reset();
+
+	auto result = DumpRepair::SetUp(*State::process, dumpSetup, ConfigDirectory(), ignoreProblem, &jobProgress);
+
+	engine = std::move(result.engine);
+	config = dumpSetup.config;
+
+	if (jobProgress.IsCancelled())
 	{
-		error = decryption.error();
+		error = "The dump was cancelled.";
 		return false;
 	}
 
-	auto created = Engine::Create(*State::process, config, std::move(*decryption));
-
-	if (!created)
+	if (result.problem)
 	{
-		error = created.error();
+		dumpProblem = std::move(result.problem);
+		error = dumpProblem->message;
 		return false;
 	}
 
-	engine = std::move(*created);
-
-	const bool configChanged = engine->Config().ToToml() != config.ToToml();
-
-	config = engine->Config();
-
-	if (configChanged)
+	if (config.ToToml() != previousConfig)
 		SaveConfig();
 
 	jobProgress.Finish();
@@ -296,7 +331,14 @@ bool Session::GeneratePackages(DumpProgress& jobProgress, std::string& error)
 
 	if (!PackageGenerator::Generate(*engine, database, jobProgress))
 	{
-		error = jobProgress.IsCancelled() ? "The dump was cancelled." : "Generating the packages failed. The log has the details.";
+		if (jobProgress.IsCancelled())
+		{
+			error = "The dump was cancelled.";
+			return false;
+		}
+
+		error = "Generating the packages failed. The log has the details.";
+		dumpProblem = DumpRepair::Problem{ .step = "Generating the packages", .message = error };
 		return false;
 	}
 
@@ -365,6 +407,8 @@ void Session::CloseProject()
 	loadedNames.clear();
 	hasDump = false;
 	dumpGeneration++;
+
+	BeginDump();
 
 	config = EngineConfig();
 	configPath.clear();

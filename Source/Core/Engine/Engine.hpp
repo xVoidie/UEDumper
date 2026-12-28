@@ -20,10 +20,18 @@
 class UObject;
 class UClass;
 
+struct EngineSetup
+{
+	EngineConfig config;
+	bool versionDetected = false;
+	std::string step;
+};
+
 class Engine
 {
 public:
-	static std::expected<std::unique_ptr<Engine>, std::string> Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption = nullptr, std::optional<OffsetFinder::GlobalsSearch> providerSearch = std::nullopt);
+	static std::expected<std::unique_ptr<Engine>, std::string> Create(
+		const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption = nullptr, std::optional<OffsetFinder::GlobalsSearch> providerSearch = std::nullopt, EngineSetup* setup = nullptr);
 
 	Engine(const Engine&) = delete;
 
@@ -66,6 +74,8 @@ public:
 
 		return decryption ? decryption->ApplyMember(offset, value, memberAddress) : value;
 	}
+
+	[[nodiscard]] uint64_t ReadPointerMember(const uint64_t objectAddress, const int& offset) const { return ReadMember<uint64_t>(objectAddress, offset); }
 
 	[[nodiscard]] uint64_t Decrypt(const DecryptionPoint point, const uint64_t value, const uint64_t address) const { return decryption ? decryption->Apply(point, value, address) : value; }
 

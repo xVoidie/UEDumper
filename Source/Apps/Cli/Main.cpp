@@ -1,6 +1,8 @@
 #include "Core/Base/Logger.hpp"
 #include "Core/Base/Platform.hpp"
 #include "Core/Base/TextHelpers.hpp"
+#include "Core/Code/CodeReport.hpp"
+#include "Core/Code/CodeSearch.hpp"
 #include "Core/Dump/NameDump.hpp"
 #include "Core/Dump/NameMatching.hpp"
 #include "Core/Dump/ObjectDump.hpp"
@@ -21,7 +23,10 @@
 #include "Script/DecryptionScript.hpp"
 #include "Script/Export/CppExporter.hpp"
 #include "Script/Export/ExportTargets.hpp"
+#include "Script/Repair/DumpRepair.hpp"
 #include "Script/ScriptEngine.hpp"
+#include "Mcp/McpServer.hpp"
+#include "Mcp/McpTools.hpp"
 
 #if UEDUMPER_WINDOWS
 #include <windows.h>
@@ -35,10 +40,12 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace
@@ -47,12 +54,17 @@ namespace
 	constexpr int exitUsage = 1;
 	constexpr int exitFailure = 2;
 
+	constexpr uint16_t defaultRepairPort = 8765;
+
 	constexpr const char* usageText = R"(Usage: UEDumperCLI <command> [options]
 
 Commands:
   processes                 List running processes
   dump                      Attach to a game, dump it and write the requested files
   generate                  Write files from a saved project (.uedproj) without the game
+  strings                   Find text in the game and the code that uses it
+  disassemble               Print the assembly of a function or address
+  references                Find the code and data that use an address
   run-lua                   Run a Lua script against the game with the dumped types
   export-lua                Translate a Lua script into C++ for the MDK and the internal SDK
   download-config           List the engine configs on Dumpspace, or save one into Configs
@@ -97,10 +109,28 @@ dump:
   --gengine RVA             GEngine RVA, overrides the config
   --save-config             Write the config with the overrides and the found offsets back to the config file
   --no-save                 Don't write <name>.uedproj
+  --repair [PORT]           When the dump can't go on, keep the game attached and wait for a fix through the MCP
+                            server on this port (default 8765), then continue (see Docs/Repair.md)
+  --ignore-checks           Go on when a check of the engine setup fails
   GNames, GObjects, GWorld, GEngine, ProcessEvent and DrawTransition that neither the config nor an option sets are searched for in the game.
 
 generate:
   --project FILE            Saved project file (.uedproj) (required)
+
+strings:
+  --process NAME|PID        Game to search (required)
+  --text TEXT               Part of the string, not case-sensitive (required)
+  --limit N                 Most strings to print (default 50)
+
+disassemble:
+  --process NAME|PID        Game to read (required)
+  --address ADDRESS         A number, or +RVA from the main module (required)
+  --count N                 Number of instructions (default: the whole function around the address)
+
+references:
+  --process NAME|PID        Game to search (required)
+  --address ADDRESS         A number, or +RVA from the main module (required)
+  --limit N                 Most references to print (default 100)
 
 run-lua:
   --process NAME|PID        Game to run against (required)
@@ -171,10 +201,21 @@ download-config:
 		std::optional<uint64_t> gEngineRva;
 		bool saveConfig = false;
 		bool saveProject = true;
+		std::optional<uint16_t> repairPort;
+		bool ignoreChecks = false;
+		std::string searchText;
+		std::string searchAddress;
+		std::optional<uint64_t> searchLimit;
 		bool verbose = false;
 		bool allOutputs = false;
 		Outputs outputs;
 		ExportOptions exportOptions;
+	};
+
+	struct RepairOptions
+	{
+		std::optional<uint16_t> port;
+		bool ignoreChecks = true;
 	};
 
 	std::filesystem::path ExecutableDirectory()
@@ -320,6 +361,50 @@ download-config:
 			else if (argument == "--no-save")
 			{
 				options.saveProject = false;
+			}
+			else if (argument == "--repair")
+			{
+				options.repairPort = defaultRepairPort;
+
+				const auto port = index + 1 < arguments.size() ? ParseNumber(arguments[index + 1]) : std::nullopt;
+
+				if (port)
+				{
+					if (*port == 0 || *port > std::numeric_limits<uint16_t>::max())
+					{
+						error = "--repair takes a port between 1 and 65535.";
+						return std::nullopt;
+					}
+
+					options.repairPort = static_cast<uint16_t>(*port);
+					index++;
+				}
+			}
+			else if (argument == "--ignore-checks")
+			{
+				options.ignoreChecks = true;
+			}
+			else if (argument == "--text" || argument == "--address")
+			{
+				const auto value = nextValue();
+				if (!value)
+					return std::nullopt;
+
+				(argument == "--text" ? options.searchText : options.searchAddress) = *value;
+			}
+			else if (argument == "--limit" || argument == "--count")
+			{
+				const auto value = nextValue();
+				if (!value)
+					return std::nullopt;
+
+				options.searchLimit = ParseNumber(*value);
+
+				if (!options.searchLimit || *options.searchLimit == 0)
+				{
+					error = std::format("{} has to be a positive number.", argument);
+					return std::nullopt;
+				}
 			}
 			else if (argument == "--process" || argument == "--project" || argument == "--filter" || argument == "--config" || argument == "--output" || argument == "--engine-version" || argument == "--script" || argument == "--game" ||
 					 argument == "--platform" || argument == "--executable" || argument == "--memory-provider" || argument == "--reference")
@@ -600,29 +685,100 @@ download-config:
 		return config;
 	}
 
-	std::unique_ptr<Engine> SetUpEngine(const Process& process, const EngineConfig& config, const std::filesystem::path& configPath, const bool saveFoundOffsets)
+	bool WaitForFix(const Process& process, const DumpRepair::Problem& problem, EngineSetup& setup, const std::filesystem::path& configDirectory, const uint16_t port, bool& ignoreChecks)
+	{
+		bool shouldContinue = false;
+
+		ScriptEngine scriptEngine([&process]() { return &process; });
+		McpServer server;
+
+		McpTools::Register(server, scriptEngine, [&process]() { return &process; }, [&]()
+		{
+			McpTools::SessionContext context;
+
+			if (shouldContinue)
+			{
+				context.busy = true;
+				context.status = "The dump is running.";
+				return context;
+			}
+
+			context.config = &setup.config;
+			context.configDirectory = configDirectory;
+			context.problem = &problem;
+			context.setup = &setup;
+			context.applyFix = [&](const DumpRepair::Fix& fix) { return DumpRepair::Apply(process, setup, configDirectory, fix); };
+
+			context.continueDump = [&](const bool ignoreProblem)
+			{
+				ignoreChecks = ignoreProblem;
+				shouldContinue = true;
+				return true;
+			};
+
+			return context;
+		});
+
+		if (!server.Start(port))
+		{
+			std::fprintf(stderr, "Couldn't listen on port %u. Another program may be using it.\n", port);
+			return false;
+		}
+
+		std::printf("The dump is paused. Waiting for a fix through the MCP server on http://127.0.0.1:%u/mcp. Press Ctrl+C to stop.\n", port);
+		std::fflush(stdout);
+
+		while (!shouldContinue)
+		{
+			server.Poll();
+			std::this_thread::sleep_for(std::chrono::milliseconds(20));
+		}
+
+		std::printf("Continuing the dump.\n");
+		std::fflush(stdout);
+
+		std::this_thread::sleep_for(std::chrono::milliseconds(500));
+		server.Stop();
+
+		return true;
+	}
+
+	std::unique_ptr<Engine> SetUpEngine(const Process& process, const EngineConfig& config, const std::filesystem::path& configPath, const bool saveFoundOffsets, const RepairOptions& repair = {})
 	{
 		const auto engineStart = std::chrono::steady_clock::now();
+		const auto configDirectory = ExecutableDirectory() / "Configs";
 
-		auto decryption = DecryptionScript::Load(config, ExecutableDirectory() / "Configs", [&process]() { return &process; });
-		if (!decryption)
+		EngineSetup setup{ .config = config };
+		bool ignoreChecks = repair.ignoreChecks;
+
+		auto result = DumpRepair::SetUp(process, setup, configDirectory, ignoreChecks);
+
+		while (result.problem)
 		{
-			std::fprintf(stderr, "%s\n", decryption.error().c_str());
-			return nullptr;
+			std::fprintf(stderr, "Setting up the engine failed.\n%s", DumpRepair::Describe(*result.problem).c_str());
+
+			if (!repair.port)
+			{
+				std::error_code errorCode;
+
+				if (result.problem->checks.empty() && !configPath.empty() && !std::filesystem::exists(configPath, errorCode))
+					std::fprintf(stderr, "There's no engine config at %s. Pass --engine-version, and --gobjects and --gnames if they aren't found (--save-config keeps them).\n", configPath.string().c_str());
+
+				if (result.problem->canContinueAnyway)
+					std::fprintf(stderr, "Pass --ignore-checks to go on anyway, or --repair to fix it while the game stays attached.\n");
+
+				return nullptr;
+			}
+
+			result.engine.reset();
+
+			if (!WaitForFix(process, *result.problem, setup, configDirectory, *repair.port, ignoreChecks))
+				return nullptr;
+
+			result = DumpRepair::SetUp(process, setup, configDirectory, ignoreChecks);
 		}
 
-		auto engine = Engine::Create(process, config, std::move(*decryption));
-		if (!engine)
-		{
-			std::fprintf(stderr, "Setting up the engine failed: %s\n", engine.error().c_str());
-
-			std::error_code errorCode;
-
-			if (!configPath.empty() && !std::filesystem::exists(configPath, errorCode))
-				std::fprintf(stderr, "There's no engine config at %s. Pass --engine-version, and --gobjects and --gnames if they aren't found (--save-config keeps them).\n", configPath.string().c_str());
-
-			return nullptr;
-		}
+		auto* engine = &result.engine;
 
 		const auto& foundOffsets = (*engine)->FoundOffsets();
 
@@ -696,7 +852,7 @@ download-config:
 		if (!config)
 			return exitFailure;
 
-		const auto engine = SetUpEngine(*process, *config, configPath, options.saveConfig);
+		const auto engine = SetUpEngine(*process, *config, configPath, options.saveConfig || options.repairPort, { options.repairPort, options.ignoreChecks });
 		if (!engine)
 			return exitFailure;
 
@@ -742,6 +898,57 @@ download-config:
 		}
 
 		return WriteOutputs(options.outputs, database, engineConfig, names, projectDirectory, options.exportOptions, engine.get()) ? exitSuccess : exitFailure;
+	}
+
+	int SearchCode(const Options& options)
+	{
+		const bool searchesText = options.command == "strings";
+		const auto& wanted = searchesText ? options.searchText : options.searchAddress;
+
+		if (wanted.empty())
+		{
+			std::fprintf(stderr, "%s needs %s.\n", options.command.c_str(), searchesText ? "--text" : "--address");
+			return exitUsage;
+		}
+
+		const auto process = AttachProcess(options, options.command.c_str());
+		if (!process)
+			return options.process.empty() ? exitUsage : exitFailure;
+
+		const bool isRelative = wanted.starts_with('+');
+		const auto number = searchesText ? std::optional<uint64_t>(0) : ParseNumber(isRelative ? std::string_view(wanted).substr(1) : std::string_view(wanted));
+
+		if (!number)
+		{
+			std::fprintf(stderr, "\"%s\" isn't an address. Use a number like 0x14F0A20, or +0x14F0A20 from the main module.\n", wanted.c_str());
+			return exitUsage;
+		}
+
+		const uint64_t address = isRelative ? process->MainModule().baseAddress + *number : *number;
+		const CodeSearch search(*process);
+
+		if (searchesText)
+		{
+			std::printf("%s", CodeReport::Strings(*process, search, wanted, options.searchLimit.value_or(50), true).c_str());
+			return exitSuccess;
+		}
+
+		if (options.command == "references")
+		{
+			std::printf("%s", CodeReport::References(*process, search, address, options.searchLimit.value_or(100)).c_str());
+			return exitSuccess;
+		}
+
+		const auto text = CodeReport::Disassembly(*process, search, address, options.searchLimit.value_or(0));
+
+		if (!text)
+		{
+			std::fprintf(stderr, "%s\n", text.error().c_str());
+			return exitFailure;
+		}
+
+		std::printf("%s", text->c_str());
+		return exitSuccess;
 	}
 
 	int RunLua(const Options& options)
@@ -1193,6 +1400,9 @@ int main(const int argumentCount, char** argumentValues)
 
 	if (options->command == "dump")
 		return Dump(*options);
+
+	if (options->command == "strings" || options->command == "disassemble" || options->command == "references")
+		return SearchCode(*options);
 
 	if (options->command == "generate")
 		return Generate(*options);

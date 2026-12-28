@@ -180,7 +180,7 @@ add_executable(UEDumperCLI ${UEDUMPER_CLI_SOURCES})
 
 source_group(TREE "${CMAKE_SOURCE_DIR}/Source" PREFIX "Source" FILES ${UEDUMPER_CLI_SOURCES})
 
-target_link_libraries(UEDumperCLI PRIVATE uedumper_core uedumper_script)
+target_link_libraries(UEDumperCLI PRIVATE uedumper_core uedumper_script uedumper_mcp)
 
 if (MINGW)
     target_link_options(UEDumperCLI PRIVATE -static)

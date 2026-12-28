@@ -405,6 +405,25 @@ code {
 	word-break: break-word;
 }
 
+.center-stage .card.card-wide {
+	width: 860dp;
+	max-width: 860dp;
+}
+
+.problem-box {
+	max-height: 300dp;
+	margin-bottom: 14dp;
+	padding: 10dp 12dp;
+	overflow: auto;
+	border: 1dp var(--line);
+	border-radius: 6dp;
+	background-color: var(--bg);
+	font-family: "JetBrains Mono";
+	font-size: 11dp;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
 .error-box {
 	padding: 10dp 12dp;
 	border: 1dp var(--line);

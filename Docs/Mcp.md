@@ -9,6 +9,13 @@
 | `run_lua` | Runs Lua with the [Lua API](Lua.md) and returns its output |
 | `export_lua` | Exports a Lua script to C++ for the MDK and the internal SDK, or returns the C++ with `write` false |
 | `get_log` | The newest log entries |
+| `get_dump_status` | Whether a dump is running, paused or finished. For a paused one: the problem, every check with raw values, the likely causes and the decryption script |
+| `test_fix` | Tries a decryption script, member offsets or global addresses for a paused dump on the running game, without changing anything |
+| `apply_fix` | Saves such a fix and continues the dump |
+| `continue_dump` | Continues a paused dump with the current config, or with `ignore_problem` despite the failed check |
+| `find_strings` | Finds text in the main module and the code that uses it. Works without a dump |
+| `disassemble` | The assembly of a function, or of a number of instructions, with known names and strings |
+| `find_references` | The code and data that use an address |
 | `find_types` | Searches dumped classes, structs, enums and functions by name or path |
 | `get_type` | One class or struct (supers, size, members with offsets, functions) or enum (values) |
 | `find_objects` | Searches the game's live objects by name, class (optionally with subclasses) or exact path |
@@ -22,3 +29,5 @@
 | `check_decryption` | Translates the decryption script to C++ like the exports do and reports its hooks or the failing line |
 
 To connect a client, add the address as an HTTP MCP server, for example `claude mcp add --transport http uedumper http://127.0.0.1:8765/mcp`.
+
+See [Repairing a dump](Repair.md) for how the repair tools work together.

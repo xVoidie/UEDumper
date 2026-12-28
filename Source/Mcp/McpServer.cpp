@@ -34,7 +34,10 @@ namespace
 											   "Addresses are strings in hex (0x...) or decimal. In Lua, Process.Base() is the main module base, "
 											   "Process.ReadU8/U16/U32/U64/I8/I16/I32/I64/Float/Double/Pointer(address) read values, the matching Write "
 											   "functions write them, Process.ReadString/ReadWideString(address, maxLength) read text, Hex(value) formats "
-											   "a number, and print() output is returned. Lua globals persist between run_lua calls.";
+											   "a number, and print() output is returned. Lua globals persist between run_lua calls. "
+											   "When a dump can't go on, it pauses and the game stays attached. get_dump_status says what is wrong, find_strings, "
+											   "disassemble and find_references help to find the cause in the game's code, test_fix tries a decryption script or offsets "
+											   "on the live game without changing anything, and apply_fix saves the fix and continues the dump.";
 
 	struct PendingCall
 	{

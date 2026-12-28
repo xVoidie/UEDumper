@@ -4,7 +4,9 @@
 #include "Core/Engine/Engine.hpp"
 #include "Core/Engine/EngineConfig.hpp"
 #include "Core/Reflection/Database.hpp"
+#include "Script/Repair/DumpRepair.hpp"
 
+#include <expected>
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -65,9 +67,17 @@ namespace Session
 
 	void Update();
 
-	bool CreateEngine(DumpProgress& progress, std::string& error);
+	void BeginDump();
+
+	bool CreateEngine(DumpProgress& progress, std::string& error, bool ignoreProblem = false);
 
 	bool GeneratePackages(DumpProgress& progress, std::string& error);
+
+	[[nodiscard]] const DumpRepair::Problem* DumpProblem();
+
+	[[nodiscard]] const EngineSetup& DumpSetup();
+
+	std::expected<std::string, std::string> ApplyFix(const DumpRepair::Fix& fix);
 
 	bool SaveProject(const std::filesystem::path& path, DumpProgress& progress, std::string& error);
 

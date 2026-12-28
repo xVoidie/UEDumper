@@ -89,6 +89,8 @@ Skip this unless something looks encrypted:
 | Objects are found, but their classes or outers aren't | The object's own members | `UObject.ClassPrivate`, `UObject.OuterPrivate` |
 | The dump is fine, but one member is nonsense in the live editor | That member | `AActor.RootComponent` and so on |
 
+When a dump pauses, its report names the failed check, the likely hooks and the raw values. An AI agent can also do this step for you: see [Repairing a dump](Repair.md).
+
 A wrong offset or layout can look the same, so rule out [step 4](#4-fix-the-offsets) first.
 Then:
 

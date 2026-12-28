@@ -14,6 +14,8 @@ UEDumperCLI map-names --process FragPunk.exe --reference Dumps/FragPunk-old --sa
 ```
 
 - `dump` attaches to the process (by name, or by PID in decimal or `0x` hex) and loads `Configs/<executable>.toml`, or the file given with `--config`. `--engine-version` (`auto`, or a version whose layout is used as is), `--gobjects`, `--gnames` and `--gworld` are applied on top, and `--save-config` writes them back. It then dumps, saves `Projects/<name>/<name>.uedproj` (`--project` sets the name, `--no-save` skips saving) and writes the requested files.
+  Before it writes anything, `dump` checks what it reads from the game and stops with a report when something is wrong. `--repair [PORT]` waits for a fix through the MCP server instead, and `--ignore-checks` goes on. See [Repairing a dump](Repair.md).
+- `strings`, `references` and `disassemble` search the game's code for text, for uses of an address, and print the assembly of a function. See [On the command line](Repair.md#on-the-command-line).
 - `generate` writes files from a saved project without the game. The project keeps the ProcessEvent index found while dumping, so the internal SDK works offline too.
 - `run-lua` runs a Lua script against the game with the [game object API](Lua.md). With `--project` it uses the saved types instead of dumping first. There is no time limit.
 - `export-lua` translates a script into C++ (see [Exporting Lua to C++](Lua.md#exporting-lua-to-c)). `--mdk` and `--internal-sdk` pick the targets. Without either, it writes both.

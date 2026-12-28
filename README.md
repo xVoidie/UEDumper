@@ -32,6 +32,7 @@
 <li>Live editor that reads and writes the game's memory.</li>
 <li>Support for Dumpspace, IDA mappings, and FName, GObjects and vtable dumps.</li>
 <li>Lua scripting against the running game, and an exporter that turns scripts into C++ for the MDK and the internal SDK.</li>
+<li>Checks each dump and pauses it when something is wrong, with the likely cause. You, or an AI agent over MCP, can fix it on the running game and continue. See <a href="Docs/Repair.md">Repairing a dump</a>.</li>
 <li>Command line tool and an MCP server for automation.</li>
 </ul>
 <h2>Getting Started</h2>
@@ -136,6 +137,7 @@
 <li><a href="Docs/EngineConfig.md">Engine config</a>: the config file, how the offsets are found, and decryption.</li>
 <li><a href="Docs/CommandLine.md">Command line</a>: every <code>UEDumperCLI</code> command and option.</li>
 <li><a href="Docs/Lua.md">Lua</a>: the scripting API and exporting scripts to C++.</li>
+<li><a href="Docs/Repair.md">Repairing a dump</a>: what is checked, and how to fix a paused dump.</li>
 <li><a href="Docs/Mcp.md">MCP server</a>: the tools it offers.</li>
 <li><a href="Docs/MemoryProvider.md">Memory provider</a>: ready-made providers for DMA cards and memhv, and the protocol for your own, with C++ and Python examples.</li>
 <li><a href="Docs/Development.md">Development</a>: dependencies, source layout and notes on RmlUi.</li>

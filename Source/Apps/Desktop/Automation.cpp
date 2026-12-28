@@ -4,6 +4,7 @@
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
+#include "Apps/Desktop/Windows/DumpWindow.hpp"
 #include "Mcp/McpServer.hpp"
 #include "Mcp/McpTools.hpp"
 #include "Script/ScriptEngine.hpp"
@@ -36,7 +37,11 @@ namespace
 	McpTools::SessionContext CurrentSession()
 	{
 		if (Session::IsBusy())
-			return { .busy = true };
+		{
+			const auto& progress = Session::Progress();
+
+			return { .busy = true, .status = std::format("Working: step {} of 4, {} of {}.", progress.phase.load() + 1, progress.done.load(), progress.total.load()) };
+		}
 
 		McpTools::SessionContext context;
 		context.engine = Session::GetEngine();
@@ -50,6 +55,14 @@ namespace
 			Session::LoadConfigFor(*State::process);
 			State::Model().DirtyAllVariables();
 		};
+
+		if (const auto* problem = Session::DumpProblem())
+		{
+			context.problem = problem;
+			context.setup = &Session::DumpSetup();
+			context.applyFix = &Session::ApplyFix;
+			context.continueDump = &DumpWindow::Continue;
+		}
 
 		if (!Session::HasDump())
 			return context;

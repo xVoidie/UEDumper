@@ -11,6 +11,8 @@
 #include <array>
 #include <chrono>
 #include <format>
+#include <sstream>
+#include <string>
 
 namespace
 {
@@ -35,6 +37,7 @@ namespace
 	Rml::String elapsedText = "00:00";
 	Rml::String errorMessage;
 	Rml::String failedStageLabel;
+	Rml::String problemText;
 
 	bool running = false;
 	bool failed = false;
@@ -98,6 +101,16 @@ namespace
 
 			Logger::Log(LogLevel::Error, "DUMP", "%s", error.c_str());
 
+			if (const auto* problem = Session::DumpProblem())
+			{
+				problemText = EngineChecks::Describe(problem->checks);
+
+				std::istringstream lines(problemText);
+
+				for (std::string line; std::getline(lines, line);)
+					Logger::Log(LogLevel::Info, "DUMP", "%s", line.c_str());
+			}
+
 			RefreshStages();
 			State::SetScreen("failed");
 			return;
@@ -113,9 +126,41 @@ namespace
 		State::SetScreen("editor");
 	}
 
+	void Run(const bool ignoreProblem)
+	{
+		running = true;
+		failed = false;
+		failedPhase = 0;
+		startTime = Clock::now();
+		elapsedText = "00:00";
+		errorMessage.clear();
+		problemText.clear();
+
+		stageRows.clear();
+		RefreshStages();
+
+		State::SetScreen("dumping");
+
+		Session::RunJob([ignoreProblem](DumpProgress& progress, std::string& error) { return Session::CreateEngine(progress, error, ignoreProblem) && Session::GeneratePackages(progress, error); }, &FinishDump);
+	}
+
+	void ContinueDump(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
+	{
+		DumpWindow::Continue(!arguments.empty() && arguments[0].Get<Rml::String>() == "ignore");
+	}
+
+	void CopyReport(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+	{
+		const auto* problem = Session::DumpProblem();
+
+		if (problem && State::process)
+			State::CopyText(DumpRepair::Report(*State::process, *problem, Session::DumpSetup(), Session::ConfigDirectory()), "Copied the report");
+	}
+
 	void BackToStart(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
 	{
 		failed = false;
+		Session::BeginDump();
 
 		State::SetScreen("start");
 	}
@@ -137,8 +182,19 @@ void DumpWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("dump_elapsed", &elapsedText);
 	constructor.Bind("dump_error", &errorMessage);
 	constructor.Bind("dump_failed_stage", &failedStageLabel);
+	constructor.Bind("dump_problem", &problemText);
+
+	constructor.BindFunc("dump_paused", [](Rml::Variant& value) { value = !Session::IsBusy() && Session::DumpProblem() != nullptr; });
+
+	constructor.BindFunc("dump_can_ignore", [](Rml::Variant& value)
+	{
+		const auto* problem = Session::IsBusy() ? nullptr : Session::DumpProblem();
+		value = problem && problem->canContinueAnyway;
+	});
 
 	constructor.BindEventCallback("dump_back", &BackToStart);
+	constructor.BindEventCallback("dump_continue", &ContinueDump);
+	constructor.BindEventCallback("dump_copy_report", &CopyReport);
 }
 
 void DumpWindow::Update()
@@ -160,17 +216,15 @@ void DumpWindow::Update()
 
 void DumpWindow::Start()
 {
-	running = true;
-	failed = false;
-	failedPhase = 0;
-	startTime = Clock::now();
-	elapsedText = "00:00";
-	errorMessage.clear();
+	Session::BeginDump();
+	Run(false);
+}
 
-	stageRows.clear();
-	RefreshStages();
+bool DumpWindow::Continue(const bool ignoreProblem)
+{
+	if (Session::IsBusy() || !Session::DumpProblem())
+		return false;
 
-	State::SetScreen("dumping");
-
-	Session::RunJob([](DumpProgress& progress, std::string& error) { return Session::CreateEngine(progress, error) && Session::GeneratePackages(progress, error); }, &FinishDump);
+	Run(ignoreProblem);
+	return true;
 }

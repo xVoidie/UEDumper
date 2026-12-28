@@ -23,18 +23,21 @@
 				</div>
 			</div>
 
-			<div class="card" data-if="screen == 'failed'">
+			<div class="card" data-if="screen == 'failed'" data-class-card-wide="dump_paused">
 				<div class="card-head">
 					<div class="app-mark"><span class="icon icon-18 error-icon">&#xf071;</span></div>
 					<div>
-						<h1>Dump failed</h1>
+						<h1>{{dump_paused ? 'Dump paused' : 'Dump failed'}}</h1>
 						<div class="sub">{{project_name}} · stopped at “{{dump_failed_stage}}”</div>
 					</div>
 				</div>
 				<div class="card-body">
-					<p class="muted">The dump stopped. Check the engine config and the log, then try again.</p>
+					<p class="muted" data-if="!dump_paused">The dump stopped. Check the engine config and the log, then try again.</p>
+					<p class="muted" data-if="dump_paused">The game stays attached and everything found so far is kept. Fix the cause and continue, or let an AI agent do it through the MCP server.</p>
 					<div class="error-box">{{dump_error}}</div>
-					<div class="stages">
+					<div class="problem-box" data-if="dump_problem != ''">{{dump_problem}}</div>
+					<p class="muted" data-if="dump_paused">MCP server: {{mcp_status}}</p>
+					<div class="stages" data-if="!dump_paused">
 						<div class="stage" data-for="stage : dump_stages" data-class-done="stage.state == 'done'" data-class-failed="stage.state == 'failed'" data-class-pending="stage.state == 'pending'">
 							<div class="stage-row">
 								<span class="stage-icon">
@@ -51,11 +54,17 @@
 					<button class="button" data-event-click="menu_action('export_log')">
 						<span class="icon">&#xf15b;</span><span>Export log</span>
 					</button>
-					<button class="button" data-event-click="copy_text(dump_error, 'Copied error')">
+					<button class="button" data-if="!dump_paused" data-event-click="copy_text(dump_error, 'Copied error')">
 						<span class="icon">&#xf0c5;</span><span>Copy error</span>
 					</button>
+					<button class="button" data-if="dump_paused" data-event-click="dump_copy_report">
+						<span class="icon">&#xf0c5;</span><span>Copy report</span>
+					</button>
 					<span class="spacer"></span>
-					<button class="button button-primary" data-event-click="dump_back"><span class="icon">&#xf060;</span><span>Back</span></button>
+					<button class="button" data-event-click="dump_back"><span class="icon">&#xf060;</span><span>Back</span></button>
+					<button class="button" data-if="dump_paused" data-event-click="menu_action('engine_config')"><span>Engine config</span></button>
+					<button class="button" data-if="dump_can_ignore" data-event-click="dump_continue('ignore')"><span>Continue anyway</span></button>
+					<button class="button button-primary" data-if="dump_paused" data-event-click="dump_continue('retry')"><span>Continue</span></button>
 				</div>
 			</div>
 		</div>

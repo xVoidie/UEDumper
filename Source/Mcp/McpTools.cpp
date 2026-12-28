@@ -316,5 +316,7 @@ void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEng
 	},
 	});
 
+	RegisterRepairTools(server, processProvider, sessionProvider);
+	RegisterCodeTools(server, processProvider, sessionProvider);
 	RegisterDumpTools(server, std::move(processProvider), std::move(sessionProvider));
 }
