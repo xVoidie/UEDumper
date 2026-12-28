@@ -23,6 +23,7 @@ namespace OffsetFinder
 		std::string method;
 		int vtableIndex = -1;
 		std::string module;
+		std::optional<uint64_t> pointerXorKey;
 	};
 
 	struct GlobalsSearch

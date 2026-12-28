@@ -210,14 +210,20 @@ namespace
 		{
 			const auto all = engine.Objects().ReadAllObjectAddresses();
 
-			for (const auto address : all)
+			std::vector<int32_t> arrayIndices;
+
+			for (size_t index = 0; index < all.size(); index++)
 			{
-				if (address)
-					objects.push_back(address);
+				if (!all[index])
+					continue;
+
+				objects.push_back(all[index]);
+				arrayIndices.push_back(static_cast<int32_t>(index));
 			}
 
 			const size_t stride = std::max<size_t>(objects.size() / sampleSize, 1);
 			size_t good = 0;
+			size_t indexed = 0;
 
 			std::vector<std::string> evidence;
 
@@ -225,6 +231,7 @@ namespace
 			{
 				const auto address = objects[index];
 				sample.push_back(address);
+				indexed += UObject(&engine, address).Index() == arrayIndices[index];
 
 				if (ObjectArrayDetection::HasImageVtable(engine.GetProcess(), address))
 					good++;
@@ -242,6 +249,12 @@ namespace
 				check.evidence = std::move(evidence);
 				check.suspects = { "GObjects (the address may be wrong)", "GObjects.Address", "GObjects.Objects", "GObjects.Chunk", "GObjects.Item", "GObjects.ItemAddress", "GObjects.NumElements" };
 			}
+			else if (indexed * 2 < sample.size())
+			{
+				check.state = State::Warning;
+				check.summary += std::format(", but only {} are at the position their InternalIndex says. GObjects may be another list, and the dump may miss objects", indexed);
+				check.suspects = { "GObjects (the address may be wrong)", "UObject.InternalIndex" };
+			}
 
 			return check;
 		}
@@ -252,16 +265,21 @@ namespace
 			const int& offset = engine.Offsets().object.classPrivate;
 
 			size_t good = 0;
+			size_t missing = 0;
 			std::vector<std::string> evidence;
+			std::vector<std::string> missingEvidence;
 
 			for (const auto address : sample)
 			{
 				const auto objectClass = engine.ReadPointerMember(address, offset);
 				uint64_t current = objectClass;
 				bool reachesClass = false;
+				bool isListed = true;
 
-				for (int depth = 0; depth < 4 && known.contains(current); depth++)
+				for (int depth = 0; depth < 4 && ObjectArrayDetection::HasImageVtable(engine.GetProcess(), current); depth++)
 				{
+					isListed = isListed && known.contains(current);
+
 					const auto next = engine.ReadPointerMember(current, offset);
 
 					if (next == current)
@@ -273,8 +291,18 @@ namespace
 					current = next;
 				}
 
-				if (reachesClass)
+				if (reachesClass && isListed)
+				{
 					good++;
+				}
+				else if (reachesClass)
+				{
+					missing++;
+
+					if (missingEvidence.size() < maximumEvidence)
+						missingEvidence.push_back(std::format(
+							"Object 0x{:X} \"{}\": its class is 0x{:X} \"{}\", which isn't in the list", address, Printable(UObject(&engine, address).NameString()), objectClass, Printable(UObject(&engine, objectClass).NameString())));
+				}
 				else if (evidence.size() < maximumEvidence)
 					evidence.push_back(std::format("Object 0x{:X}: {}, which isn't a class", address, RawPointer(address, offset)));
 			}
@@ -285,6 +313,14 @@ namespace
 			{
 				check.evidence = std::move(evidence);
 				check.suspects = { "UObject.ClassPrivate" };
+
+				if (missing * 2 > sample.size())
+				{
+					check.summary = std::format("{} of {} objects have a real class that is missing from the object list, so GObjects is probably another list that holds objects", missing, sample.size());
+					check.evidence = std::move(missingEvidence);
+					check.suspects = { "GObjects (the address is probably wrong)", "GObjects.Objects" };
+				}
+
 				AddSampleObjects();
 			}
 

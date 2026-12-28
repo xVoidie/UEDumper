@@ -6,8 +6,8 @@ After the engine is set up and before the packages are generated, UEDumper check
 
 | Check | Passes when |
 |---|---|
-| Object list | GObjects holds pointers to objects with a vtable in the game |
-| Object classes | Following `ClassPrivate` ends at the class named `Class` |
+| Object list | GObjects holds pointers to objects with a vtable in the game. It warns when the objects aren't at the position their own index says |
+| Object classes | Following `ClassPrivate` ends at a class whose class is itself, and the list holds these classes. When they are real but missing, GObjects is the wrong list |
 | Object names | Names are readable and different from each other, and one is `/Script/CoreUObject` |
 | Object outers | Following `OuterPrivate` ends at a package |
 | Class hierarchy | `Class` inherits from `Struct`, `Field` and `Object` |

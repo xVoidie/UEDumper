@@ -61,6 +61,7 @@ namespace
 	std::optional<EngineConfig> searchedConfig;
 	std::map<std::string, int> measuredMembers;
 	std::set<std::string> foundMembers;
+	std::optional<uint64_t> foundPointerXorKey;
 	std::vector<MemberRow> memberRows;
 	Rml::String memberCaption;
 
@@ -338,6 +339,10 @@ namespace
 		const bool casePreservingChanged = config.features.casePreservingName != casePreservingName;
 
 		config.detectObjectArray = detectObjectArray;
+
+		if (foundPointerXorKey)
+			config.objectArray.pointerXorKey = *foundPointerXorKey;
+
 		config.detectNamePool = detectNamePool;
 		config.features.casePreservingName = casePreservingName;
 		config.features.outlineNumber = outlineNumber;
@@ -541,6 +546,7 @@ void EngineConfigDialog::Open()
 	drawTransitionIndexText = IndexText(config.drawTransitionIndex);
 
 	measuredMembers = config.autoVersion ? config.measuredMemberOffsets : std::map<std::string, int>();
+	foundPointerXorKey.reset();
 	foundMembers.clear();
 	memberRows.clear();
 
@@ -589,6 +595,9 @@ void EngineConfigDialog::Update()
 
 		*offsetField = std::format("0x{:X}", found.rva);
 		*ModuleField(found.name) = found.module;
+
+		if (found.pointerXorKey)
+			foundPointerXorKey = found.pointerXorKey;
 
 		auto* indexField = IndexField(found.name);
 

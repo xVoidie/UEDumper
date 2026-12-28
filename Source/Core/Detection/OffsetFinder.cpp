@@ -64,6 +64,7 @@ namespace
 	constexpr int sampledObjectCount = 32;
 	constexpr int namedObjectCount = 20;
 	constexpr int requiredVtableHits = 16;
+	constexpr int minimumIndexedObjects = 16;
 	constexpr int nameWalkDepth = 3;
 	constexpr size_t nameWalkSize = 0x30;
 	constexpr uint64_t anchorWindow = 0x400;
@@ -236,6 +237,8 @@ namespace
 		[[nodiscard]] bool IsHeapPointer(const uint64_t value) const { return PointerValidation::IsPlausiblePointer(value) && !IsInside(value); }
 
 		[[nodiscard]] const std::vector<ImageRegion>& DataRegions() const { return dataRegions; }
+
+		[[nodiscard]] const std::vector<PatternScanner::CodeRegion>& CodeRegions() const { return scanner.CodeRegions(); }
 
 		[[nodiscard]] bool IsData(const uint64_t address) const { return DataRegionAt(address, sizeof(uint64_t)) != nullptr; }
 
@@ -931,9 +934,105 @@ namespace
 		return std::pair((startsWithCoreUObject ? 100000 : 0) + vtableHits * 100 + static_cast<int>(resolvedNames.size()), objects->Count());
 	}
 
-	std::optional<uint64_t> SearchObjectArray(const ModuleImage& image, const std::unordered_map<uint64_t, int>& references, NamePool* names)
+	std::vector<uint64_t> SampleIndices(const ObjectArray& objects)
 	{
-		std::optional<std::pair<std::pair<int, int32_t>, uint64_t>> best;
+		constexpr uint64_t maximumSamples = 64;
+
+		const auto count = static_cast<uint64_t>(objects.Count());
+		const uint64_t sampleCount = std::min(count, maximumSamples);
+
+		std::vector<uint64_t> indices;
+
+		for (uint64_t sample = 1; sample <= sampleCount; sample++)
+			indices.push_back(sample * (count - 1) / sampleCount);
+
+		return indices;
+	}
+
+	bool ObjectsKnowTheirIndex(const Process& process, const ObjectArray& objects)
+	{
+		std::array<int, 16> matchesBySlot{};
+		int objectCount = 0;
+
+		for (const uint64_t index : SampleIndices(objects))
+		{
+			const auto objectAddress = objects.ObjectAddress(static_cast<int32_t>(index));
+
+			if (!ObjectArrayDetection::HasImageVtable(process, objectAddress))
+				continue;
+
+			std::array<uint32_t, 16> header{};
+			process.Read(objectAddress, header.data(), sizeof(header));
+
+			objectCount++;
+
+			for (size_t slot = 2; slot < header.size(); slot++)
+				matchesBySlot[slot] += header[slot] == index;
+		}
+
+		return objectCount >= minimumIndexedObjects && std::ranges::max(matchesBySlot) * 10 >= objectCount * 8;
+	}
+
+	uint64_t MetaClassOf(const Process& process, const uint64_t objectAddress, const int classOffset)
+	{
+		constexpr int maximumClassDepth = 4;
+
+		uint64_t current = objectAddress;
+
+		for (int depth = 0; depth < maximumClassDepth; depth++)
+		{
+			const auto objectClass = process.Read<uint64_t>(current + classOffset);
+
+			if (!ObjectArrayDetection::HasImageVtable(process, objectClass))
+				return 0;
+
+			if (objectClass == current)
+				return current;
+
+			current = objectClass;
+		}
+
+		return 0;
+	}
+
+	bool LacksTheClasses(const Process& process, const ObjectArray& objects)
+	{
+		const auto allObjects = objects.ReadAllObjectAddresses();
+		const std::unordered_set<uint64_t> knownObjects(allObjects.begin(), allObjects.end());
+
+		for (const int classOffset : objectClassOffsets)
+		{
+			int classCount = 0;
+			int missingCount = 0;
+
+			for (const uint64_t index : SampleIndices(objects))
+			{
+				const auto objectAddress = allObjects[index];
+
+				if (!ObjectArrayDetection::HasImageVtable(process, objectAddress) || !MetaClassOf(process, objectAddress, classOffset))
+					continue;
+
+				classCount++;
+				missingCount += !knownObjects.contains(process.Read<uint64_t>(objectAddress + classOffset));
+			}
+
+			if (classCount >= minimumIndexedObjects)
+				return missingCount * 2 > classCount;
+		}
+
+		return false;
+	}
+
+	struct FoundObjectArray
+	{
+		uint64_t address = 0;
+		uint64_t pointerXorKey = 0;
+		bool isIndexed = false;
+	};
+
+	std::optional<FoundObjectArray> SearchObjectArray(const ModuleImage& image, const std::unordered_map<uint64_t, int>& references, NamePool* names)
+	{
+		std::vector<std::pair<std::pair<int, int32_t>, uint64_t>> scored;
 
 		std::vector<uint64_t> candidates;
 
@@ -947,8 +1046,8 @@ namespace
 		{
 			const auto score = ScoreObjectArray(image.GetProcess(), address, names);
 
-			if (score && (!best || *score > best->first))
-				best = std::pair(*score, address);
+			if (score)
+				scored.emplace_back(*score, address);
 		};
 
 		for (const auto& region : image.DataRegions())
@@ -974,15 +1073,118 @@ namespace
 			std::ranges::for_each(batch, consider);
 		});
 
-		if (!best)
-			return std::nullopt;
+		std::ranges::stable_sort(scored, std::ranges::greater{}, &std::pair<std::pair<int, int32_t>, uint64_t>::first);
 
-		return best->second;
+		std::optional<FoundObjectArray> unindexed;
+
+		for (const auto& [score, address] : scored)
+		{
+			const auto objects = ReadObjectArray(image.GetProcess(), address);
+			if (!objects)
+				continue;
+
+			if (ObjectsKnowTheirIndex(image.GetProcess(), *objects))
+				return FoundObjectArray{ .address = address, .isIndexed = true };
+
+			if (!unindexed && !LacksTheClasses(image.GetProcess(), *objects))
+				unindexed = FoundObjectArray{ .address = address };
+		}
+
+		return unindexed;
 	}
 
-	uint64_t FirstObject(const Process& process, const uint64_t gObjects, const Decryption* decryption)
+	std::map<std::pair<uint64_t, uint64_t>, int> CollectXorLoads(const ModuleImage& image)
+	{
+		constexpr size_t loadSize = 7;
+		constexpr size_t longestXorSize = 7;
+
+		std::map<std::pair<uint64_t, uint64_t>, int> loads;
+
+		if (image.GetProcess().IsArm64())
+			return loads;
+
+		for (const auto& region : image.CodeRegions())
+		{
+			const auto& code = region.bytes;
+
+			for (size_t offset = 0; offset + loadSize + longestXorSize <= code.size(); offset++)
+			{
+				const bool isPointerLoad = (code[offset] == 0x48 || code[offset] == 0x4C) && code[offset + 1] == 0x8B && (code[offset + 2] & 0xC7) == 0x05;
+
+				if (!isPointerLoad)
+					continue;
+
+				const uint8_t targetRegister = (code[offset + 2] >> 3) & 7;
+				const bool usesHighRegister = code[offset] == 0x4C;
+				const uint8_t xorPrefix = usesHighRegister ? 0x49 : 0x48;
+
+				const uint8_t* next = code.data() + offset + loadSize;
+
+				int32_t key = 0;
+
+				if (next[0] != xorPrefix)
+					continue;
+
+				if (next[1] == 0x35 && !usesHighRegister && targetRegister == 0)
+					std::memcpy(&key, next + 2, sizeof(key));
+				else if (next[1] == 0x81 && next[2] == (0xF0 | targetRegister))
+					std::memcpy(&key, next + 3, sizeof(key));
+				else if (next[1] == 0x83 && next[2] == (0xF0 | targetRegister))
+					key = static_cast<int8_t>(next[3]);
+				else
+					continue;
+
+				int32_t displacement = 0;
+				std::memcpy(&displacement, code.data() + offset + 3, sizeof(displacement));
+
+				const uint64_t target = region.start + offset + loadSize + static_cast<int64_t>(displacement);
+
+				if (key != 0 && image.IsData(target))
+					loads[{ target, static_cast<uint64_t>(static_cast<int64_t>(key)) }]++;
+			}
+		}
+
+		return loads;
+	}
+
+	std::optional<FoundObjectArray> SearchObfuscatedObjectArray(const ModuleImage& image)
+	{
+		constexpr int minimumLoadCount = 2;
+		constexpr int maximumListOffset = 0x40;
+
+		const auto& process = image.GetProcess();
+
+		for (const auto& [load, count] : CollectXorLoads(image))
+		{
+			const auto& [listLocation, key] = load;
+
+			if (count < minimumLoadCount || !image.IsHeapPointer(image.ReadPointer(listLocation) ^ key))
+				continue;
+
+			for (int listOffset = 0; listOffset <= maximumListOffset; listOffset += sizeof(uint64_t))
+			{
+				const uint64_t address = listLocation - listOffset;
+
+				ObjectArrayLayout layout;
+				layout.pointerXorKey = key;
+
+				if (!image.IsData(address) || !ObjectArrayDetection::DetectObjectArray(process, address, layout) || layout.objectsOffset != listOffset)
+					continue;
+
+				const auto objects = ObjectArray::Read(process, address, layout);
+
+				if (objects && ObjectsKnowTheirIndex(process, *objects))
+					return FoundObjectArray{ address, key, true };
+			}
+		}
+
+		return std::nullopt;
+	}
+
+	uint64_t FirstObject(const Process& process, const uint64_t gObjects, const uint64_t pointerXorKey, const Decryption* decryption)
 	{
 		ObjectArrayLayout layout;
+		layout.pointerXorKey = pointerXorKey;
 
 		if (!ObjectArrayDetection::DetectObjectArray(process, gObjects, layout, decryption))
 			return 0;
@@ -1145,6 +1347,7 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(const Process& process, co
 	}
 
 	uint64_t gObjects = knownGObjects;
+	uint64_t pointerXorKey = 0;
 
 	if (findGObjects && objectsFromHook)
 	{
@@ -1166,22 +1369,36 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(const Process& process, co
 
 		const auto modules = SearchModules(process, "CoreUObject");
 
-		std::optional<uint64_t> found;
+		std::optional<FoundObjectArray> found;
 
 		for (const auto& module : modules)
 		{
 			const auto& image = images.Image(module);
+			const auto candidate = SearchObjectArray(image, images.References(image), names ? &*names : nullptr);
 
-			found = SearchObjectArray(image, images.References(image), names ? &*names : nullptr);
+			if (candidate && (!found || candidate->isIndexed))
+				found = candidate;
 
-			if (found)
+			if (found && found->isIndexed)
 				break;
+		}
+
+		for (size_t index = 0; index < modules.size() && !(found && found->isIndexed); index++)
+		{
+			if (const auto obfuscated = SearchObfuscatedObjectArray(images.Image(modules[index])))
+				found = obfuscated;
 		}
 
 		if (found)
 		{
-			gObjects = *found;
-			Report(search, process, "GObjects", gObjects, "a scan of the module's data");
+			const bool hookDecrypts = decryption && decryption->HasHook(DecryptionPoint::GObjectsObjects);
+			const auto method = found->pointerXorKey ? std::format("code that decodes its list pointer with XOR 0x{:X}", found->pointerXorKey) : std::string("a scan of the module's data");
+
+			gObjects = found->address;
+			pointerXorKey = hookDecrypts ? 0 : found->pointerXorKey;
+
+			Report(search, process, "GObjects", gObjects, method);
+			search.found.back().pointerXorKey = pointerXorKey;
 		}
 		else
 		{
@@ -1191,7 +1408,7 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(const Process& process, co
 
 	if (nameCandidates.size() > 1 && gObjects)
 	{
-		const auto firstObject = FirstObject(process, gObjects, findGObjects && !objectsFromHook ? nullptr : decryption);
+		const auto firstObject = FirstObject(process, gObjects, pointerXorKey, findGObjects && !objectsFromHook ? nullptr : decryption);
 
 		const auto confirmed = std::ranges::find_if(nameCandidates, [&](const NamePoolCandidate& candidate)
 		{
@@ -1756,6 +1973,9 @@ OffsetFinder::FoundOffset OffsetFinder::FoundAt(const Process& process, std::str
 void OffsetFinder::Apply(EngineConfig& config, const FoundOffset& found)
 {
 	config.SetOffsetRva(found.name, found.rva, found.module);
+
+	if (found.pointerXorKey)
+		config.objectArray.pointerXorKey = *found.pointerXorKey;
 
 	if (found.name == "ProcessEvent")
 		config.processEventIndex = found.vtableIndex;
