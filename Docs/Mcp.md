@@ -1,5 +1,5 @@
 # MCP server
-*Help → About & settings → MCP server* starts a [Model Context Protocol](https://modelcontextprotocol.io) server on `http://127.0.0.1:<port>/mcp` (Streamable HTTP, JSON responses). It only listens on localhost and refuses requests whose `Origin` isn't localhost. Tool calls run on the UI thread between frames, so they see the same state as the interface.
+*Help → About & settings → MCP server* starts a [Model Context Protocol](https://modelcontextprotocol.io) server on `http://127.0.0.1:<port>/mcp` (Streamable HTTP, JSON responses). It only listens on localhost and refuses requests whose `Origin` isn't localhost. Tool calls run one at a time in the background, so the window keeps responding while an agent works, and the title bar shows which tool is running. Closing the project, changing the process, starting a dump and editing structs have to wait until that tool is done. A call that takes longer than 10 minutes is answered with an error.
 
 | Tool | Does |
 |---|---|

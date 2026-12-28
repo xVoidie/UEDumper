@@ -3,6 +3,7 @@
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/WindowHelpers.hpp"
+#include "Core/Dump/DumpProgress.hpp"
 #include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Layout/MemberOffsets.hpp"
 #include "Core/System/BytePattern.hpp"
@@ -12,6 +13,7 @@
 #include <RmlUi/Core/StringUtilities.h>
 
 #include <charconv>
+#include <chrono>
 #include <format>
 #include <future>
 #include <map>
@@ -56,6 +58,7 @@ namespace
 	Rml::String errorText;
 	bool finding = false;
 	Rml::String findStatus;
+	DumpProgress findProgress;
 	bool findFailed = false;
 	std::future<OffsetFinder::GlobalsSearch> findJob;
 	std::optional<EngineConfig> searchedConfig;
@@ -385,6 +388,25 @@ namespace
 		State::Dirty("config_find_failed");
 	}
 
+	void UpdateFindProgress()
+	{
+		if (!findJob.valid())
+			return;
+
+		const auto steps = findProgress.Steps();
+		if (steps.empty())
+			return;
+
+		const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(DumpProgress::Clock::now() - steps.front().startTime).count();
+		auto status = std::format("{}… ({} s)", steps.back().text, seconds);
+
+		if (status == findStatus)
+			return;
+
+		findStatus = std::move(status);
+		State::Dirty("config_find_status");
+	}
+
 	void StartFind()
 	{
 		if (findJob.valid() || !State::process)
@@ -411,8 +433,12 @@ namespace
 		findStatus = "Searching the game for GNames, GObjects, GWorld, GEngine, WorldSignificanceManagers, ProcessEvent and DrawTransition…";
 		DirtyFind();
 
+		findProgress.Reset();
+
 		findJob = std::async(std::launch::async, [config = std::move(*config), configDirectory = Session::ConfigDirectory(), process = &*State::process]() -> OffsetFinder::GlobalsSearch
 		{
+			const DumpProgress::Scope scope(findProgress);
+
 			auto decryption = DecryptionScript::Load(config, configDirectory, [process]() { return process; });
 			if (!decryption)
 				return { {}, { "Decryption: " + decryption.error() } };
@@ -580,7 +606,10 @@ bool EngineConfigDialog::IsFinding()
 void EngineConfigDialog::Update()
 {
 	if (!WindowHelpers::IsReady(findJob))
+	{
+		UpdateFindProgress();
 		return;
+	}
 
 	const auto search = findJob.get();
 

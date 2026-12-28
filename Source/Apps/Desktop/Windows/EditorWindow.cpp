@@ -2,6 +2,7 @@
 
 #include "Apps/Desktop/Windows/WindowHelpers.hpp"
 #include "Core/Base/Logger.hpp"
+#include "Apps/Desktop/Automation.hpp"
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/Workspace.hpp"
@@ -1022,6 +1023,9 @@ namespace
 
 	void ApplyBitName()
 	{
+		if (Automation::RefuseWhileToolRuns())
+			return;
+
 		auto* structure = DatabaseStruct(editStructName);
 		if (!structure)
 			return;
@@ -1056,6 +1060,9 @@ namespace
 
 	void ApplyOverride()
 	{
+		if (Automation::RefuseWhileToolRuns())
+			return;
+
 		auto* structure = DatabaseStruct(editStructName);
 		if (!structure)
 			return;

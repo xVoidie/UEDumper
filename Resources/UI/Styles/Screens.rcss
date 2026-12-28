@@ -317,6 +317,44 @@ code {
 	background-color: var(--accent);
 }
 
+.progress-busy {
+	min-width: 30%;
+	animation: 1.4s cubic-in-out infinite progress-slide;
+}
+
+@keyframes progress-slide {
+	from {
+		left: -30%;
+	}
+
+	to {
+		left: 100%;
+	}
+}
+
+.steps {
+	margin: 4dp 0 0 30dp;
+	display: flex;
+	flex-direction: column;
+	gap: 4dp;
+}
+
+.step-row {
+	display: flex;
+	align-items: center;
+	gap: 12dp;
+	font-size: 12dp;
+}
+
+.step-row.done {
+	color: var(--fg-3);
+}
+
+.step-text {
+	flex: 1;
+	min-width: 0;
+}
+
 .stages {
 	display: flex;
 	flex-direction: column;

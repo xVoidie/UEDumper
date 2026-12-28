@@ -1,5 +1,6 @@
 #include "Apps/Desktop/Windows/ProjectPicker.hpp"
 
+#include "Apps/Desktop/Automation.hpp"
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
@@ -126,6 +127,9 @@ void ProjectPicker::Open()
 
 void ProjectPicker::Load(const std::filesystem::path& path)
 {
+	if (Automation::RefuseWhileToolRuns())
+		return;
+
 	Logger::Log(LogLevel::Info, "PROJECT", "Loading project %s", path.string().c_str());
 
 	State::RunProcessing("Loading project", [path](DumpProgress&, std::string& error) { return Session::LoadProject(path, error); }, [path]

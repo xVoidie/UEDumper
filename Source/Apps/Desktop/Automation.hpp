@@ -17,4 +17,8 @@ namespace Automation
 	[[nodiscard]] std::string ServerAddress();
 
 	bool EnableServer();
+
+	[[nodiscard]] bool IsToolRunning();
+
+	[[nodiscard]] bool RefuseWhileToolRuns();
 }

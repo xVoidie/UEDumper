@@ -41,11 +41,21 @@ public:
 
 	void Stop();
 
+	void Close();
+
 	bool IsRunning() const;
 
 	uint16_t Port() const;
 
 	void Poll();
+
+	void RunToolsInBackground();
+
+	void RunWhenPolled(std::function<void()> work);
+
+	std::string RunningTool() const;
+
+	uint64_t StartedCalls() const;
 
 private:
 	struct Implementation;

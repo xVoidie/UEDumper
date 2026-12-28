@@ -9,68 +9,182 @@
 #include "Mcp/McpTools.hpp"
 #include "Script/ScriptEngine.hpp"
 
+#include <chrono>
+#include <cstdint>
+#include <expected>
 #include <format>
+#include <list>
 #include <memory>
+#include <optional>
+#include <string>
+#include <utility>
 
 namespace
 {
 	constexpr int minimumPort = 1024;
 	constexpr int maximumPort = 65535;
 
+	struct SessionCopy
+	{
+		EngineConfig config;
+		std::optional<DumpRepair::Problem> problem;
+		EngineSetup setup;
+	};
+
+	struct ToolCallState
+	{
+		uint64_t callNumber = 0;
+		std::optional<const Process*> process;
+		std::optional<ScriptEngine::GameContext> game;
+		std::list<SessionCopy> sessions;
+	};
+
 	std::unique_ptr<ScriptEngine> scriptEngine;
 	std::unique_ptr<McpServer> mcpServer;
 	Rml::String mcpError;
 
+	using Clock = std::chrono::steady_clock;
+
+	constexpr auto toolDisplayTime = std::chrono::milliseconds(1500);
+
+	Rml::String shownTool;
+	Clock::time_point lastToolActivity;
+
+	ToolCallState toolCall;
+
+	std::unique_ptr<Engine> toolEngine;
+	const Engine* copiedEngine = nullptr;
+	uint64_t copiedGeneration = 0;
+
+	Engine* ToolEngine()
+	{
+		const auto* sessionEngine = Session::GetEngine();
+		const auto generation = Session::DumpGeneration();
+
+		if (sessionEngine != copiedEngine || generation != copiedGeneration)
+		{
+			toolEngine = sessionEngine ? sessionEngine->Copy() : nullptr;
+			copiedEngine = sessionEngine;
+			copiedGeneration = generation;
+		}
+
+		return toolEngine.get();
+	}
+
+	ToolCallState& CurrentToolCall()
+	{
+		const auto callNumber = mcpServer->StartedCalls();
+
+		if (toolCall.callNumber != callNumber)
+			toolCall = { .callNumber = callNumber };
+
+		return toolCall;
+	}
+
 	const Process* AttachedProcess()
 	{
-		return State::process ? &*State::process : nullptr;
+		auto& process = CurrentToolCall().process;
+
+		if (!process)
+			mcpServer->RunWhenPolled([&process] { process = State::process ? &*State::process : nullptr; });
+
+		return *process;
 	}
 
 	ScriptEngine::GameContext CurrentGame()
 	{
-		if (Session::IsBusy() || !Session::HasDump() || !Session::GetEngine())
-			return {};
+		auto& game = CurrentToolCall().game;
+		if (game)
+			return *game;
 
-		return { Session::GetEngine(), &Session::Database(), Session::DumpGeneration() };
+		mcpServer->RunWhenPolled([&game]
+		{
+			const bool hasGame = !Session::IsBusy() && Session::HasDump() && Session::GetEngine();
+
+			game = hasGame ? ScriptEngine::GameContext{ ToolEngine(), &Session::Database(), Session::DumpGeneration() } : ScriptEngine::GameContext{};
+		});
+
+		return *game;
 	}
 
-	McpTools::SessionContext CurrentSession()
+	std::expected<std::string, std::string> ApplyFix(const DumpRepair::Fix& fix)
 	{
-		if (Session::IsBusy())
-		{
-			const auto& progress = Session::Progress();
+		std::expected<std::string, std::string> applied;
+		mcpServer->RunWhenPolled([&] { applied = Session::ApplyFix(fix); });
 
-			return { .busy = true, .status = std::format("Working: step {} of 4, {} of {}.", progress.phase.load() + 1, progress.done.load(), progress.total.load()) };
-		}
+		return applied;
+	}
 
-		McpTools::SessionContext context;
-		context.engine = Session::GetEngine();
-		context.config = context.engine ? &context.engine->Config() : &Session::Config();
-		context.configDirectory = Session::ConfigDirectory();
-		context.reloadConfig = []
+	bool ContinueDump(const bool ignoreProblem)
+	{
+		bool isContinued = false;
+		mcpServer->RunWhenPolled([&] { isContinued = DumpWindow::Continue(ignoreProblem); });
+
+		return isContinued;
+	}
+
+	void ReloadConfig()
+	{
+		mcpServer->RunWhenPolled([]
 		{
 			if (!State::process)
 				return;
 
 			Session::LoadConfigFor(*State::process);
 			State::Model().DirtyAllVariables();
-		};
+		});
+	}
+
+	McpTools::SessionContext ReadSession(std::list<SessionCopy>& sessions)
+	{
+		if (Session::IsBusy())
+		{
+			const auto& progress = Session::Progress();
+			const auto steps = progress.Steps();
+			const auto activity = steps.empty() ? std::string() : " " + steps.back().text + ".";
+
+			return { .busy = true, .status = std::format("Working: step {} of 4, {} of {}.{}", progress.phase.load() + 1, progress.done.load(), progress.total.load(), activity) };
+		}
+
+		auto& session = sessions.emplace_back();
+
+		McpTools::SessionContext context;
+		context.engine = ToolEngine();
+
+		session.config = context.engine ? context.engine->Config() : Session::Config();
+
+		context.config = &session.config;
+		context.configDirectory = Session::ConfigDirectory();
+		context.reloadConfig = &ReloadConfig;
 
 		if (const auto* problem = Session::DumpProblem())
 		{
-			context.problem = problem;
-			context.setup = &Session::DumpSetup();
-			context.applyFix = &Session::ApplyFix;
-			context.continueDump = &DumpWindow::Continue;
+			session.problem = *problem;
+			session.setup = Session::DumpSetup();
+
+			context.problem = &*session.problem;
+			context.setup = &session.setup;
+			context.applyFix = &ApplyFix;
+			context.continueDump = &ContinueDump;
 		}
 
 		if (!Session::HasDump())
 			return context;
 
 		context.database = &Session::Database();
-		context.names = &Session::Names();
+		context.names = context.engine ? &context.engine->Names().CachedNames() : &Session::Names();
 		context.projectDirectory = Session::ProjectDirectory();
 		context.exportOptions = Settings::exportOptions;
+
+		return context;
+	}
+
+	McpTools::SessionContext CurrentSession()
+	{
+		auto& sessions = CurrentToolCall().sessions;
+
+		McpTools::SessionContext context;
+		mcpServer->RunWhenPolled([&] { context = ReadSession(sessions); });
 
 		return context;
 	}
@@ -112,6 +226,23 @@ namespace
 		State::Dirty("mcp_status");
 		State::Dirty("mcp_error");
 	}
+
+	void UpdateShownTool()
+	{
+		const auto now = Clock::now();
+		auto runningTool = mcpServer ? mcpServer->RunningTool() : std::string();
+
+		if (!runningTool.empty())
+			lastToolActivity = now;
+		else if (now - lastToolActivity < toolDisplayTime)
+			return;
+
+		if (runningTool == shownTool)
+			return;
+
+		shownTool = std::move(runningTool);
+		State::Dirty("mcp_tool");
+	}
 }
 
 void Automation::Bind(Rml::DataModelConstructor& constructor)
@@ -119,6 +250,7 @@ void Automation::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("mcp_enabled", &Settings::mcpEnabled);
 	constructor.Bind("mcp_port", &Settings::mcpPort);
 	constructor.Bind("mcp_error", &mcpError);
+	constructor.Bind("mcp_tool", &shownTool);
 
 	constructor.BindFunc("mcp_running", [](Rml::Variant& value) { value = mcpServer && mcpServer->IsRunning(); });
 
@@ -142,6 +274,7 @@ void Automation::Initialize()
 
 	mcpServer->SetWakeCallback(&Window::Wake);
 	McpTools::Register(*mcpServer, *scriptEngine, &AttachedProcess, &CurrentSession);
+	mcpServer->RunToolsInBackground();
 
 	ApplyMcpSetting();
 	DirtyMcpStatus();
@@ -152,6 +285,8 @@ void Automation::Update(Rml::DataModelHandle model)
 	if (mcpServer)
 		mcpServer->Poll();
 
+	UpdateShownTool();
+
 	if (model.IsVariableDirty("mcp_enabled") || model.IsVariableDirty("mcp_port"))
 	{
 		ApplyMcpSetting();
@@ -161,8 +296,12 @@ void Automation::Update(Rml::DataModelHandle model)
 
 void Automation::Shutdown()
 {
+	if (mcpServer)
+		mcpServer->Close();
+
 	mcpServer.reset();
 	scriptEngine.reset();
+	toolEngine.reset();
 }
 
 std::string Automation::ServerAddress()
@@ -180,5 +319,20 @@ bool Automation::EnableServer()
 
 	State::Model().DirtyVariable("mcp_enabled");
 
+	return true;
+}
+
+bool Automation::IsToolRunning()
+{
+	return mcpServer && !mcpServer->RunningTool().empty();
+}
+
+bool Automation::RefuseWhileToolRuns()
+{
+	const auto runningTool = mcpServer ? mcpServer->RunningTool() : std::string();
+	if (runningTool.empty())
+		return false;
+
+	State::ShowToast("Wait until the AI agent's " + runningTool + " finishes");
 	return true;
 }

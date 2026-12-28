@@ -223,6 +223,11 @@ bool Window::Create(const char* title, const int width, const int height)
 	return true;
 }
 
+void Window::Hide()
+{
+	SDL_HideWindow(state->window);
+}
+
 void Window::Shutdown()
 {
 	if (!state)

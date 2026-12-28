@@ -34,15 +34,15 @@ public:
 	static std::expected<std::unique_ptr<Engine>, std::string> Create(
 		const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption = nullptr, std::optional<OffsetFinder::GlobalsSearch> providerSearch = std::nullopt, EngineSetup* setup = nullptr);
 
-	Engine(const Engine&) = delete;
-
 	Engine& operator=(const Engine&) = delete;
+
+	[[nodiscard]] std::unique_ptr<Engine> Copy() const;
 
 	[[nodiscard]] const Process& GetProcess() const { return process; }
 
 	[[nodiscard]] const EngineConfig& Config() const { return config; }
 
-	[[nodiscard]] const MemberOffsets& Offsets() const { return offsets; }
+	[[nodiscard]] const MemberOffsets& Offsets() const { return *offsets; }
 
 	[[nodiscard]] NamePool& Names() { return names; }
 
@@ -113,11 +113,13 @@ public:
 private:
 	[[nodiscard]] std::vector<uint64_t> ReadObjectAddresses();
 
+	Engine(const Engine&) = default;
+
 	Engine(const Process& process, EngineConfig config, MemberOffsets offsets, NamePool names, ObjectArray objects);
 
 	const Process& process;
 	EngineConfig config;
-	MemberOffsets offsets;
+	std::shared_ptr<MemberOffsets> offsets;
 	NamePool names;
 	ObjectArray objects;
 	std::string detectionSummary;

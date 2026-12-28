@@ -1,6 +1,7 @@
 #include "Apps/Desktop/Windows/HelloWindow.hpp"
 
 #include "Core/Base/Logger.hpp"
+#include "Apps/Desktop/Automation.hpp"
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/Workspace.hpp"
 #include "Apps/Desktop/State.hpp"
@@ -149,6 +150,9 @@ namespace
 			return;
 		}
 
+		if (Automation::RefuseWhileToolRuns())
+			return;
+
 		Session::DetachProcess();
 		processError.clear();
 
@@ -160,6 +164,9 @@ namespace
 	void StartDump(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
 	{
 		if (!State::projectCreated || !Session::CanDump() || Session::IsBusy() || EngineConfigDialog::IsFinding())
+			return;
+
+		if (Automation::RefuseWhileToolRuns())
 			return;
 
 		Logger::Log(LogLevel::Info, "MAIN", "Target application: %s", State::process->Name().c_str());
@@ -216,6 +223,9 @@ void HelloWindow::Reset()
 
 void HelloWindow::AttachProcess(const uint32_t processId)
 {
+	if (Automation::RefuseWhileToolRuns())
+		return;
+
 	auto attached = Process::Attach(processId);
 
 	if (!attached)

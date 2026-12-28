@@ -1,6 +1,7 @@
 #include "Apps/Desktop/Windows/MenuBar.hpp"
 
 #include "Core/Base/Logger.hpp"
+#include "Apps/Desktop/Automation.hpp"
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/Windows/DumpspaceUploadDialog.hpp"
 #include "Apps/Desktop/Windows/EngineConfigDialog.hpp"
@@ -280,6 +281,9 @@ namespace
 			State::ShowToast("Wait for the running task to finish");
 			return;
 		}
+
+		if (Automation::RefuseWhileToolRuns())
+			return;
 
 		Session::CloseProject();
 		Workspace::Clear();

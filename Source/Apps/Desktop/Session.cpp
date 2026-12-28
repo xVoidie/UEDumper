@@ -195,10 +195,7 @@ void Session::RunJob(JobWork work, JobDone done)
 	if (worker.joinable())
 		worker.join();
 
-	progress.done = 0;
-	progress.total = 0;
-	progress.phase = 0;
-	progress.cancelRequested = false;
+	progress.Reset();
 
 	jobRunning = true;
 	jobFinished = false;
@@ -206,6 +203,8 @@ void Session::RunJob(JobWork work, JobDone done)
 
 	worker = std::jthread([work = std::move(work)]
 	{
+		const DumpProgress::Scope scope(progress);
+
 		std::string error;
 		const bool succeeded = work(progress, error);
 
@@ -296,7 +295,7 @@ std::expected<std::string, std::string> Session::ApplyFix(const DumpRepair::Fix&
 
 bool Session::CreateEngine(DumpProgress& jobProgress, std::string& error, const bool ignoreProblem)
 {
-	jobProgress.BeginPhase(0, 1);
+	jobProgress.BeginPhase(0, 0);
 
 	if (!State::process)
 	{
@@ -319,14 +318,14 @@ bool Session::CreateEngine(DumpProgress& jobProgress, std::string& error, const 
 
 	auto result = DumpRepair::SetUp(*State::process, dumpSetup, ConfigDirectory(), ignoreProblem, &jobProgress);
 
-	engine = std::move(result.engine);
-	config = dumpSetup.config;
-
 	if (jobProgress.IsCancelled())
 	{
 		error = "The dump was cancelled.";
 		return false;
 	}
+
+	engine = std::move(result.engine);
+	config = dumpSetup.config;
 
 	if (result.problem)
 	{

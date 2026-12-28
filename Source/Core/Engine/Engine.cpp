@@ -7,6 +7,7 @@
 #include "Core/Detection/NameFlagsDetection.hpp"
 #include "Core/Detection/ObjectArrayDetection.hpp"
 #include "Core/Detection/VersionDetection.hpp"
+#include "Core/Dump/DumpProgress.hpp"
 #include "Core/Detection/ProcessEventDetection.hpp"
 #include "Core/Objects/UClass.hpp"
 #include "Core/System/PatternScanner.hpp"
@@ -20,7 +21,7 @@
 #include <vector>
 
 Engine::Engine(const Process& process, EngineConfig config, MemberOffsets offsets, NamePool names, ObjectArray objects)
-	: process(process), config(std::move(config)), offsets(std::move(offsets)), names(std::move(names)), objects(std::move(objects))
+	: process(process), config(std::move(config)), offsets(std::make_shared<MemberOffsets>(std::move(offsets))), names(std::move(names)), objects(std::move(objects))
 {
 }
 
@@ -111,12 +112,19 @@ std::optional<uint64_t> Engine::ResolveGlobal(const Process& process, const Engi
 	return decryption ? decryption->Apply(point, *location, *location) : *location;
 }
 
+std::unique_ptr<Engine> Engine::Copy() const
+{
+	return std::unique_ptr<Engine>(new Engine(*this));
+}
+
 std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process& process, EngineConfig config, std::shared_ptr<Decryption> decryption, std::optional<OffsetFinder::GlobalsSearch> providerSearch, EngineSetup* setup)
 {
 	const ProviderPageHold pageHold(process);
 
 	const auto beginStep = [setup, &config](const char* step)
 	{
+		DumpProgress::ReportStep(step);
+
 		if (!setup)
 			return;
 
@@ -137,6 +145,8 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 	if (config.autoVersion && !reuseDetection && !versionKnown)
 	{
+		DumpProgress::ReportStep("Finding the engine version");
+
 		const auto version = providerSearch && providerSearch->version ? std::expected<EngineVersion, std::string>(*providerSearch->version) : VersionDetection::Run(process);
 
 		config.versionFound = version.has_value();
@@ -180,6 +190,9 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		}
 	}
 
+	if (DumpProgress::IsCurrentCancelled())
+		return std::unexpected("The dump was cancelled.");
+
 	const bool findGNames = !IsOffsetSet(config, "GNames") && !config.IsOffsetIgnored("GNames");
 	const bool findGObjects = !IsOffsetSet(config, "GObjects") && !config.IsOffsetIgnored("GObjects");
 
@@ -220,6 +233,9 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		return std::unexpected("GObjects couldn't be resolved.");
 
 	Logger::Log(LogLevel::Info, "ENGINE", "GNames at 0x%llX, GObjects at 0x%llX", static_cast<unsigned long long>(*gNames), static_cast<unsigned long long>(*gObjects));
+
+	if (DumpProgress::IsCurrentCancelled())
+		return std::unexpected("The dump was cancelled.");
 
 	beginStep("Reading the layout of the name table and the object list");
 
@@ -272,8 +288,13 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 	if (decryption)
 		std::ranges::copy(decryption->HookNames(), std::inserter(hookedMembers, hookedMembers.end()));
 
+	if (DumpProgress::IsCurrentCancelled())
+		return std::unexpected("The dump was cancelled.");
+
 	if (config.autoVersion && !reuseDetection)
 	{
+		DumpProgress::ReportStep("Finding member offsets");
+
 		skippedMembers.merge(hookedMembers);
 
 		if (decryption)
@@ -394,7 +415,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 	if (decryption)
 	{
-		const auto unknownHooks = decryption->Bind(engine->offsets);
+		const auto unknownHooks = decryption->Bind(*engine->offsets);
 
 		if (!unknownHooks.empty())
 		{
@@ -422,8 +443,14 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 	engine->notFoundMembers = std::move(notFoundMembers);
 	engine->processEventIndex = engine->config.processEventIndex;
 
+	if (DumpProgress::IsCurrentCancelled())
+		return std::unexpected("The dump was cancelled.");
+
 	if (engine->processEventIndex < 0 && !reuseDetection)
+	{
+		DumpProgress::ReportStep("Finding ProcessEvent");
 		engine->processEventIndex = ProcessEventDetection::FindIndex(*engine).value_or(-1);
+	}
 
 	auto& engineConfig = engine->config;
 
@@ -451,6 +478,9 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 	const bool findWorldSignificanceManagers = !reuseDetection && !IsOffsetSet(engineConfig, "WorldSignificanceManagers") && !engineConfig.IsOffsetIgnored("WorldSignificanceManagers") && !failedOnProvider("WorldSignificanceManagers");
 
+	if (DumpProgress::IsCurrentCancelled())
+		return std::unexpected("The dump was cancelled.");
+
 	auto offsetsSearch = OffsetFinder::FindEngineOffsets(*engine, findGWorld, findGEngine, findDrawTransition, findWorldSignificanceManagers);
 
 	std::ranges::move(offsetsSearch.found, std::back_inserter(engineSearch.found));
@@ -475,7 +505,7 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 
 FName Engine::ReadName(const uint64_t address) const
 {
-	std::vector<uint8_t> nameBytes(static_cast<size_t>(offsets.name.record.size));
+	std::vector<uint8_t> nameBytes(static_cast<size_t>(offsets->name.record.size));
 	process.Read(address, nameBytes.data(), nameBytes.size());
 
 	return DecodeName(nameBytes.data(), address);
@@ -485,7 +515,7 @@ FName Engine::ReadName(const uint64_t objectAddress, const int& offset) const
 {
 	const uint64_t nameAddress = objectAddress + offset;
 
-	std::vector<uint8_t> nameBytes(std::max(static_cast<size_t>(offsets.name.record.size), sizeof(uint64_t)));
+	std::vector<uint8_t> nameBytes(std::max(static_cast<size_t>(offsets->name.record.size), sizeof(uint64_t)));
 	process.Read(nameAddress, nameBytes.data(), nameBytes.size());
 
 	if (decryption)
@@ -502,12 +532,12 @@ FName Engine::ReadName(const uint64_t objectAddress, const int& offset) const
 
 FName Engine::DecodeName(const uint8_t* bytes, const uint64_t address) const
 {
-	auto name = FName::Decode(bytes, offsets.name);
+	auto name = FName::Decode(bytes, offsets->name);
 
 	if (!decryption)
 		return name;
 
-	const auto& nameOffsets = offsets.name;
+	const auto& nameOffsets = offsets->name;
 
 	if (nameOffsets.comparisonIndex >= 0)
 		name.comparisonIndex = decryption->ApplyMember(nameOffsets.comparisonIndex, name.comparisonIndex, address + nameOffsets.comparisonIndex);
@@ -570,7 +600,7 @@ bool Engine::HasCorePackage()
 {
 	constexpr std::string_view corePackageName = "/Script/CoreUObject";
 
-	const auto firstName = names.ToString(ReadName(objects.ObjectAddress(0), offsets.object.namePrivate));
+	const auto firstName = names.ToString(ReadName(objects.ObjectAddress(0), offsets->object.namePrivate));
 
 	return EngineName::Equals(firstName, corePackageName) || !FindObjectsNamed(corePackageName).empty();
 }

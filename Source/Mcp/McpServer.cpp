@@ -7,10 +7,12 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <condition_variable>
 #include <deque>
 #include <future>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <string_view>
 #include <thread>
 
@@ -21,7 +23,8 @@ namespace
 	constexpr std::string_view endpointPath = "/mcp";
 	constexpr std::string_view latestProtocolVersion = "2025-06-18";
 	constexpr std::array supportedProtocolVersions = { "2025-11-25", "2025-06-18", "2025-03-26" };
-	constexpr auto toolCallTimeout = std::chrono::seconds(60);
+	constexpr auto toolCallTimeout = std::chrono::minutes(10);
+	constexpr auto polledWorkInterval = std::chrono::milliseconds(100);
 
 	constexpr int parseErrorCode = -32700;
 	constexpr int invalidRequestCode = -32600;
@@ -43,6 +46,7 @@ namespace
 	{
 		Json request;
 		std::promise<Json> response;
+		bool answered = false;
 	};
 
 	Json ErrorResponse(const Json& id, const int code, const std::string& message)
@@ -90,9 +94,16 @@ struct McpServer::Implementation
 	std::thread serverThread;
 	uint16_t port = 0;
 
-	std::mutex queueMutex;
+	mutable std::mutex queueMutex;
+	std::condition_variable queueChanged;
 	bool acceptingCalls = false;
 	std::deque<std::shared_ptr<PendingCall>> pendingCalls;
+
+	std::thread toolThread;
+	bool closing = false;
+	std::shared_ptr<PendingCall> runningCall;
+	std::deque<std::shared_ptr<std::packaged_task<void()>>> polledWork;
+	uint64_t startedCalls = 0;
 
 	Json ToolList() const
 	{
@@ -121,6 +132,8 @@ struct McpServer::Implementation
 
 			pendingCalls.push_back(pendingCall);
 		}
+
+		queueChanged.notify_one();
 
 		if (wake)
 			wake();
@@ -248,10 +261,81 @@ struct McpServer::Implementation
 
 		acceptingCalls = false;
 
+		if (runningCall)
+			pendingCalls.push_back(runningCall);
+
 		for (const auto& pendingCall : pendingCalls)
-			pendingCall->response.set_value(ErrorResponse(pendingCall->request["id"], internalErrorCode, "the MCP server stopped"));
+			Answer(*pendingCall, ErrorResponse(pendingCall->request["id"], internalErrorCode, "the MCP server stopped"));
 
 		pendingCalls.clear();
+	}
+
+	static void Answer(PendingCall& call, Json response)
+	{
+		if (call.answered)
+			return;
+
+		call.answered = true;
+		call.response.set_value(std::move(response));
+	}
+
+	void RunTools()
+	{
+		std::unique_lock lock(queueMutex);
+
+		while (true)
+		{
+			queueChanged.wait(lock, [this] { return closing || !pendingCalls.empty(); });
+
+			if (closing)
+				return;
+
+			runningCall = std::move(pendingCalls.front());
+			pendingCalls.pop_front();
+			startedCalls++;
+
+			const auto call = runningCall;
+
+			lock.unlock();
+
+			auto response = CallTool(call->request);
+
+			lock.lock();
+
+			Answer(*call, std::move(response));
+			runningCall.reset();
+
+			if (wake)
+				wake();
+		}
+	}
+
+	void RunPolledWork()
+	{
+		std::deque<std::shared_ptr<std::packaged_task<void()>>> work;
+
+		{
+			const std::scoped_lock lock(queueMutex);
+			work.swap(polledWork);
+		}
+
+		for (const auto& task : work)
+			(*task)();
+	}
+
+	void StopToolThread()
+	{
+		if (!toolThread.joinable())
+			return;
+
+		{
+			const std::scoped_lock lock(queueMutex);
+			closing = true;
+			polledWork.clear();
+		}
+
+		queueChanged.notify_one();
+		toolThread.join();
 	}
 };
 
@@ -259,7 +343,7 @@ McpServer::McpServer() : implementation(std::make_unique<Implementation>()) {}
 
 McpServer::~McpServer()
 {
-	Stop();
+	Close();
 }
 
 void McpServer::AddTool(McpTool tool)
@@ -321,6 +405,12 @@ void McpServer::Stop()
 	Logger::Log(LogLevel::Info, "MCP", "Stopped the MCP server");
 }
 
+void McpServer::Close()
+{
+	Stop();
+	implementation->StopToolThread();
+}
+
 bool McpServer::IsRunning() const
 {
 	return implementation->server != nullptr;
@@ -331,8 +421,68 @@ uint16_t McpServer::Port() const
 	return implementation->port;
 }
 
+void McpServer::RunToolsInBackground()
+{
+	if (!implementation->toolThread.joinable())
+		implementation->toolThread = std::thread([implementation = implementation.get()] { implementation->RunTools(); });
+}
+
+void McpServer::RunWhenPolled(std::function<void()> work)
+{
+	if (std::this_thread::get_id() != implementation->toolThread.get_id())
+	{
+		work();
+		return;
+	}
+
+	const auto task = std::make_shared<std::packaged_task<void()>>(std::move(work));
+	auto finished = task->get_future();
+
+	{
+		const std::scoped_lock lock(implementation->queueMutex);
+
+		if (implementation->closing)
+			throw std::runtime_error(std::string("UEDumper") + " is closing");
+
+		implementation->polledWork.push_back(task);
+	}
+
+	if (implementation->wake)
+		implementation->wake();
+
+	while (finished.wait_for(polledWorkInterval) != std::future_status::ready)
+	{
+		const std::scoped_lock lock(implementation->queueMutex);
+
+		if (implementation->closing)
+			throw std::runtime_error(std::string("UEDumper") + " is closing");
+	}
+
+	finished.get();
+}
+
+std::string McpServer::RunningTool() const
+{
+	const std::scoped_lock lock(implementation->queueMutex);
+
+	return implementation->runningCall ? implementation->runningCall->request["params"].value("name", std::string()) : std::string();
+}
+
+uint64_t McpServer::StartedCalls() const
+{
+	const std::scoped_lock lock(implementation->queueMutex);
+
+	return implementation->startedCalls;
+}
+
 void McpServer::Poll()
 {
+	if (implementation->toolThread.joinable())
+	{
+		implementation->RunPolledWork();
+		return;
+	}
+
 	std::deque<std::shared_ptr<PendingCall>> calls;
 
 	{
@@ -341,5 +491,10 @@ void McpServer::Poll()
 	}
 
 	for (const auto& call : calls)
-		call->response.set_value(implementation->CallTool(call->request));
+	{
+		auto response = implementation->CallTool(call->request);
+
+		const std::scoped_lock lock(implementation->queueMutex);
+		Implementation::Answer(*call, std::move(response));
+	}
 }

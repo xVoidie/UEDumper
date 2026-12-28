@@ -79,6 +79,7 @@
 				<span class="icon icon-13">&#xf002;</span><span>Go to object</span><span class="kbd push-right"><span>Ctrl K</span></span>
 			</button>
 			<span class="chip" data-if="engine_short != ''"><span>{{engine_short}}</span></span>
+			<span class="chip busy" title="An AI agent is using a tool of the MCP server" data-if="mcp_tool != ''"><span class="dot"></span><span>Agent: {{mcp_tool}}</span></span>
 			<span class="chip" data-class-attached="status_state == 'attached'" data-class-live="status_state == 'live'" data-class-busy="status_state == 'busy'">
 				<span class="dot"></span><span>{{status_text}}</span>
 			</span>

@@ -17,6 +17,8 @@ namespace Window
 {
 	bool Create(const char* title, int width, int height);
 
+	void Hide();
+
 	void Shutdown();
 
 	Rml::SystemInterface* GetSystemInterface();

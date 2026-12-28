@@ -40,6 +40,8 @@ int main(int, char**)
 		Window::PresentFrame();
 	}
 
+	Window::Hide();
+
 	Automation::Shutdown();
 	Interface::Shutdown();
 	Window::Shutdown();

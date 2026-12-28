@@ -102,6 +102,9 @@ namespace DumpRepair
 	{
 		setup.step = "Loading the decryption script";
 
+		if (!setup.config.decryptionScript.empty())
+			DumpProgress::ReportStep(setup.step);
+
 		auto decryption = DecryptionScript::Load(setup.config, configDirectory, [&process]() { return &process; });
 
 		if (!decryption)
@@ -114,6 +117,7 @@ namespace DumpRepair
 
 		setup.config = (*engine)->Config();
 		setup.step = "Checking the setup";
+		DumpProgress::ReportStep(setup.step);
 
 		auto checks = EngineChecks::Run(**engine, progress);
 		const auto* failure = EngineChecks::FirstFailure(checks);

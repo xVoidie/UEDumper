@@ -16,10 +16,20 @@
 								<span class="stage-label">{{stage.label}}</span>
 								<span class="counter">{{stage.counter}}</span>
 							</div>
-							<div class="progress" data-if="stage.state == 'active'"><div class="progress-fill" data-style-width="stage.width"></div></div>
+							<div class="progress" data-if="stage.state == 'active'"><div class="progress-fill" data-class-progress-busy="stage.busy" data-style-width="stage.width"></div></div>
+							<div class="steps" data-if="stage.state == 'active' &amp;&amp; dump_steps.size > 0">
+								<div class="step-row" data-for="step : dump_steps" data-class-done="step.done">
+									<span class="step-text">{{step.text}}</span>
+									<span class="counter">{{step.time}}</span>
+								</div>
+							</div>
 						</div>
 					</div>
 					<div class="last-log">{{last_message_text}}</div>
+				</div>
+				<div class="card-foot">
+					<span class="spacer"></span>
+					<button class="button" data-attrif-disabled="dump_cancelling" data-event-click="dump_cancel"><span>{{dump_cancelling ? 'Cancelling…' : 'Cancel'}}</span></button>
 				</div>
 			</div>
 

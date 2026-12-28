@@ -6,6 +6,7 @@
 #include "Core/Detection/NamePoolDetection.hpp"
 #include "Core/Detection/ObjectArrayDetection.hpp"
 #include "Core/Detection/PointerValidation.hpp"
+#include "Core/Dump/DumpProgress.hpp"
 #include "Core/Engine/Engine.hpp"
 #include "Core/NamePool/NamePool.hpp"
 #include "Core/ObjectArray/ObjectArray.hpp"
@@ -579,8 +580,12 @@ namespace
 	{
 		constexpr size_t batchSize = 2048;
 
-		for (size_t first = 0; first < candidates.size(); first += batchSize)
+		for (size_t first = 0; first < candidates.size() && !DumpProgress::IsCurrentCancelled(); first += batchSize)
+		{
+			DumpProgress::ReportCount(static_cast<int64_t>(first), static_cast<int64_t>(candidates.size()));
+
 			visit(candidates.subspan(first, std::min(batchSize, candidates.size() - first)));
+		}
 	}
 
 	void PrefetchObjectArrays(const ModuleImage& image, const std::span<const uint64_t> candidates)
@@ -1260,7 +1265,10 @@ namespace
 			auto& image = images[module.baseAddress];
 
 			if (!image)
+			{
+				DumpProgress::ReportStep("Reading " + module.name);
 				image = std::make_unique<ModuleImage>(process, module);
+			}
 
 			return *image;
 		}
@@ -1270,7 +1278,10 @@ namespace
 			const auto [found, inserted] = references.try_emplace(image.Base());
 
 			if (inserted)
+			{
+				DumpProgress::ReportStep("Collecting the data the code uses");
 				found->second = image.CountDataReferences();
+			}
 
 			return found->second;
 		}
@@ -1334,7 +1345,10 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(const Process& process, co
 		{
 			const auto& image = images.Image(module);
 
-			std::tie(nameCandidates, namesMethod) = SearchNamePools(image, images.References(image));
+			const auto& references = images.References(image);
+
+			DumpProgress::ReportStep("Finding GNames");
+			std::tie(nameCandidates, namesMethod) = SearchNamePools(image, references);
 
 			if (!nameCandidates.empty())
 				break;
@@ -1374,7 +1388,11 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(const Process& process, co
 		for (const auto& module : modules)
 		{
 			const auto& image = images.Image(module);
-			const auto candidate = SearchObjectArray(image, images.References(image), names ? &*names : nullptr);
+			const auto& references = images.References(image);
+
+			DumpProgress::ReportStep("Finding GObjects");
+
+			const auto candidate = SearchObjectArray(image, references, names ? &*names : nullptr);
 
 			if (candidate && (!found || candidate->isIndexed))
 				found = candidate;
@@ -1385,6 +1403,8 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(const Process& process, co
 
 		for (size_t index = 0; index < modules.size() && !(found && found->isIndexed); index++)
 		{
+			DumpProgress::ReportStep("Finding GObjects in the code");
+
 			if (const auto obfuscated = SearchObfuscatedObjectArray(images.Image(modules[index])))
 				found = obfuscated;
 		}
@@ -2079,7 +2099,11 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindEngineOffsets(Engine& engine, cons
 
 		for (const auto& module : modules)
 		{
-			auto result = searchImage(images.Image(module));
+			const auto& image = images.Image(module);
+
+			DumpProgress::ReportStep("Finding " + name);
+
+			auto result = searchImage(image);
 
 			if (result)
 			{
