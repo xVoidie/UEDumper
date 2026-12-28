@@ -49,4 +49,6 @@ namespace DumpRepair
 	[[nodiscard]] std::string Describe(const Problem& problem);
 
 	[[nodiscard]] std::string Report(const Process& process, const Problem& problem, const EngineSetup& setup, const std::filesystem::path& configDirectory);
+
+	[[nodiscard]] std::string Prompt(const Process& process, const Problem& problem, const EngineSetup& setup, const std::filesystem::path& configDirectory, const std::string& serverAddress);
 }

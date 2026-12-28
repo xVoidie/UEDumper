@@ -33,10 +33,10 @@
 				</div>
 				<div class="card-body">
 					<p class="muted" data-if="!dump_paused">The dump stopped. Check the engine config and the log, then try again.</p>
-					<p class="muted" data-if="dump_paused">The game stays attached and everything found so far is kept. Fix the cause and continue, or let an AI agent do it through the MCP server.</p>
+					<p class="muted" data-if="dump_paused">The game stays attached and everything found so far is kept. Fix the cause and continue, or press Copy prompt and paste it into an AI agent.</p>
 					<div class="error-box">{{dump_error}}</div>
 					<div class="problem-box" data-if="dump_problem != ''">{{dump_problem}}</div>
-					<p class="muted" data-if="dump_paused">MCP server: {{mcp_status}}</p>
+					<p class="muted" data-if="dump_paused">MCP server: <span data-class-error-text="mcp_error != ''">{{mcp_status}}</span></p>
 					<div class="stages" data-if="!dump_paused">
 						<div class="stage" data-for="stage : dump_stages" data-class-done="stage.state == 'done'" data-class-failed="stage.state == 'failed'" data-class-pending="stage.state == 'pending'">
 							<div class="stage-row">
@@ -59,6 +59,9 @@
 					</button>
 					<button class="button" data-if="dump_paused" data-event-click="dump_copy_report">
 						<span class="icon">&#xf0c5;</span><span>Copy report</span>
+					</button>
+					<button class="button" title="Copy instructions for an AI agent, with the MCP server's address and everything known about the problem" data-if="dump_paused" data-event-click="dump_copy_prompt">
+						<span class="icon">&#xf0c5;</span><span>Copy prompt</span>
 					</button>
 					<span class="spacer"></span>
 					<button class="button" data-event-click="dump_back"><span class="icon">&#xf060;</span><span>Back</span></button>

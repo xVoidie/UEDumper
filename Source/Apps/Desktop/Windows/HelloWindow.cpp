@@ -19,6 +19,7 @@ namespace
 {
 	Rml::String projectInput;
 	Rml::String projectError;
+	bool createdProjectFolder = false;
 	Rml::String processMode = "name";
 	bool processIdInHex = true;
 	Rml::String processValue;
@@ -51,7 +52,7 @@ namespace
 		const auto directory = Session::ProjectsDirectory() / name;
 
 		std::error_code errorCode;
-		std::filesystem::create_directories(directory, errorCode);
+		createdProjectFolder = std::filesystem::create_directories(directory, errorCode);
 
 		if (errorCode)
 		{
@@ -69,6 +70,30 @@ namespace
 		model.DirtyAllVariables();
 
 		Logger::Log(LogLevel::Info, "ENGINESETTINGS", "Created project folder %s", State::ProjectFolder().c_str());
+	}
+
+	void ChangeProject(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList&)
+	{
+		if (Session::IsBusy())
+		{
+			State::ShowToast("Wait for the running task to finish");
+			return;
+		}
+
+		if (createdProjectFolder)
+		{
+			std::error_code errorCode;
+			std::filesystem::remove(Session::ProjectDirectory(), errorCode);
+		}
+
+		createdProjectFolder = false;
+		projectInput = State::projectName;
+
+		Session::SetProjectDirectory({});
+		State::projectName.clear();
+		State::projectCreated = false;
+
+		model.DirtyAllVariables();
 	}
 
 	void FindProcess(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList&)
@@ -165,6 +190,7 @@ void HelloWindow::Bind(Rml::DataModelConstructor& constructor)
 	});
 
 	constructor.BindEventCallback("create_project", &CreateProject);
+	constructor.BindEventCallback("change_project", &ChangeProject);
 	constructor.BindEventCallback("find_process", &FindProcess);
 	constructor.BindEventCallback("change_process", &ChangeProcess);
 	constructor.BindEventCallback("start_dump", &StartDump);
@@ -181,6 +207,7 @@ void HelloWindow::Update(Rml::DataModelHandle model)
 
 void HelloWindow::Reset()
 {
+	createdProjectFolder = false;
 	projectInput.clear();
 	projectError.clear();
 	processValue.clear();

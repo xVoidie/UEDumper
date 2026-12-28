@@ -201,4 +201,32 @@ namespace DumpRepair
 
 		return text;
 	}
+
+	std::string Prompt(const Process& process, const Problem& problem, const EngineSetup& setup, const std::filesystem::path& configDirectory, const std::string& serverAddress)
+	{
+		auto text = std::format("Repair a paused UEDumper dump of the Unreal Engine game {}. UEDumper reads the running game from outside and stays attached to it.\n\n", process.Name());
+
+		text += std::format("Connection\n"
+							"UEDumper's MCP server is at {} (Streamable HTTP). If you don't have its tools, tell me to connect it and stop. In Claude Code that is:\n"
+							"claude mcp add --transport http uedumper {}\n\n",
+			serverAddress, serverAddress);
+
+		text += "What to do\n"
+				"1. Call get_dump_status. It has the current state, which may be newer than the report below, and explains how decryption scripts are written.\n"
+				"2. Find the cause. The failed check names the likely member or address. Compare the raw values, then use find_strings, find_references and disassemble "
+				"to find the game code that reads the value, and work out the formula or offset from it. read_memory and run_lua read the memory itself.\n"
+				"3. Try it with test_fix. It changes nothing, so test as often as you need.\n"
+				"4. When test_fix passes, call apply_fix with the same arguments. It saves the fix and continues the dump. If only a later check fails now, "
+				"the fix was right: keep it and work on the next problem.\n"
+				"5. Call get_dump_status until the dump is finished. If it paused again, start over at step 1.\n\n";
+
+		text += "Rules\n"
+				"- Take formulas, keys and offsets from the game's code or memory, don't guess them.\n"
+				"- A script replaces the whole current script, so keep the hooks that already work.\n"
+				"- Only read the game's memory, never write to it.\n"
+				"- Ask me before you skip a failed check with continue_dump and ignore_problem.\n"
+				"- At the end, tell me what was wrong, what you changed and how you know it is right. If you can't solve it, say what you found and what is missing.\n\n";
+
+		return text + "Report\n" + Report(process, problem, setup, configDirectory);
+	}
 }

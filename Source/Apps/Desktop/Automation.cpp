@@ -164,3 +164,21 @@ void Automation::Shutdown()
 	mcpServer.reset();
 	scriptEngine.reset();
 }
+
+std::string Automation::ServerAddress()
+{
+	return std::format("http://127.0.0.1:{}/mcp", Settings::mcpPort);
+}
+
+bool Automation::EnableServer()
+{
+	if (Settings::mcpEnabled)
+		return false;
+
+	Settings::mcpEnabled = true;
+	Settings::Save();
+
+	State::Model().DirtyVariable("mcp_enabled");
+
+	return true;
+}

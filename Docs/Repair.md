@@ -22,10 +22,11 @@ The **Dump paused** screen shows the problem and the checks.
 - **Engine config** opens the config, to set an offset or a decryption script.
 - **Continue** goes on with the changed config.
 - **Continue anyway** skips the failed check. The dump may be wrong or incomplete.
+- **Copy prompt** copies instructions for an AI agent, with the address of the MCP server and the report. It turns the MCP server on if it is off.
 - **Copy report** copies everything known about the problem, for example to send it to someone.
 
 ## With an AI agent
-Turn on the [MCP server](Mcp.md) and connect a client such as Claude Code. Then ask it to repair the dump. It works in these steps:
+Press **Copy prompt** and paste it into an agent such as Claude Code. The agent has to be connected to the [MCP server](Mcp.md); the prompt has the command for Claude Code. It works in these steps:
 
 1. `get_dump_status` returns the problem, the checks and the current decryption script.
 2. `find_strings`, `find_references` and `disassemble` find the code in the game that reads the value. `read_memory` and `run_lua` read the memory itself.

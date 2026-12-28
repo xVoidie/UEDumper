@@ -20,7 +20,10 @@
 							<span class="icon icon-12 step-check" data-if="project_created">&#xf00c;</span>
 						</span>
 						<div class="step-body">
-							<div class="step-title"><span>Project name</span></div>
+							<div class="step-title">
+								<span>Project name</span>
+								<button class="button button-small push-right" title="Use another project name" data-if="project_created" data-event-click="change_project"><span>Change</span></button>
+							</div>
 							<div class="status-line ok" data-if="project_created">
 								<span class="icon icon-13">&#xf00c;</span><span>Created</span><span class="mono">{{project_folder}}</span>
 							</div>

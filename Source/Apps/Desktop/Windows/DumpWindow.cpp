@@ -1,5 +1,6 @@
 #include "Apps/Desktop/Windows/DumpWindow.hpp"
 
+#include "Apps/Desktop/Automation.hpp"
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
@@ -157,6 +158,18 @@ namespace
 			State::CopyText(DumpRepair::Report(*State::process, *problem, Session::DumpSetup(), Session::ConfigDirectory()), "Copied the report");
 	}
 
+	void CopyPrompt(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+	{
+		const auto* problem = Session::DumpProblem();
+		if (!problem || !State::process)
+			return;
+
+		const bool wasOff = Automation::EnableServer();
+		const auto prompt = DumpRepair::Prompt(*State::process, *problem, Session::DumpSetup(), Session::ConfigDirectory(), Automation::ServerAddress());
+
+		State::CopyText(prompt, wasOff ? "Copied the prompt and turned on the MCP server" : "Copied the prompt");
+	}
+
 	void BackToStart(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
 	{
 		failed = false;
@@ -195,6 +208,7 @@ void DumpWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.BindEventCallback("dump_back", &BackToStart);
 	constructor.BindEventCallback("dump_continue", &ContinueDump);
 	constructor.BindEventCallback("dump_copy_report", &CopyReport);
+	constructor.BindEventCallback("dump_copy_prompt", &CopyPrompt);
 }
 
 void DumpWindow::Update()
