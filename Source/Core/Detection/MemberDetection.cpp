@@ -1,6 +1,7 @@
 #include "Core/Detection/MemberDetection.hpp"
 
 #include "Core/Base/EngineName.hpp"
+#include "Core/Base/Logger.hpp"
 #include "Core/Detection/PointerValidation.hpp"
 
 #include <algorithm>
@@ -1172,6 +1173,56 @@ namespace
 
 		[[nodiscard]] static bool IsCastFlags(const uint64_t value) { return value < maximumCastFlags; }
 
+		[[nodiscard]] std::optional<int> FindShuffledCastFlags(const int start) const
+		{
+			const auto objectClass = FindClass("Object");
+			const auto fieldClass = FindClass("Field");
+			const auto structClass = FindClass("Struct");
+			const auto classClass = FindClass("Class");
+			const auto functionClass = FindClass("Function");
+			const auto scriptStructClass = FindClass("ScriptStruct");
+			const auto enumClass = FindClass("Enum");
+			const auto actorClass = FindClass("Actor");
+
+			if (!objectClass || !fieldClass || !structClass || !classClass || !functionClass || !scriptStructClass || !enumClass || !actorClass)
+				return std::nullopt;
+
+			const auto addsFlags = [](const uint64_t flags, const uint64_t parentFlags) { return flags != parentFlags && (flags & parentFlags) == parentFlags; };
+
+			for (int candidate = start; candidate < 0x200; candidate += pointerSize)
+			{
+				const auto fieldFlags = process.Read<uint64_t>(fieldClass + candidate);
+
+				if (!std::has_single_bit(fieldFlags) || process.Read<uint64_t>(objectClass + candidate) != 0)
+					continue;
+
+				const auto structFlags = process.Read<uint64_t>(structClass + candidate);
+				const auto enumFlags = process.Read<uint64_t>(enumClass + candidate);
+
+				if (!addsFlags(structFlags, fieldFlags) || !addsFlags(enumFlags, fieldFlags) || (enumFlags & structFlags) != fieldFlags)
+					continue;
+
+				const auto classFlags = process.Read<uint64_t>(classClass + candidate);
+				const auto functionFlags = process.Read<uint64_t>(functionClass + candidate);
+				const auto scriptStructFlags = process.Read<uint64_t>(scriptStructClass + candidate);
+
+				const bool childrenAddFlags = addsFlags(classFlags, structFlags) && addsFlags(functionFlags, structFlags) && addsFlags(scriptStructFlags, structFlags);
+				const bool childrenDiffer = classFlags != functionFlags && classFlags != scriptStructFlags && functionFlags != scriptStructFlags;
+
+				const auto actorFlags = process.Read<uint64_t>(actorClass + candidate);
+				const bool actorIsSeparate = actorFlags != 0 && (actorFlags & (classFlags | functionFlags | scriptStructFlags | enumFlags)) == 0;
+
+				if (!childrenAddFlags || !childrenDiffer || !actorIsSeparate)
+					continue;
+
+				Logger::Log(LogLevel::Info, "DETECTION", "UClass.ClassCastFlags is at 0x%X, but this game shuffles the EClassCastFlags values", candidate);
+
+				return candidate;
+			}
+
+			return std::nullopt;
+		}
+
 		[[nodiscard]] std::optional<int> FindCastFlags() const
 		{
 			const auto classClass = FindClass("Class");
@@ -1211,7 +1262,7 @@ namespace
 					return candidate;
 			}
 
-			return std::nullopt;
+			return FindShuffledCastFlags(start);
 		}
 
 		[[nodiscard]] uint64_t FindObject(const std::string& name) const
