@@ -5,6 +5,7 @@
 #include "Apps/Desktop/Workspace.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/DumpWindow.hpp"
+#include "Apps/Desktop/Windows/EngineConfigDialog.hpp"
 
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/StringUtilities.h>
@@ -115,9 +116,25 @@ namespace
 		HelloWindow::AttachProcess(processId);
 	}
 
+	void ChangeProcess(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList&)
+	{
+		if (Session::IsBusy() || EngineConfigDialog::IsFinding())
+		{
+			State::ShowToast("Wait for the running task to finish");
+			return;
+		}
+
+		Session::DetachProcess();
+		processError.clear();
+
+		model.DirtyAllVariables();
+
+		Logger::Log(LogLevel::Info, "MEMORY", "Detached from the game");
+	}
+
 	void StartDump(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
 	{
-		if (!State::projectCreated || !State::process || !Session::IsConfigReady() || Session::IsBusy())
+		if (!State::projectCreated || !Session::CanDump() || Session::IsBusy() || EngineConfigDialog::IsFinding())
 			return;
 
 		Logger::Log(LogLevel::Info, "MAIN", "Target application: %s", State::process->Name().c_str());
@@ -136,7 +153,8 @@ void HelloWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("process_error", &processError);
 
 	constructor.BindFunc("can_create", [](Rml::Variant& value) { value = CanCreateProject(); });
-	constructor.BindFunc("can_dump", [](Rml::Variant& value) { value = State::projectCreated && State::process.has_value() && Session::IsConfigReady(); });
+	constructor.BindFunc("can_dump", [](Rml::Variant& value) { value = State::projectCreated && Session::CanDump(); });
+	constructor.BindFunc("config_unreadable", [](Rml::Variant& value) { value = Session::GetConfigSource() == Session::ConfigSource::Unreadable; });
 
 	constructor.BindFunc("process_placeholder", [](Rml::Variant& value)
 	{
@@ -148,6 +166,7 @@ void HelloWindow::Bind(Rml::DataModelConstructor& constructor)
 
 	constructor.BindEventCallback("create_project", &CreateProject);
 	constructor.BindEventCallback("find_process", &FindProcess);
+	constructor.BindEventCallback("change_process", &ChangeProcess);
 	constructor.BindEventCallback("start_dump", &StartDump);
 }
 

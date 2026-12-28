@@ -35,9 +35,8 @@ Games running through Proton or Wine work the same way as native ones.
 Start the game and **load into a map**. GWorld can only be found while a world is loaded, and classes the game hasn't loaded yet are missing from the dump.
 
 1. In UEDumper, start a new project and enter a **Project name**.
-2. Under **Process**, type the executable's name and press **Find**, or pick it from the process list. Pick the game itself, usually `...-Win64-Shipping.exe`, not its launcher.
-3. If the game has no config yet, press **Set up** under **Engine config**. Leave the engine version on Auto and the offsets empty, then **Save**. With **Dumpspace** you can download a config someone else made instead.
-4. Press **Dump game**.
+2. Under **Process**, type the executable's name and press **Find**, or pick it from the process list. Pick the game itself, usually `...-Win64-Shipping.exe`, not its launcher. **Change** lets you pick another one.
+3. Press **Dump game**. If the game has no config yet, UEDumper finds the engine version and the offsets and saves them. With **Dumpspace** you can download a config someone else made instead, and **Set up** lets you enter everything yourself.
 
 The same on the command line:
 

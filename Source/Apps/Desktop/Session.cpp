@@ -76,7 +76,7 @@ Session::ConfigSource Session::LoadConfigFor(const Process& process)
 	if (!loaded)
 	{
 		config = EngineConfig::Default(EngineVersion::UE4_27);
-		configSource = ConfigSource::Created;
+		configSource = ConfigSource::Unreadable;
 
 		Logger::Log(LogLevel::Error, "CONFIG", "%s", loaded.error().c_str());
 		return configSource;
@@ -87,6 +87,19 @@ Session::ConfigSource Session::LoadConfigFor(const Process& process)
 
 	Logger::Log(LogLevel::Info, "CONFIG", "Loaded %s", configPath.string().c_str());
 	return configSource;
+}
+
+void Session::DetachProcess()
+{
+	engine.reset();
+
+	BeginDump();
+
+	config = EngineConfig();
+	configPath.clear();
+	configSource = ConfigSource::None;
+
+	State::process.reset();
 }
 
 Session::ConfigSource Session::GetConfigSource()
@@ -127,6 +140,11 @@ bool Session::SaveConfig()
 bool Session::IsConfigReady()
 {
 	return configSource == ConfigSource::Loaded;
+}
+
+bool Session::CanDump()
+{
+	return State::process && (configSource == ConfigSource::Loaded || configSource == ConfigSource::Created);
 }
 
 std::filesystem::path Session::ProjectsDirectory()
@@ -291,6 +309,7 @@ bool Session::CreateEngine(DumpProgress& jobProgress, std::string& error, const 
 	hasDump = false;
 	dumpGeneration++;
 
+	const bool needsSaving = configSource != ConfigSource::Loaded || dumpProblem.has_value();
 	const auto previousConfig = config.ToToml();
 
 	dumpSetup.config = config;
@@ -314,7 +333,7 @@ bool Session::CreateEngine(DumpProgress& jobProgress, std::string& error, const 
 		return false;
 	}
 
-	if (config.ToToml() != previousConfig)
+	if (needsSaving || config.ToToml() != previousConfig)
 		SaveConfig();
 
 	jobProgress.Finish();

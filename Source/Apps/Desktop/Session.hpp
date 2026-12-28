@@ -23,6 +23,7 @@ namespace Session
 		None,
 		Loaded,
 		Created,
+		Unreadable,
 	};
 
 	[[nodiscard]] std::filesystem::path ConfigDirectory();
@@ -30,6 +31,8 @@ namespace Session
 	[[nodiscard]] std::filesystem::path ConfigPathFor(const Process& process);
 
 	ConfigSource LoadConfigFor(const Process& process);
+
+	void DetachProcess();
 
 	[[nodiscard]] ConfigSource GetConfigSource();
 
@@ -40,6 +43,8 @@ namespace Session
 	bool SaveConfig();
 
 	[[nodiscard]] bool IsConfigReady();
+
+	[[nodiscard]] bool CanDump();
 
 	[[nodiscard]] std::filesystem::path ProjectsDirectory();
 

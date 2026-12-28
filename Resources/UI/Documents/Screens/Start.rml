@@ -47,6 +47,7 @@
 									<button data-class-pressed="process_mode == 'name'" data-event-click="process_mode = 'name'; process_value = ''; process_error = ''"><span>Name</span></button>
 									<button data-class-pressed="process_mode == 'pid'" data-event-click="process_mode = 'pid'; process_value = ''; process_error = ''"><span>PID</span></button>
 								</div>
+								<button class="button button-small push-right" title="Detach and pick another process" data-if="process_found" data-event-click="change_process"><span>Change</span></button>
 							</div>
 							<div class="facts" data-if="process_found">
 								<div class="fact"><span class="fact-label">Process</span><span class="mono">{{process_name}}</span></div>
@@ -97,7 +98,8 @@
 								<div class="fact"><span class="fact-label">GObjects</span><span class="mono">{{config_gobjects_text}}</span></div>
 								<div class="fact"><span class="fact-label">GNames</span><span class="mono">{{config_gnames_text}}</span></div>
 							</div>
-							<div class="status-line" data-if="!config_ready"><span>No config for this game yet. Get one from Dumpspace, or set up the engine version; GObjects, GNames, GWorld and GEngine are searched for when they're left empty.</span></div>
+							<div class="status-line" data-if="!config_ready &amp;&amp; !config_unreadable"><span>No config for this game yet. Press Dump game to find the engine version and offsets automatically, get a config from Dumpspace, or set it up yourself.</span></div>
+							<div class="status-line error" data-if="config_unreadable"><span>The config of this game can't be read. The log says why. Fix the file and pick the game again, or press Set up to replace it.</span></div>
 						</div>
 					</div>
 				</div>
