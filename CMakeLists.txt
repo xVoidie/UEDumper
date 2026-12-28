@@ -134,6 +134,7 @@ file(GLOB_RECURSE UEDUMPER_DESKTOP_SOURCES CONFIGURE_DEPENDS
 file(GLOB_RECURSE UEDUMPER_UI_FILES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/Resources/UI/*"
     "${CMAKE_SOURCE_DIR}/Examples/Lua/*"
+    "${CMAKE_SOURCE_DIR}/Examples/Decryption/*"
 )
 
 set(UEDUMPER_UI_SOURCE "${CMAKE_BINARY_DIR}/Generated/UiFiles.cpp")
@@ -141,7 +142,7 @@ set(UEDUMPER_UI_SOURCE "${CMAKE_BINARY_DIR}/Generated/UiFiles.cpp")
 add_custom_command(
     OUTPUT "${UEDUMPER_UI_SOURCE}"
     COMMAND ${CMAKE_COMMAND}
-        "-DEMBED_ROOT=${CMAKE_SOURCE_DIR}/Resources/UI|${CMAKE_SOURCE_DIR}/Examples/Lua"
+        "-DEMBED_ROOT=${CMAKE_SOURCE_DIR}/Resources/UI|${CMAKE_SOURCE_DIR}/Examples/Lua|Decryption=${CMAKE_SOURCE_DIR}/Examples/Decryption"
         -DEMBED_OUTPUT=${UEDUMPER_UI_SOURCE}
         -DEMBED_HEADER=Apps/Desktop/UiFiles.hpp
         -DEMBED_NAMESPACE=UiFiles

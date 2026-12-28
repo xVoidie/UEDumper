@@ -61,6 +61,7 @@
 					<div class="settings-row">
 						<span class="settings-label">Decryption</span>
 						<input type="text" class="input mono" placeholder="Optional Lua script, relative to Configs" data-value="config_decryption_script"/>
+						<button class="button" title="Open this script in the script editor" data-attrif-disabled="config_decryption_script == ''" data-event-click="engine_config('edit-decryption')"><span>Edit</span></button>
 					</div>
 					<div class="status-line" data-class-error="config_find_failed" data-if="config_find_status != ''"><span>{{config_find_status}}</span></div>
 				</div>

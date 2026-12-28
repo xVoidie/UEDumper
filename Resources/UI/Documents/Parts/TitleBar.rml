@@ -66,7 +66,7 @@
 			<span class="icon icon-12">&#xf04b;</span><span>Live editor</span>
 		</button>
 
-		<button class="menu-button" data-if="(screen == 'start' &amp;&amp; process_found) || screen == 'editor' || screen == 'live'" data-event-click="script('open_screen')">
+		<button class="menu-button" data-if="(screen == 'start' &amp;&amp; process_found) || screen == 'failed' || screen == 'editor' || screen == 'live'" data-event-click="script('open_screen')">
 			<span class="icon icon-12">&#xf15b;</span><span>Scripts</span>
 		</button>
 		<button class="menu-button pressed" data-if="screen == 'scripts'" data-event-click="script('close_screen')">

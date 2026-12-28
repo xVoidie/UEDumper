@@ -48,6 +48,8 @@ namespace DumpRepair
 
 	[[nodiscard]] std::expected<std::string, std::string> Apply(const Process& process, EngineSetup& setup, const std::filesystem::path& configDirectory, const Fix& fix);
 
+	[[nodiscard]] std::string ScriptWarningsSince(int firstEntry);
+
 	[[nodiscard]] std::string Describe(const Problem& problem);
 
 	[[nodiscard]] std::string Report(const Process& process, const Problem& problem, const EngineSetup& setup, const std::filesystem::path& configDirectory);

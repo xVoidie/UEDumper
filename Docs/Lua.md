@@ -10,7 +10,16 @@
 - An error marks its line. Click the message to go there.
 - **Export to C++** does the same as `export-lua`, into the open project.
 - Tab and Shift+Tab indent, Ctrl+/ comments lines out, Ctrl+Z and Ctrl+Y undo and redo, Ctrl+S saves. Scripts are also saved when you run them, switch to another one or close UEDumper. Changes made in another editor are picked up.
+- Scripts that use `GetWorld` or `FindObject` need a dump. Until there is one they are hidden; the last row of the list shows them anyway.
 - Closing the project, changing the process and starting a dump have to wait until the script is stopped.
+
+### Decryption scripts
+The list also has the [decryption scripts](EngineConfig.md#decryption) in `Configs/Decryption`. The one in the game's engine config says "In use".
+
+- **Test** saves the script and sets up the engine with it on the running game, with the same checks as a dump. It says which check fails, and changes neither the engine config nor the open dump.
+- **Use for this game** writes the script into the engine config. The next dump uses it. When a dump is paused, go back with **Close scripts** and press **Continue**.
+- A dump that is already open keeps the decryption it was made with.
+- **Edit** next to **Decryption** in the engine config opens the script here.
 
 ## Functions
 | Function | Does |

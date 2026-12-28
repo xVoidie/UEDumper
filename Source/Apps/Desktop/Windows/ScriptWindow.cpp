@@ -26,6 +26,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -50,13 +51,23 @@ namespace
 	constexpr auto historyInterval = std::chrono::milliseconds(700);
 	constexpr auto fileCheckInterval = std::chrono::seconds(1);
 
-	constexpr const char* starterScript = "local world = GetWorld()\n"
+	constexpr std::string_view decryptionPrefix = "Decryption/";
+
+	constexpr const char* processScript = "local module = Process.MainModule()\n"
 										  "\n"
-										  "if world then\n"
-										  "    print(world:GetPathName())\n"
-										  "else\n"
-										  "    print(\"No world is loaded\")\n"
-										  "end\n";
+										  "print(module.Name, Hex(module.Base), Hex(module.Size))\n";
+
+	constexpr const char* decryptionScript = "Decrypt[\"UObject.ClassPrivate\"] = function(value, address)\n"
+											 "    return value\n"
+											 "end\n";
+
+	constexpr const char* worldScript = "local world = GetWorld()\n"
+										"\n"
+										"if world then\n"
+										"    print(world:GetPathName())\n"
+										"else\n"
+										"    print(\"No world is loaded\")\n"
+										"end\n";
 
 	struct Snapshot
 	{
@@ -81,9 +92,10 @@ namespace
 	struct FileRow
 	{
 		Rml::String name;
-		bool isExample = false;
+		Rml::String label;
+		Rml::String group;
+		Rml::String note;
 		bool isSelected = false;
-		bool isModified = false;
 
 		bool operator==(const FileRow& other) const = default;
 	};
@@ -103,21 +115,29 @@ namespace
 
 	struct ScriptRun
 	{
-		std::unique_ptr<ScriptEngine> engine;
+		ScriptWindow::Task task;
 		std::jthread worker;
 		Clock::time_point startTime;
 		std::string name;
 		std::mutex mutex;
 		std::deque<std::string> pendingLines;
-		std::string partialLine;
 		size_t droppedLines = 0;
 		std::optional<ScriptResult> result;
+	};
+
+	struct NeedsDumpEntry
+	{
+		std::filesystem::file_time_type fileTime;
+		bool needsDump = false;
 	};
 
 	ScriptWindow::Handlers handlers;
 
 	std::vector<Document> documents;
 	std::vector<std::string> fileNames;
+	std::map<std::string, NeedsDumpEntry> needsDumpCache;
+	int hiddenScripts = 0;
+	bool showsHidden = false;
 	std::string selectedName;
 	Rml::String previousScreen = "editor";
 
@@ -149,9 +169,41 @@ namespace
 		return Window::GetBaseDirectory() / folderName;
 	}
 
+	bool IsDecryption(const std::string_view name)
+	{
+		return name.starts_with(decryptionPrefix);
+	}
+
 	std::filesystem::path PathOf(const std::string& name)
 	{
-		return Folder() / (name + extension);
+		return IsDecryption(name) ? handlers.decryptionFolder / (name.substr(decryptionPrefix.size()) + extension) : Folder() / (name + extension);
+	}
+
+	std::string LabelOf(const std::string& name)
+	{
+		return IsDecryption(name) ? name.substr(name.rfind('/') + 1) : name;
+	}
+
+	std::string DecryptionName(const std::filesystem::path& path)
+	{
+		const auto relativePath = path.lexically_relative(handlers.decryptionFolder);
+		const auto location = relativePath.empty() ? path : relativePath;
+
+		return std::string(decryptionPrefix) + (location.parent_path() / location.stem()).generic_string();
+	}
+
+	std::string UsedDecryptionName()
+	{
+		const auto path = handlers.usedDecryption();
+
+		return path.empty() ? std::string() : DecryptionName(path);
+	}
+
+	bool NeedsDump(const std::string_view source)
+	{
+		const auto isGameFunction = [](const LuaText::Token& token) { return token.style == "fn" && (token.text == "GetWorld" || token.text == "FindObject"); };
+
+		return std::ranges::any_of(LuaText::Highlight(source), [&](const auto& line) { return std::ranges::any_of(line, isGameFunction); });
 	}
 
 	Document* FindDocument(const std::string& name)
@@ -257,33 +309,49 @@ namespace
 		return true;
 	}
 
+	void ScanFolder(const std::filesystem::path& folder, const std::string_view prefix)
+	{
+		std::error_code errorCode;
+
+		for (const auto& entry : std::filesystem::directory_iterator(folder, errorCode))
+		{
+			if (entry.is_regular_file(errorCode) && entry.path().extension() == extension)
+				fileNames.push_back(std::string(prefix) + entry.path().stem().string());
+		}
+	}
+
 	void ScanFiles()
 	{
 		fileNames.clear();
 
-		std::error_code errorCode;
+		ScanFolder(Folder(), {});
+		ScanFolder(handlers.decryptionFolder, decryptionPrefix);
 
-		for (const auto& entry : std::filesystem::directory_iterator(Folder(), errorCode))
-		{
-			if (entry.is_regular_file(errorCode) && entry.path().extension() == extension)
-				fileNames.push_back(entry.path().stem().string());
-		}
+		const auto usedDecryption = UsedDecryptionName();
 
-		std::ranges::sort(fileNames);
+		if (!usedDecryption.empty() && !std::ranges::contains(fileNames, usedDecryption) && std::filesystem::exists(PathOf(usedDecryption)))
+			fileNames.push_back(usedDecryption);
 	}
 
-	void RefreshFiles()
+	bool FileNeedsDump(const std::string& name)
 	{
-		std::vector<FileRow> rows;
+		if (const auto* document = FindDocument(name))
+			return NeedsDump(document->text);
 
-		const auto addRow = [&rows](const std::string& name, const bool isExample)
-		{
-			const auto* document = isExample ? nullptr : FindDocument(name);
-			const bool isModified = document && document->text != document->savedText;
+		std::error_code errorCode;
+		const auto path = PathOf(name);
+		const auto fileTime = std::filesystem::last_write_time(path, errorCode);
 
-			rows.push_back({ name, isExample, !isExample && name == selectedName, isModified });
-		};
+		auto& entry = needsDumpCache[name];
 
+		if (entry.fileTime != fileTime)
+			entry = { fileTime, NeedsDump(ReadFile(path).value_or(std::string())) };
+
+		return entry.needsDump;
+	}
+
+	std::vector<std::string> ScriptNames()
+	{
 		auto names = fileNames;
 
 		for (const auto& document : documents)
@@ -294,20 +362,72 @@ namespace
 
 		std::ranges::sort(names);
 
-		for (const auto& name : names)
-			addRow(name, false);
+		return names;
+	}
 
+	bool IsHidden(const std::string& name)
+	{
+		return !handlers.hasDump() && !IsDecryption(name) && FileNeedsDump(name);
+	}
+
+	void AddFileRow(std::vector<FileRow>& rows, const std::string& name, const std::string& usedDecryption)
+	{
+		const auto* document = FindDocument(name);
+		const bool isModified = document && document->text != document->savedText;
+		const bool isUsed = !usedDecryption.empty() && name == usedDecryption;
+
+		rows.push_back({ name, LabelOf(name), IsDecryption(name) ? "decryption" : "script", isModified ? "Not saved" : isUsed ? "In use" : "", name == selectedName });
+	}
+
+	void AddExampleRows(std::vector<FileRow>& rows, int& hiddenCount)
+	{
 		for (const auto& file : UiFiles::Files())
 		{
-			if (!file.path.contains('/') && file.path.ends_with(extension))
-				addRow(std::filesystem::path(file.path).stem().string(), true);
+			if (!file.path.ends_with(extension))
+				continue;
+
+			const auto name = std::string(file.path.substr(0, file.path.size() - std::string_view(extension).size()));
+			const bool isHidden = !handlers.hasDump() && !IsDecryption(name) && NeedsDump(file.contents);
+
+			hiddenCount += isHidden ? 1 : 0;
+
+			if (!isHidden || showsHidden)
+				rows.push_back({ name, LabelOf(name), IsDecryption(name) ? "decryption_example" : "example" });
+		}
+	}
+
+	void RefreshFiles()
+	{
+		const auto usedDecryption = UsedDecryptionName();
+
+		std::vector<FileRow> rows;
+		int hiddenCount = 0;
+
+		for (const auto& name : ScriptNames())
+		{
+			const bool isHidden = name != selectedName && IsHidden(name);
+
+			hiddenCount += isHidden ? 1 : 0;
+
+			if (!isHidden || showsHidden)
+				AddFileRow(rows, name, usedDecryption);
+		}
+
+		AddExampleRows(rows, hiddenCount);
+
+		if (hiddenCount != hiddenScripts)
+		{
+			hiddenScripts = hiddenCount;
+			State::Dirty("script_hidden");
 		}
 
 		if (rows == fileRows)
 			return;
 
 		fileRows = std::move(rows);
+
 		State::Dirty("script_files");
+		State::Dirty("script_in_use");
 	}
 
 	void ShowDocument()
@@ -324,11 +444,13 @@ namespace
 		highlightedLines = LuaText::Highlight(document->text);
 		linesChanged = true;
 
-		nameDraft = document->name;
+		nameDraft = LabelOf(document->name);
 		deleteArmed = false;
 
 		State::Dirty("script_name");
 		State::Dirty("script_delete_armed");
+		State::Dirty("script_is_decryption");
+		State::Dirty("script_in_use");
 
 		RefreshFiles();
 	}
@@ -421,19 +543,24 @@ namespace
 		if (name.ends_with(extension))
 			name.resize(name.size() - std::string_view(extension).size());
 
-		if (name == document->name)
+		if (name == LabelOf(document->name))
 			return;
 
 		const bool isValid = !name.empty() && !name.starts_with('.') && name.find_first_of(invalidNameCharacters) == std::string::npos;
 
+		const auto previousName = document->name;
+
+		name = previousName.substr(0, previousName.size() - LabelOf(previousName).size()) + name;
+
 		if (!isValid || FindDocument(name) || std::filesystem::exists(PathOf(name)))
 		{
-			State::ShowToast(isValid ? name + " already exists" : "Use a valid file name");
-			nameDraft = document->name;
+			State::ShowToast(isValid ? LabelOf(name) + " already exists" : "Use a valid file name");
+			nameDraft = LabelOf(previousName);
 			State::Dirty("script_name");
 			return;
 		}
 
+		const bool wasUsed = previousName == UsedDecryptionName();
 		std::error_code errorCode;
 
 		if (std::filesystem::exists(PathOf(document->name)))
@@ -447,12 +574,29 @@ namespace
 
 		document->name = name;
 		selectedName = name;
-		nameDraft = name;
+		nameDraft = LabelOf(name);
 
 		State::Dirty("script_name");
 
+		if (wasUsed)
+			handlers.useDecryption(PathOf(name));
+
 		ScanFiles();
 		RefreshFiles();
+	}
+
+	void OpenFirstScript()
+	{
+		for (const auto& name : ScriptNames())
+		{
+			if (IsDecryption(name) || IsHidden(name))
+				continue;
+
+			SelectScript(name);
+			return;
+		}
+
+		CreateScript("Script", handlers.hasDump() ? worldScript : processScript);
 	}
 
 	void DeleteScript()
@@ -479,12 +623,7 @@ namespace
 
 		ScanFiles();
 
-		if (!fileNames.empty())
-			SelectScript(fileNames.front());
-		else if (!documents.empty())
-			SelectScript(documents.front().name);
-		else
-			CreateScript("Script", starterScript);
+		OpenFirstScript();
 	}
 
 	int LineAt(const std::string& text, const int cursor)
@@ -741,7 +880,7 @@ namespace
 
 	int ErrorLine(const std::string_view text, const std::string& name)
 	{
-		const auto prefix = name + ":";
+		const auto prefix = IsDecryption(name) ? LabelOf(name) + extension + ":" : name + ":";
 		const size_t found = text.find(prefix);
 		if (found == std::string_view::npos)
 			return 0;
@@ -794,6 +933,19 @@ namespace
 		}
 	}
 
+	ScriptWindow::Task ScriptTask(ScriptRun& run, const std::string& source)
+	{
+		const std::shared_ptr<ScriptEngine> engine = handlers.createEngine();
+
+		engine->RemoveTimeLimit();
+		engine->SetOutputHandler([&run](const std::string& text) { ReceiveOutput(run, text); });
+
+		return {
+			.run = [engine, source, name = run.name] { return engine->Run(source, "@" + name); },
+			.stop = [engine] { engine->RequestStop(); },
+		};
+	}
+
 	void RunScript()
 	{
 		auto* document = CurrentDocument();
@@ -823,13 +975,11 @@ namespace
 		scriptRun = std::make_unique<ScriptRun>();
 		scriptRun->name = document->name;
 		scriptRun->startTime = Clock::now();
-		scriptRun->engine = handlers.createEngine();
-		scriptRun->engine->RemoveTimeLimit();
-		scriptRun->engine->SetOutputHandler([run = scriptRun.get()](const std::string& text) { ReceiveOutput(*run, text); });
+		scriptRun->task = IsDecryption(document->name) ? handlers.testDecryption(PathOf(document->name)) : ScriptTask(*scriptRun, document->text);
 
-		scriptRun->worker = std::jthread([run = scriptRun.get(), source = document->text]
+		scriptRun->worker = std::jthread([run = scriptRun.get()]
 		{
-			auto result = run->engine->Run(source, "@" + run->name);
+			auto result = run->task.run();
 
 			{
 				const std::scoped_lock lock(run->mutex);
@@ -849,7 +999,7 @@ namespace
 			return;
 
 		stopping = true;
-		scriptRun->engine->RequestStop();
+		scriptRun->task.stop();
 
 		State::Dirty("script_stopping");
 	}
@@ -862,6 +1012,9 @@ namespace
 		scriptRun->worker.join();
 		scriptRun.reset();
 		stopping = false;
+
+		if (!result.output.empty())
+			AddOutput(result.output, false);
 
 		if (!result.returnValue.empty())
 			AddOutput("Returned: " + result.returnValue, false);
@@ -876,7 +1029,7 @@ namespace
 			linesChanged = true;
 		}
 
-		SetStatus(std::format("{} {} {:.2f} s", name, result.stopped ? "stopped after" : result.succeeded ? "finished in" : "failed after", seconds));
+		SetStatus(std::format("{} {} {:.2f} s", LabelOf(name), result.stopped ? "stopped after" : result.succeeded ? "finished in" : "failed after", seconds));
 
 		State::Dirty("script_running");
 		State::Dirty("script_stopping");
@@ -912,14 +1065,31 @@ namespace
 		}
 
 		const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - scriptRun->startTime).count();
-		SetStatus(std::format("{} is running, {}:{:02}", scriptRun->name, seconds / 60, seconds % 60));
+		const auto activity = scriptRun->task.activity ? scriptRun->task.activity() : std::string();
+		const auto text = activity.empty() ? LabelOf(scriptRun->name) + " is running" : activity;
+
+		SetStatus(std::format("{}, {}:{:02}", text, seconds / 60, seconds % 60));
+	}
+
+	void UseDecryption()
+	{
+		auto* document = CurrentDocument();
+
+		if (!document || !IsDecryption(document->name) || !Save(*document))
+			return;
+
+		if (handlers.useDecryption(PathOf(document->name)))
+			State::ShowToast("The next dump uses this script");
+
+		ScanFiles();
+		RefreshFiles();
 	}
 
 	void ExportScript()
 	{
 		const auto* document = CurrentDocument();
 
-		if (!document || !handlers.canExport())
+		if (!document || !handlers.hasDump())
 			return;
 
 		const auto written = handlers.exportScript(document->text, document->name);
@@ -1041,10 +1211,8 @@ namespace
 
 		if (CurrentDocument())
 			ShowDocument();
-		else if (!fileNames.empty())
-			SelectScript(fileNames.front());
 		else
-			CreateScript("Script", starterScript);
+			OpenFirstScript();
 	}
 
 	void CopyOutput()
@@ -1079,7 +1247,17 @@ namespace
 		else if (action == "example")
 			OpenExample(WindowHelpers::ArgumentString(arguments, 1));
 		else if (action == "new")
-			CreateScript("Script", starterScript);
+			CreateScript("Script", handlers.hasDump() ? worldScript : processScript);
+		else if (action == "new_decryption")
+			CreateScript(std::string(decryptionPrefix) + "Decryption", decryptionScript);
+		else if (action == "use")
+			UseDecryption();
+		else if (action == "toggle_hidden")
+		{
+			showsHidden = !showsHidden;
+			State::Dirty("script_shows_hidden");
+			RefreshFiles();
+		}
 		else if (action == "rename")
 			RenameScript();
 		else if (action == "delete")
@@ -1168,9 +1346,10 @@ void ScriptWindow::Bind(Rml::DataModelConstructor& constructor)
 	if (auto fileHandle = constructor.RegisterStruct<FileRow>())
 	{
 		fileHandle.RegisterMember("name", &FileRow::name);
-		fileHandle.RegisterMember("example", &FileRow::isExample);
+		fileHandle.RegisterMember("label", &FileRow::label);
+		fileHandle.RegisterMember("group", &FileRow::group);
+		fileHandle.RegisterMember("note", &FileRow::note);
 		fileHandle.RegisterMember("selected", &FileRow::isSelected);
-		fileHandle.RegisterMember("modified", &FileRow::isModified);
 	}
 
 	constructor.RegisterArray<std::vector<FileRow>>();
@@ -1192,12 +1371,16 @@ void ScriptWindow::Bind(Rml::DataModelConstructor& constructor)
 	constructor.Bind("script_status", &statusText);
 	constructor.Bind("script_delete_armed", &deleteArmed);
 	constructor.Bind("script_stopping", &stopping);
+	constructor.Bind("script_hidden", &hiddenScripts);
+	constructor.Bind("script_shows_hidden", &showsHidden);
 
 	outputList.Bind(constructor, "script_output_top", "script_output_bottom");
 
 	constructor.BindFunc("script_output_count", [](Rml::Variant& value) { value = static_cast<int>(output.size()); });
+	constructor.BindFunc("script_is_decryption", [](Rml::Variant& value) { value = IsDecryption(selectedName); });
+	constructor.BindFunc("script_in_use", [](Rml::Variant& value) { value = handlers.usedDecryption && IsDecryption(selectedName) && selectedName == UsedDecryptionName(); });
 	constructor.BindFunc("script_running", [](Rml::Variant& value) { value = IsRunning(); });
-	constructor.BindFunc("script_can_export", [](Rml::Variant& value) { value = handlers.canExport && handlers.canExport(); });
+	constructor.BindFunc("script_can_export", [](Rml::Variant& value) { value = handlers.hasDump && handlers.hasDump(); });
 
 	constructor.BindEventCallback("script", &ScriptAction);
 }
@@ -1223,6 +1406,20 @@ void ScriptWindow::Update()
 
 	UpdateLines();
 	UpdateOutput();
+}
+
+void ScriptWindow::OpenDecryption(const std::filesystem::path& path)
+{
+	const auto name = DecryptionName(path);
+
+	if (!FindDocument(name) && !std::filesystem::exists(path))
+	{
+		State::ShowToast("Couldn't find " + State::DisplayPath(path));
+		return;
+	}
+
+	OpenScreen();
+	SelectScript(name);
 }
 
 bool ScriptWindow::HandleKey(Rml::Event& event)

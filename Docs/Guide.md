@@ -106,7 +106,7 @@ Decrypt["UObject.ClassPrivate"] = function(value, address)
 end
 ```
 
-3. Save it as `Configs/Decryption/MyGame.lua` and enter `Decryption/MyGame.lua` under **Decryption** in the engine config.
+3. Write it under **Scripts** → **Decryption** in the title bar, press **Test** to try it on the running game, then **Use for this game**. Or save it as `Configs/Decryption/MyGame.lua` yourself and enter `Decryption/MyGame.lua` under **Decryption** in the engine config.
 4. Dump again. Do one hook at a time, starting with the names, because readable names tell you whether the rest is right.
 
 [Examples/Decryption](../Examples/README.md#decryption) has a script for each case above, and [Decryption](EngineConfig.md#decryption) lists every hook. Mask 32-bit results with `& 0xFFFFFFFF`, because Lua's integers are 64-bit.

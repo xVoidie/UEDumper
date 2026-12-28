@@ -2,6 +2,7 @@
 
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/State.hpp"
+#include "Apps/Desktop/Windows/ScriptWindow.hpp"
 #include "Apps/Desktop/Windows/WindowHelpers.hpp"
 #include "Core/Dump/DumpProgress.hpp"
 #include "Core/Detection/OffsetFinder.hpp"
@@ -447,11 +448,35 @@ namespace
 		});
 	}
 
+	void EditDecryption()
+	{
+		const auto script = Rml::StringUtilities::StripWhitespace(decryptionScriptText);
+		if (script.empty())
+			return;
+
+		const auto path = DecryptionScript::ResolvePath(script, Session::ConfigDirectory()).lexically_normal();
+
+		if (!std::filesystem::exists(path))
+		{
+			State::ShowToast("Couldn't find " + State::DisplayPath(path));
+			return;
+		}
+
+		State::CloseDialog();
+		ScriptWindow::OpenDecryption(path);
+	}
+
 	void ConfigAction(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList& arguments)
 	{
 		if (!arguments.empty() && arguments[0].Get<Rml::String>() == "find")
 		{
 			StartFind();
+			return;
+		}
+
+		if (!arguments.empty() && arguments[0].Get<Rml::String>() == "edit-decryption")
+		{
+			EditDecryption();
 			return;
 		}
 

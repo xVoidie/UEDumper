@@ -7,13 +7,17 @@
 #include "Apps/Desktop/Windows/DumpWindow.hpp"
 #include "Apps/Desktop/Windows/ScriptWindow.hpp"
 #include "Mcp/McpServer.hpp"
+#include "Core/Base/Logger.hpp"
 #include "Mcp/McpTools.hpp"
+#include "Script/DecryptionScript.hpp"
 #include "Script/Export/CppExporter.hpp"
+#include "Script/Repair/DumpRepair.hpp"
 #include "Script/ScriptEngine.hpp"
 
 #include <chrono>
 #include <cstdint>
 #include <expected>
+#include <filesystem>
 #include <format>
 #include <list>
 #include <memory>
@@ -275,6 +279,80 @@ namespace
 
 		return text;
 	}
+
+	std::filesystem::path UsedDecryption()
+	{
+		const auto& script = Session::Config().decryptionScript;
+
+		return script.empty() ? std::filesystem::path() : DecryptionScript::ResolvePath(script, Session::ConfigDirectory()).lexically_normal();
+	}
+
+	std::string ConfigPathText(const std::filesystem::path& path)
+	{
+		const auto relativePath = path.lexically_normal().lexically_relative(Session::ConfigDirectory().lexically_normal());
+
+		return (relativePath.empty() ? path : relativePath).generic_string();
+	}
+
+	bool UseDecryption(const std::filesystem::path& path)
+	{
+		if (!State::process || Automation::RefuseWhileToolRuns())
+			return false;
+
+		if (Session::IsBusy())
+		{
+			State::ShowToast("Wait for the running task to finish");
+			return false;
+		}
+
+		auto& config = Session::Config();
+
+		config.decryptionScript = ConfigPathText(path);
+		config.detectionDone = false;
+
+		if (!Session::SaveConfig())
+		{
+			State::ShowToast("Couldn't save the engine config");
+			return false;
+		}
+
+		State::Model().DirtyAllVariables();
+		return true;
+	}
+
+	ScriptWindow::Task TestDecryption(const std::filesystem::path& path)
+	{
+		EngineSetup setup{ .config = Session::Config(), .configPath = Session::ConfigPath() };
+		setup.config.decryptionScript = ConfigPathText(path);
+
+		const auto progress = std::make_shared<DumpProgress>();
+
+		const auto run = [process = &*State::process, setup, progress, configDirectory = Session::ConfigDirectory()]() mutable -> ScriptResult
+		{
+			const DumpProgress::Scope scope(*progress);
+
+			const int firstLogEntry = Logger::GetEntryCount();
+			const auto result = DumpRepair::SetUp(*process, setup, configDirectory, false, progress.get());
+			const auto warnings = DumpRepair::ScriptWarningsSince(firstLogEntry);
+
+			if (progress->IsCancelled())
+				return { .stopped = true };
+
+			if (result.problem)
+				return { .error = "This script isn't enough yet. Nothing was changed.\n\n" + DumpRepair::Describe(*result.problem) + warnings };
+
+			return { .succeeded = true, .output = "The setup works with this script, and every required check passes.\n\n" + EngineChecks::Describe(EngineChecks::Run(*result.engine)) + warnings };
+		};
+
+		const auto activity = [progress]
+		{
+			const auto steps = progress->Steps();
+
+			return steps.empty() ? std::string("Testing") : steps.back().text;
+		};
+
+		return { .run = run, .stop = [progress] { progress->cancelRequested = true; }, .activity = activity };
+	}
 }
 
 void Automation::Bind(Rml::DataModelConstructor& constructor)
@@ -301,7 +379,15 @@ void Automation::Bind(Rml::DataModelConstructor& constructor)
 
 void Automation::Initialize()
 {
-	ScriptWindow::SetHandlers({ .createEngine = &CreateScriptEngine, .canExport = &Session::HasDump, .exportScript = &ExportScript });
+	ScriptWindow::SetHandlers({
+		.createEngine = &CreateScriptEngine,
+		.hasDump = &Session::HasDump,
+		.exportScript = &ExportScript,
+		.decryptionFolder = (Session::ConfigDirectory() / "Decryption").lexically_normal(),
+		.usedDecryption = &UsedDecryption,
+		.useDecryption = &UseDecryption,
+		.testDecryption = &TestDecryption,
+	});
 
 	scriptEngine = std::make_unique<ScriptEngine>(&AttachedProcess, &CurrentGame);
 	mcpServer = std::make_unique<McpServer>();

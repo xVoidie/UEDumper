@@ -37,19 +37,6 @@ namespace
 		return static_cast<bool>(file);
 	}
 
-	std::string ScriptWarningsSince(const int firstEntry)
-	{
-		std::string text;
-
-		for (const auto& entry : Logger::GetEntries(firstEntry, Logger::GetEntryCount() - firstEntry))
-		{
-			if (entry.origin == "DECRYPTION" && entry.level != LogLevel::Info)
-				text += entry.message + "\n";
-		}
-
-		return text.empty() ? text : "\nProblems in the script:\n" + text;
-	}
-
 	std::expected<void, std::string> ApplyConfig(EngineSetup& setup, const std::filesystem::path& configDirectory, const DumpRepair::Fix& fix)
 	{
 		auto config = setup.config;
@@ -142,6 +129,19 @@ namespace DumpRepair
 		const auto message = std::format("{}: {}.", failure->name, failure->summary);
 
 		return { std::move(*engine), Problem{ setup.step, message, std::move(checks), true } };
+	}
+
+	std::string ScriptWarningsSince(const int firstEntry)
+	{
+		std::string text;
+
+		for (const auto& entry : Logger::GetEntries(firstEntry, Logger::GetEntryCount() - firstEntry))
+		{
+			if (entry.origin == "DECRYPTION" && entry.level != LogLevel::Info)
+				text += entry.message + "\n";
+		}
+
+		return text.empty() ? text : "\nProblems in the script:\n" + text;
 	}
 
 	std::string Test(const Process& process, const EngineSetup& setup, const std::filesystem::path& configDirectory, const Fix& fix)

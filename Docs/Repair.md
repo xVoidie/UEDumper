@@ -20,6 +20,7 @@ A failed check says what it found, shows raw values from the game, and lists the
 The **Dump paused** screen shows the problem and the checks.
 
 - **Engine config** opens the config, to set an offset or a decryption script.
+- **Scripts** in the title bar opens the [script editor](Lua.md#decryption-scripts), to write a decryption script and test it on the running game.
 - **Continue** goes on with the changed config.
 - **Continue anyway** skips the failed check. The dump may be wrong or incomplete.
 - **Copy prompt** copies instructions for an AI agent, with the address of the MCP server and the report. It turns the MCP server on if it is off.
