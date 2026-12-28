@@ -2,6 +2,7 @@
 
 #include "Apps/Desktop/Session.hpp"
 #include "Apps/Desktop/State.hpp"
+#include "Apps/Desktop/Windows/DumpspaceAccess.hpp"
 #include "Apps/Desktop/Windows/WindowHelpers.hpp"
 #include "Core/Base/Logger.hpp"
 #include "Core/Base/TextHelpers.hpp"
@@ -171,7 +172,20 @@ namespace
 		State::ShowToast("Loaded the Dumpspace config of " + entry.gameName);
 	}
 
-	void DumpspaceAction(Rml::DataModelHandle model, Rml::Event&, const Rml::VariantList& arguments)
+	void ShowConfigs()
+	{
+		configFilter.clear();
+		State::Dirty("ds_filter");
+
+		if (entries.empty() && !listJob.valid())
+			StartList();
+		else
+			RefreshRows();
+
+		State::OpenDialog("dumpspace-configs");
+	}
+
+	void DumpspaceAction(Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& arguments)
 	{
 		if (arguments.empty())
 			return;
@@ -179,17 +193,7 @@ namespace
 		const auto action = arguments[0].Get<Rml::String>();
 
 		if (action == "open")
-		{
-			configFilter.clear();
-			model.DirtyVariable("ds_filter");
-
-			if (entries.empty() && !listJob.valid())
-				StartList();
-			else
-				RefreshRows();
-
-			State::OpenDialog("dumpspace-configs");
-		}
+			DumpspaceAccess::Require(DumpspaceAccess::Feature::ConfigDownloads, &ShowConfigs);
 		else if (action == "refresh" && !listJob.valid())
 			StartList();
 		else if (action == "select" && arguments.size() > 1)

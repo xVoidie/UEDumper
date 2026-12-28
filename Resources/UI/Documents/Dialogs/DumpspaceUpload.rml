@@ -3,7 +3,7 @@
 		<div class="dialog dialog-medium dialog-upload">
 			<div class="dialog-head">
 				<h2>Upload to Dumpspace</h2>
-				<span class="faint">Opens a pull request on Dumpspace, no GitHub account needed</span>
+				<span class="faint">Opens a public pull request, no GitHub account needed</span>
 				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
 			</div>
 
@@ -52,6 +52,7 @@
 					<div class="settings-row" data-for="file : dsu_files">
 						<span class="settings-label mono">{{file.name}}</span>
 						<span class="faint mono">{{file.size}}</span>
+						<label class="checkbox push-right" data-if="file.optional"><input type="checkbox" data-checked="file.included"/><span>Include</span></label>
 					</div>
 					<div class="status-line error-text" data-if="dsu_files_error != ''"><span>{{dsu_files_error}}</span></div>
 				</div>

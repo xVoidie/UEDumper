@@ -150,7 +150,11 @@ namespace
 			const auto steps = progress.Steps();
 			const auto activity = steps.empty() ? std::string() : " " + steps.back().text + ".";
 
-			return { .busy = true, .status = std::format("Working: step {} of 4, {} of {}.{}", progress.phase.load() + 1, progress.done.load(), progress.total.load(), activity) };
+			return {
+				.busy = true,
+				.status = std::format("Working: step {} of 4, {} of {}.{}", progress.phase.load() + 1, progress.done.load(), progress.total.load(), activity),
+				.allowsConfigDownloads = Settings::dumpspaceDownloads,
+			};
 		}
 
 		auto& session = sessions.emplace_back();
@@ -162,6 +166,7 @@ namespace
 
 		context.config = &session.config;
 		context.configDirectory = Session::ConfigDirectory();
+		context.allowsConfigDownloads = Settings::dumpspaceDownloads;
 		context.reloadConfig = &ReloadConfig;
 
 		if (const auto* problem = Session::DumpProblem())

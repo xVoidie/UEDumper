@@ -41,6 +41,8 @@ void Settings::Load(const std::filesystem::path& path)
 	mcpEnabled = table["Mcp"]["Enabled"].value_or(false);
 	memoryProvider = table["Memory"]["Provider"].value_or(std::string());
 	dumpspaceUploader = table["Dumpspace"]["Uploader"].value_or(std::string());
+	dumpspaceUploads = table["Dumpspace"]["AllowUploads"].value_or(false);
+	dumpspaceDownloads = table["Dumpspace"]["AllowConfigDownloads"].value_or(false);
 
 	const auto generation = table["Generation"];
 	exportOptions.sizeAsserts = generation["SizeAsserts"].value_or(true);
@@ -66,7 +68,7 @@ void Settings::Save()
 		{ "Interface", toml::table{ { "Theme", lightTheme ? "light" : "dark" }, { "LogLevel", showAllLogLevels ? "all" : "normal" } } },
 		{ "Mcp", toml::table{ { "Enabled", mcpEnabled }, { "Port", mcpPort } } },
 		{ "Memory", toml::table{ { "Provider", memoryProvider } } },
-		{ "Dumpspace", toml::table{ { "Uploader", dumpspaceUploader } } },
+		{ "Dumpspace", toml::table{ { "Uploader", dumpspaceUploader }, { "AllowUploads", dumpspaceUploads }, { "AllowConfigDownloads", dumpspaceDownloads } } },
 		{
 			"Generation",
 			toml::table{

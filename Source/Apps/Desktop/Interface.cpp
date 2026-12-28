@@ -9,6 +9,7 @@
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/UiFiles.hpp"
 #include "Apps/Desktop/Windows/DumpWindow.hpp"
+#include "Apps/Desktop/Windows/DumpspaceAccess.hpp"
 #include "Apps/Desktop/Windows/DumpspaceConfigDialog.hpp"
 #include "Apps/Desktop/Windows/DumpspaceUploadDialog.hpp"
 #include "Apps/Desktop/Windows/EngineConfigDialog.hpp"
@@ -287,6 +288,7 @@ namespace
 		LiveWindow::Bind(constructor);
 		Palette::Bind(constructor);
 		ProcessPicker::Bind(constructor);
+		DumpspaceAccess::Bind(constructor);
 		DumpspaceConfigDialog::Bind(constructor);
 		DumpspaceUploadDialog::Bind(constructor);
 		LogWindow::Bind(constructor);

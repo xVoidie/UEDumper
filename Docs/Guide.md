@@ -36,7 +36,7 @@ Start the game and **load into a map**. GWorld can only be found while a world i
 
 1. In UEDumper, start a new project and enter a **Project name**.
 2. Under **Process**, type the executable's name and press **Find**, or pick it from the process list. Pick the game itself, usually `...-Win64-Shipping.exe`, not its launcher. **Change** lets you pick another one.
-3. Press **Dump game**. If the game has no config yet, UEDumper finds the engine version and the offsets and saves them. With **Dumpspace** you can download a config someone else made instead, and **Set up** lets you enter everything yourself. The dump screen shows every setup step while it runs and how long it took, and **Cancel** stops the dump.
+3. Press **Dump game**. If the game has no config yet, UEDumper finds the engine version and the offsets and saves them. With **Dumpspace** you can download a config someone else made instead (UEDumper asks before it goes online the first time), and **Set up** lets you enter everything yourself. The dump screen shows every setup step while it runs and how long it took, and **Cancel** stops the dump.
 
 The same on the command line:
 

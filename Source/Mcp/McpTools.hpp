@@ -19,6 +19,7 @@ namespace McpTools
 	{
 		bool busy = false;
 		std::string status;
+		bool allowsConfigDownloads = false;
 		Engine* engine = nullptr;
 		const EngineConfig* config = nullptr;
 		const Reflection::Database* database = nullptr;

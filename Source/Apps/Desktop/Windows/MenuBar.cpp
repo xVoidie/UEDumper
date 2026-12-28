@@ -3,6 +3,7 @@
 #include "Core/Base/Logger.hpp"
 #include "Apps/Desktop/Automation.hpp"
 #include "Apps/Desktop/Session.hpp"
+#include "Apps/Desktop/Windows/DumpspaceAccess.hpp"
 #include "Apps/Desktop/Windows/DumpspaceUploadDialog.hpp"
 #include "Apps/Desktop/Windows/EngineConfigDialog.hpp"
 #include "Apps/Desktop/Windows/ProjectPicker.hpp"
@@ -338,7 +339,7 @@ namespace
 		else if (action == "generate_dumpspace")
 			GenerateDumpspace();
 		else if (action == "upload_dumpspace")
-			DumpspaceUploadDialog::Open();
+			DumpspaceAccess::Require(DumpspaceAccess::Feature::Uploads, &DumpspaceUploadDialog::Open);
 		else if (action == "generate_fnames")
 			GenerateNames();
 		else if (action == "generate_gobjects")

@@ -33,6 +33,8 @@
 
 namespace
 {
+	constexpr std::string_view downloadsOff = "Config downloads from Dumpspace are off. Only the user can turn them on, in UEDumper under Help, About & settings, Dumpspace (or by running UEDumperCLI download-config).";
+
 	using Json = nlohmann::json;
 
 	constexpr int defaultResultCount = 50;
@@ -861,8 +863,11 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 			{ "type", "object" },
 			{ "properties", { { "filter", { { "type", "string" }, { "description", "Part of the game name (case-insensitive)" } } } } },
 		},
-		[](const Json& arguments) -> McpToolResult
+		[sessionProvider](const Json& arguments) -> McpToolResult
 	{
+		if (!sessionProvider().allowsConfigDownloads)
+			return { std::string(downloadsOff), true };
+
 		const auto entries = DumpspaceConfigs::List();
 		if (!entries)
 			return { entries.error(), true };
@@ -968,6 +973,9 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 		const auto context = sessionProvider();
 		if (context.busy)
 			return { "UEDumper is busy with a dump or an export. Try again when it finishes.", true };
+
+		if (!context.allowsConfigDownloads)
+			return { std::string(downloadsOff), true };
 
 		const bool preview = arguments.value("preview", false);
 		const Process* process = processProvider();

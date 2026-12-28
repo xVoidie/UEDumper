@@ -13,6 +13,8 @@ namespace Settings
 	inline int mcpPort = 8765;
 	inline std::string memoryProvider;
 	inline std::string dumpspaceUploader;
+	inline bool dumpspaceUploads = false;
+	inline bool dumpspaceDownloads = false;
 	inline ExportOptions exportOptions;
 
 	void Load(const std::filesystem::path& path);

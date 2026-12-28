@@ -34,11 +34,15 @@ namespace
 	{
 		Rml::String name;
 		Rml::String size;
+		bool isOptional = false;
+		bool isIncluded = true;
 	};
 
 	using GamesResult = std::expected<std::vector<DumpspaceUpload::Game>, std::string>;
 
 	constexpr size_t maximumGameMatches = 6;
+	constexpr std::string_view configFileName = "UEDumper.toml";
+	constexpr std::string_view decryptionFileName = "UEDumper.lua";
 	constexpr std::array<std::string_view, 4> executableSuffixes{ "-Win64", "-WinGDK", "-Linux", "-Shipping" };
 
 	std::vector<DumpspaceUpload::Game> games;
@@ -210,7 +214,11 @@ namespace
 			filesError = generated.error();
 
 		for (const auto& file : files)
-			fileRows.push_back({ .name = file.name, .size = FormatSize(file.size) });
+		{
+			const bool isDecryption = file.name == decryptionFileName;
+
+			fileRows.push_back({ .name = file.name, .size = FormatSize(file.size), .isOptional = isDecryption || file.name == configFileName, .isIncluded = !isDecryption });
+		}
 
 		State::Dirty("dsu_files");
 		State::Dirty("dsu_files_error");
@@ -255,8 +263,14 @@ namespace
 			.engine = engine,
 			.platform = platform,
 			.uploader = Rml::StringUtilities::StripWhitespace(uploader),
-			.files = files,
+			.files = {},
 		};
+
+		for (size_t fileIndex = 0; fileIndex < files.size(); ++fileIndex)
+		{
+			if (fileRows[fileIndex].isIncluded)
+				request.files.push_back(files[fileIndex]);
+		}
 
 		formError = filesError.empty() ? DumpspaceUpload::Validate(request) : filesError;
 
@@ -395,6 +409,8 @@ void DumpspaceUploadDialog::Bind(Rml::DataModelConstructor& constructor)
 	{
 		handle.RegisterMember("name", &FileRow::name);
 		handle.RegisterMember("size", &FileRow::size);
+		handle.RegisterMember("optional", &FileRow::isOptional);
+		handle.RegisterMember("included", &FileRow::isIncluded);
 	}
 
 	constructor.RegisterArray<std::vector<GameMatch>>();

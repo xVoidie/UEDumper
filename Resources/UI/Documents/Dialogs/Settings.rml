@@ -1,6 +1,6 @@
 	<div class="layer" data-if="dialog == 'settings'">
 		<div class="shade" data-event-click="close_dialog"></div>
-		<div class="dialog dialog-medium">
+		<div class="dialog dialog-medium dialog-settings">
 			<div class="dialog-head">
 				<h2>About &amp; settings</h2>
 				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>
@@ -67,6 +67,15 @@
 					<div class="settings-row">
 						<span class="settings-label">Port</span>
 						<input type="text" class="input mono settings-port" data-value="mcp_port" data-attrif-disabled="mcp_enabled"/>
+					</div>
+				</div>
+
+				<div class="settings-section">
+					<h3><span class="icon icon-13">&#xf0ac;</span><span>Dumpspace</span><span class="faint small">The only features that use the internet</span></h3>
+					<div class="settings-row">
+						<span class="settings-label">Allow</span>
+						<label class="checkbox"><input type="checkbox" data-checked="dsa_uploads"/><span>Uploads</span></label>
+						<label class="checkbox"><input type="checkbox" data-checked="dsa_downloads"/><span>Config downloads</span></label>
 					</div>
 				</div>
 
