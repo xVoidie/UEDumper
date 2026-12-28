@@ -1068,6 +1068,9 @@ namespace
 		row.valueKind = "pointer";
 		row.value = std::format("ObjectIndex {} · Serial {}", reference.objectIndex, reference.serialNumber);
 
+		if (member.type.kind == PropertyKind::WeakObjectProperty && reference.objectIndex >= liveEngine->Objects().Count())
+			liveEngine->RefreshObjects();
+
 		if (member.type.kind == PropertyKind::WeakObjectProperty && reference.objectIndex > 0 && reference.objectIndex < liveEngine->Objects().Count())
 		{
 			if (const auto object = liveEngine->ObjectAt(reference.objectIndex))
@@ -2366,6 +2369,8 @@ namespace
 
 	void StartReadingObjects()
 	{
+		liveEngine->RefreshObjects();
+
 		objectAddresses = liveEngine->Objects().ReadAllObjectAddresses();
 		std::erase(objectAddresses, uint64_t{ 0 });
 

@@ -22,6 +22,8 @@ namespace ObjectDump
 		}
 
 		const EngineSnapshot snapshot(engine);
+		engine.RefreshObjects();
+
 		const auto objectAddresses = engine.Objects().ReadAllObjectAddresses();
 
 		progress.Begin(static_cast<int64_t>(objectAddresses.size()));

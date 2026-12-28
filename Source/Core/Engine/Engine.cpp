@@ -523,9 +523,11 @@ FName Engine::DecodeName(const uint8_t* bytes, const uint64_t address) const
 	return name;
 }
 
-std::vector<uint64_t> Engine::ReadObjectAddresses() const
+std::vector<uint64_t> Engine::ReadObjectAddresses()
 {
 	constexpr size_t objectHeaderSize = 0x40;
+
+	objects.Refresh();
 
 	auto objectAddresses = objects.ReadAllObjectAddresses();
 	process.Prefetch(objectAddresses, objectHeaderSize);

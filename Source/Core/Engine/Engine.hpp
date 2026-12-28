@@ -48,6 +48,8 @@ public:
 
 	[[nodiscard]] const ObjectArray& Objects() const { return objects; }
 
+	void RefreshObjects() { objects.Refresh(); }
+
 	[[nodiscard]] const std::string& DetectionSummary() const { return detectionSummary; }
 
 	[[nodiscard]] const std::vector<OffsetFinder::FoundOffset>& FoundOffsets() const { return foundOffsets; }
@@ -109,7 +111,7 @@ public:
 	[[nodiscard]] static std::optional<uint64_t> ResolveGlobal(const Process& process, const EngineConfig& config, const std::string& name, DecryptionPoint point, const Decryption* decryption);
 
 private:
-	[[nodiscard]] std::vector<uint64_t> ReadObjectAddresses() const;
+	[[nodiscard]] std::vector<uint64_t> ReadObjectAddresses();
 
 	Engine(const Process& process, EngineConfig config, MemberOffsets offsets, NamePool names, ObjectArray objects);
 

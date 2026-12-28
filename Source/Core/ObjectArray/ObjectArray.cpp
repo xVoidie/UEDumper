@@ -18,6 +18,7 @@ std::expected<ObjectArray, std::string> ObjectArray::Read(const Process& process
 		return std::unexpected("The GObjects address isn't set.");
 
 	ObjectArray array(process, layout, decryption);
+	array.address = address;
 
 	const auto readCount = [&](const DecryptionPoint point, const int offset)
 	{
@@ -43,6 +44,16 @@ std::expected<ObjectArray, std::string> ObjectArray::Read(const Process& process
 	}
 
 	return array;
+}
+
+void ObjectArray::Refresh()
+{
+	const auto current = Read(*process, address, layout, decryption);
+	if (!current)
+		return;
+
+	objects = current->objects;
+	numElements = current->numElements;
 }
 
 uint64_t ObjectArray::ListAddress(const Process& process, const uint64_t address, const ObjectArrayLayout& layout)

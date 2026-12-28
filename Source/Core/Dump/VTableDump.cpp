@@ -26,6 +26,8 @@ namespace VTableDump
 		}
 
 		const auto& module = engine.GetProcess().MainModule();
+		engine.RefreshObjects();
+
 		const auto objectAddresses = engine.Objects().ReadAllObjectAddresses();
 
 		progress.Begin(static_cast<int64_t>(objectAddresses.size()));

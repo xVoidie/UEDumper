@@ -400,6 +400,8 @@ namespace
 			const auto nameStart = pathName.find_last_of('.');
 			const auto objectName = nameStart == std::string::npos ? pathName : pathName.substr(nameStart + 1);
 
+			context.engine->RefreshObjects();
+
 			const auto& objects = context.engine->Objects();
 
 			for (int32_t index = 0; index < objects.Count(); index++)
