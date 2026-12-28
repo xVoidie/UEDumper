@@ -176,7 +176,7 @@ namespace DumpspaceGenerator
 			{
 				nlohmann::json credit;
 				credit["dumper_used"] = "UEDumper";
-				credit["dumper_link"] = "";
+				credit["dumper_link"] = "https://github.com/Spuckwaffel/UEDumper";
 				document["credit"] = std::move(credit);
 			}
 
