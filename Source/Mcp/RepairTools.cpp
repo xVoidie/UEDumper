@@ -16,6 +16,11 @@ namespace
 				{
 					{ "script", { { "type", "string" }, { "description", "The whole decryption script in Lua. It replaces the current one, so include the hooks that already work" } } },
 					{ "member_offsets", { { "type", "object" }, { "description", "Member offsets, like {\"UObject.ClassPrivate\": \"0x10\"}. null removes one, so it is detected again" } } },
+					{ "config",
+						{ { "type", "string" }, { "description", "Changes to any engine config setting as TOML with only the keys to change, like \"[NamePool]\\nAutoDetect = false\\nBlocksOffset = 0x10\". get_dump_status shows the whole "
+																 "config with every key. AutoDetect = false in [NamePool] or [ObjectArray] keeps the layout you set; otherwise it is detected again. [Engine] Version sets the engine version, "
+																 "or \"Auto\". A table in [Offsets] replaces that offset" } } },
+					{ "reload_config", { { "type", "boolean" }, { "description", "Load the engine config file again first, after it was edited. The other arguments are applied on top" } } },
 					{ "globals", { { "type", "object" }, { "description", "RVAs in the main module, like {\"GObjects\": \"0x4B08490\"}. null removes one, so it is searched for again" } } },
 				},
 			},
@@ -31,6 +36,11 @@ namespace
 		if (arguments.contains("script"))
 			fix.script = arguments.at("script").get<std::string>();
 
+		if (arguments.contains("config"))
+			fix.configChanges = arguments.at("config").get<std::string>();
+
+		fix.reloadConfig = arguments.value("reload_config", false);
+
 		if (arguments.contains("member_offsets"))
 		{
 			for (const auto& [memberPath, offset] : arguments.at("member_offsets").items())
@@ -44,7 +54,7 @@ namespace
 		}
 
 		if (fix.IsEmpty())
-			throw std::runtime_error("Pass at least one of script, member_offsets and globals.");
+			throw std::runtime_error("Pass at least one of script, config, reload_config, member_offsets and globals.");
 
 		return fix;
 	}
@@ -68,8 +78,8 @@ void McpTools::RegisterRepairTools(McpServer& server, ScriptEngine::ProcessProvi
 	server.AddTool({
 		"get_dump_status",
 		"Says whether a dump is running, paused, finished or not started. For a paused dump it returns everything known about the problem: the step, "
-		"each check with raw values from the game, the likely causes (names of decryption hooks and member offsets), the addresses found so far and the "
-		"current decryption script. "
+		"each check with raw values from the game, the likely causes (names of decryption hooks and member offsets), the addresses found so far, the "
+		"current engine config with its path, and the current decryption script. "
 		"Decryption scripts fill a table: Decrypt[\"UObject.ClassPrivate\"] = function(value, address) return value ~ 0x1234 end. The function gets the "
 		"raw value and the address it was read from and returns the decrypted value. Integers are 64-bit. Bits.Rol64/Ror64/Rol32/Ror32/Bswap64(value, count), "
 		"Process.Base() and Process.ReadU64(address) and so on can be used. For encrypted names use UObject.NamePrivate, FField.NamePrivate and FFieldClass.Name: "
@@ -129,7 +139,7 @@ void McpTools::RegisterRepairTools(McpServer& server, ScriptEngine::ProcessProvi
 
 	server.AddTool({
 		"continue_dump",
-		"Continues the paused dump with the current engine config, for example after it was edited. With ignore_problem the failed check is skipped; "
+		"Continues the paused dump with the current engine config. An edited config file is only read with apply_fix and reload_config. With ignore_problem the failed check is skipped; "
 		"the dump may then be wrong or incomplete.",
 		{
 			{ "type", "object" },

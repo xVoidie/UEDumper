@@ -4,6 +4,8 @@
 
 #include <toml++/toml.hpp>
 
+#include <algorithm>
+#include <array>
 #include <format>
 #include <fstream>
 #include <sstream>
@@ -71,6 +73,68 @@ namespace
 		const auto& position = error.source().begin;
 
 		return std::format("line {}, column {}: {}", position.line, position.column, error.description());
+	}
+
+	std::expected<void, std::string> LoadNames(EngineConfig& config, const std::filesystem::path& configDirectory)
+	{
+		const std::filesystem::path mapSetting(config.nameMap);
+		const auto mapPath = mapSetting.is_absolute() ? mapSetting : configDirectory / mapSetting;
+
+		std::error_code errorCode;
+
+		if (std::filesystem::status(mapPath, errorCode).type() == std::filesystem::file_type::not_found)
+		{
+			Logger::Log(LogLevel::Warning, "CONFIG", "The name map %s doesn't exist, so obfuscated names stay as they are", mapPath.string().c_str());
+			return {};
+		}
+
+		auto names = NameMapFile::Load(mapPath);
+		if (!names)
+			return std::unexpected(names.error());
+
+		config.nameMapEntries = std::make_shared<const NameMap>(std::move(*names));
+
+		return {};
+	}
+
+	std::expected<void, std::string> MergeTable(toml::table& target, const toml::table& changes, const std::string& section)
+	{
+		constexpr std::array<std::string_view, 3> optionalEngineKeys{ "DetectedVersion", "BaseLayout", "DetectionDone" };
+		constexpr std::array<std::string_view, 2> optionalSections{ "Decryption", "Names" };
+
+		const bool hasFixedKeys = section == "Engine" || section == "NamePool" || section == "ObjectArray";
+
+		for (const auto& [key, node] : changes)
+		{
+			const std::string name(key.str());
+			const auto path = section.empty() ? name : section + "." + name;
+			auto* existing = target.get(name);
+
+			if (section.empty() && !node.is_table())
+				return std::unexpected(std::format("{} has to be inside a section such as [NamePool]", name));
+
+			if (section.empty() && !existing && !std::ranges::contains(optionalSections, name) && name != "FoundMemberOffsets")
+				return std::unexpected(std::format("[{}] isn't a section of the engine config", name));
+
+			if (hasFixedKeys && !existing && !(section == "Engine" && std::ranges::contains(optionalEngineKeys, name)))
+				return std::unexpected(std::format("{} isn't a key of the engine config", path));
+
+			if (existing && existing->type() != node.type())
+				return std::unexpected(std::format("{} has the wrong type of value", path));
+
+			if (section.empty() && existing && node.is_table())
+			{
+				const auto merged = MergeTable(*existing->as_table(), *node.as_table(), name);
+				if (!merged)
+					return merged;
+
+				continue;
+			}
+
+			target.insert_or_assign(name, node);
+		}
+
+		return {};
 	}
 
 	std::expected<EngineConfig, std::string> ConfigFromTable(const toml::table& table)
@@ -218,22 +282,9 @@ std::expected<EngineConfig, std::string> EngineConfig::Load(const std::filesyste
 	if (!config || config->nameMap.empty())
 		return config;
 
-	const std::filesystem::path mapSetting(config->nameMap);
-	const auto mapPath = mapSetting.is_absolute() ? mapSetting : path.parent_path() / mapSetting;
-
-	std::error_code errorCode;
-
-	if (std::filesystem::status(mapPath, errorCode).type() == std::filesystem::file_type::not_found)
-	{
-		Logger::Log(LogLevel::Warning, "CONFIG", "The name map %s doesn't exist, so obfuscated names stay as they are", mapPath.string().c_str());
-		return config;
-	}
-
-	auto names = NameMapFile::Load(mapPath);
-	if (!names)
-		return std::unexpected(names.error());
-
-	config->nameMapEntries = std::make_shared<const NameMap>(std::move(*names));
+	const auto loadedNames = LoadNames(*config, path.parent_path());
+	if (!loadedNames)
+		return std::unexpected(loadedNames.error());
 
 	return config;
 }
@@ -364,6 +415,80 @@ std::string EngineConfig::ToToml() const
 	stream << document << '\n';
 
 	return stream.str();
+}
+
+std::expected<EngineConfig, std::string> EngineConfig::WithChanges(const std::string_view text, const std::filesystem::path& configDirectory) const
+{
+	const auto changes = toml::parse(text);
+	if (!changes)
+		return std::unexpected(DescribeParseError(changes.error()));
+
+	const auto currentText = ToToml();
+	const auto current = toml::parse(currentText);
+	if (!current)
+		return std::unexpected(DescribeParseError(current.error()));
+
+	auto merged = current.table();
+	const auto mergeResult = MergeTable(merged, changes.table(), "");
+	if (!mergeResult)
+		return std::unexpected(mergeResult.error());
+
+	const auto versionChange = changes.table()["Engine"]["Version"].value<std::string>();
+	const auto namesChange = changes.table()["Engine"]["CasePreservingName"].value<bool>();
+	const bool versionChanged = versionChange && *versionChange != "Auto" && *versionChange != EngineVersionName(version);
+
+	if (versionChanged)
+	{
+		toml::table layout{
+			{ "Offsets", merged["Offsets"].ref<toml::table>() },
+			{ "MemberOffsets", merged["MemberOffsets"].ref<toml::table>() },
+			{ "Engine", toml::table{} },
+			{ "NamePool", toml::table{ { "AutoDetect", detectNamePool } } },
+			{ "ObjectArray", toml::table{ { "AutoDetect", detectObjectArray }, { "PointerXorKey", static_cast<int64_t>(objectArray.pointerXorKey) } } },
+		};
+
+		for (const std::string_view section : { "Engine", "NamePool", "ObjectArray" })
+		{
+			const auto* changedSection = changes.table()[section].as_table();
+			if (!changedSection)
+				continue;
+
+			for (const auto& [key, node] : *changedSection)
+				layout[section].as_table()->insert_or_assign(key, node);
+		}
+
+		for (const std::string_view section : { "Decryption", "Names" })
+		{
+			if (const auto* kept = merged[section].as_table())
+				layout.insert_or_assign(section, *kept);
+		}
+
+		merged = std::move(layout);
+	}
+	else if (namesChange && *namesChange != features.casePreservingName && !changes.table()["NamePool"]["EntryStride"])
+	{
+		merged["NamePool"].as_table()->erase("EntryStride");
+	}
+
+	if (versionChange && *versionChange == "Auto" && !autoVersion)
+		merged["Engine"].as_table()->insert_or_assign("BaseLayout", std::string(EngineVersionName(version)));
+
+	auto config = ConfigFromTable(merged);
+	if (!config)
+		return config;
+
+	config->nameMapEntries = nameMapEntries;
+
+	if (config->nameMap == nameMap)
+		return config;
+
+	config->nameMapEntries.reset();
+
+	const auto loadedNames = LoadNames(*config, configDirectory);
+	if (!loadedNames)
+		return std::unexpected(loadedNames.error());
+
+	return config;
 }
 
 bool EngineConfig::Save(const std::filesystem::path& path) const

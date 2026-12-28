@@ -30,10 +30,31 @@ Press **Copy prompt** and paste it into an agent such as Claude Code. The agent 
 
 1. `get_dump_status` returns the problem, the checks and the current decryption script.
 2. `find_strings`, `find_references` and `disassemble` find the code in the game that reads the value. `read_memory` and `run_lua` read the memory itself.
-3. `test_fix` tries a decryption script, member offsets or addresses of globals on the running game. It says which checks pass now, and changes nothing.
+3. `test_fix` tries a decryption script, member offsets, addresses of globals or any other engine config setting on the running game. It says which checks pass now, and changes nothing.
 4. `apply_fix` saves the fix and continues the dump. If something else is wrong too, the dump pauses again.
 
 A script from `apply_fix` is saved as `Configs/Decryption/<executable>.Repair.lua` and set in the engine config. Your own script isn't changed.
+
+`test_fix` and `apply_fix` take these arguments, alone or together:
+
+| Argument | Does |
+|---|---|
+| `script` | The whole decryption script in Lua |
+| `member_offsets` | Member offsets, such as `{"UObject.ClassPrivate": "0x18"}`; `null` removes one |
+| `globals` | RVAs in the main module, such as `{"GObjects": "0x4B08490"}`; `null` removes one |
+| `config` | Changes to any setting of the [engine config](EngineConfig.md) as TOML, with only the keys to change |
+| `reload_config` | `true` loads the config file again first, after it was edited |
+
+For example, this `config` sets the layout of the name pool instead of detecting it:
+
+```toml
+[NamePool]
+AutoDetect = false
+BlocksOffset = 0x10
+EntryStride = 4
+```
+
+A wrong key or value is refused, and nothing changes. `get_dump_status` shows the whole current config and where its file is.
 
 ## On the command line
 A failed check ends `dump` with the report. Two options change that:

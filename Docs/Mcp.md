@@ -10,9 +10,9 @@
 | `export_lua` | Exports a Lua script to C++ for the MDK and the internal SDK, or returns the C++ with `write` false |
 | `get_log` | The newest log entries |
 | `get_dump_status` | Whether a dump is running, paused or finished. For a paused one: the problem, every check with raw values, the likely causes and the decryption script |
-| `test_fix` | Tries a decryption script, member offsets or global addresses for a paused dump on the running game, without changing anything |
+| `test_fix` | Tries a decryption script, engine config changes, member offsets or global addresses for a paused dump on the running game, without changing anything |
 | `apply_fix` | Saves such a fix and continues the dump |
-| `continue_dump` | Continues a paused dump with the current config, or with `ignore_problem` despite the failed check |
+| `continue_dump` | Continues a paused dump with the current config (an edited file is only read by `apply_fix` with `reload_config`), or with `ignore_problem` despite the failed check |
 | `find_strings` | Finds text in the main module and the code that uses it. Works without a dump |
 | `disassemble` | The assembly of a function, or of a number of instructions, with known names and strings |
 | `find_references` | The code and data that use an address |

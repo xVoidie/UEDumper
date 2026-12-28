@@ -748,7 +748,7 @@ download-config:
 		const auto engineStart = std::chrono::steady_clock::now();
 		const auto configDirectory = ExecutableDirectory() / "Configs";
 
-		EngineSetup setup{ .config = config };
+		EngineSetup setup{ .config = config, .configPath = configPath };
 		bool ignoreChecks = repair.ignoreChecks;
 
 		auto result = DumpRepair::SetUp(process, setup, configDirectory, ignoreChecks);

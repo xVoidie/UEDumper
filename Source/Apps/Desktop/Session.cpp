@@ -285,6 +285,7 @@ std::expected<std::string, std::string> Session::ApplyFix(const DumpRepair::Fix&
 		return std::unexpected("No process is attached.");
 
 	dumpSetup.config = config;
+	dumpSetup.configPath = configPath;
 
 	auto applied = DumpRepair::Apply(*State::process, dumpSetup, ConfigDirectory(), fix);
 
@@ -313,6 +314,7 @@ bool Session::CreateEngine(DumpProgress& jobProgress, std::string& error, const 
 	const auto previousConfig = config.ToToml();
 
 	dumpSetup.config = config;
+	dumpSetup.configPath = configPath;
 	dumpProblem.reset();
 
 	auto result = DumpRepair::SetUp(*State::process, dumpSetup, ConfigDirectory(), ignoreProblem, &jobProgress);

@@ -50,8 +50,31 @@ namespace
 		return text.empty() ? text : "\nProblems in the script:\n" + text;
 	}
 
-	void ApplyOffsets(EngineConfig& config, const DumpRepair::Fix& fix)
+	std::expected<void, std::string> ApplyConfig(EngineSetup& setup, const std::filesystem::path& configDirectory, const DumpRepair::Fix& fix)
 	{
+		auto config = setup.config;
+
+		if (fix.reloadConfig)
+		{
+			if (setup.configPath.empty())
+				return std::unexpected("This dump has no engine config file to load");
+
+			auto loaded = EngineConfig::Load(setup.configPath);
+			if (!loaded)
+				return std::unexpected("Couldn't load the engine config: " + loaded.error());
+
+			config = std::move(*loaded);
+		}
+
+		if (fix.configChanges)
+		{
+			auto changed = config.WithChanges(*fix.configChanges, configDirectory);
+			if (!changed)
+				return std::unexpected("The config change isn't valid: " + changed.error());
+
+			config = std::move(*changed);
+		}
+
 		for (const auto& [memberPath, offset] : fix.memberOffsets)
 		{
 			if (offset)
@@ -62,6 +85,14 @@ namespace
 
 		for (const auto& [name, rva] : fix.globals)
 			config.SetOffsetRva(name, rva.value_or(0));
+
+		config.detectionDone = false;
+		setup.config = std::move(config);
+
+		if (fix.reloadConfig || fix.configChanges)
+			setup.versionDetected = false;
+
+		return {};
 	}
 }
 
@@ -112,8 +143,10 @@ namespace DumpRepair
 	std::string Test(const Process& process, const EngineSetup& setup, const std::filesystem::path& configDirectory, const Fix& fix)
 	{
 		auto candidate = setup;
-		candidate.config.detectionDone = false;
-		ApplyOffsets(candidate.config, fix);
+
+		const auto configured = ApplyConfig(candidate, configDirectory, fix);
+		if (!configured)
+			return "FAILED: " + configured.error() + ". Nothing was changed.\n";
 
 		std::filesystem::path temporaryScript;
 
@@ -146,6 +179,12 @@ namespace DumpRepair
 
 	std::expected<std::string, std::string> Apply(const Process& process, EngineSetup& setup, const std::filesystem::path& configDirectory, const Fix& fix)
 	{
+		auto repaired = setup;
+
+		const auto configured = ApplyConfig(repaired, configDirectory, fix);
+		if (!configured)
+			return std::unexpected(configured.error() + ". Nothing was changed.");
+
 		std::string summary;
 
 		if (fix.script)
@@ -156,12 +195,17 @@ namespace DumpRepair
 			if (!WriteText(path, *fix.script))
 				return std::unexpected("Couldn't write " + path.string());
 
-			setup.config.decryptionScript = relativePath.generic_string();
+			repaired.config.decryptionScript = relativePath.generic_string();
 			summary += "Saved the decryption script to " + path.string() + "\n";
 		}
 
-		ApplyOffsets(setup.config, fix);
-		setup.config.detectionDone = false;
+		setup = std::move(repaired);
+
+		if (fix.reloadConfig)
+			summary += "Loaded " + setup.configPath.string() + "\n";
+
+		if (fix.configChanges)
+			summary += "Changed the engine config\n";
 
 		if (!fix.memberOffsets.empty() || !fix.globals.empty())
 			summary += std::format("Changed {} member offsets and {} addresses\n", fix.memberOffsets.size(), fix.globals.size());
@@ -189,6 +233,8 @@ namespace DumpRepair
 			text += rva ? std::format("{}: +0x{:X}\n", name, rva) : std::format("{}: not found\n", name);
 		}
 
+		text += std::format("\nEngine config: {}\n\n{}\n", setup.configPath.empty() ? "not saved to a file" : setup.configPath.string(), config.ToToml());
+
 		if (config.decryptionScript.empty())
 		{
 			text += "Decryption script: none\n";
@@ -215,7 +261,8 @@ namespace DumpRepair
 				"1. Call get_dump_status. It has the current state, which may be newer than the report below, and explains how decryption scripts are written.\n"
 				"2. Find the cause. The failed check names the likely member or address. Compare the raw values, then use find_strings, find_references and disassemble "
 				"to find the game code that reads the value, and work out the formula or offset from it. read_memory and run_lua read the memory itself.\n"
-				"3. Try it with test_fix. It changes nothing, so test as often as you need.\n"
+				"3. Try it with test_fix. It changes nothing, so test as often as you need. member_offsets, globals and script cover most fixes; config changes any other "
+				"engine config setting, such as the name pool and object array layouts or the engine version.\n"
 				"4. When test_fix passes, call apply_fix with the same arguments. It saves the fix and continues the dump. If only a later check fails now, "
 				"the fix was right: keep it and work on the next problem.\n"
 				"5. Call get_dump_status until the dump is finished. If it paused again, start over at step 1.\n\n";

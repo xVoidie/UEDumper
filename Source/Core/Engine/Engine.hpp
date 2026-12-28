@@ -25,6 +25,7 @@ struct EngineSetup
 	EngineConfig config;
 	bool versionDetected = false;
 	std::string step;
+	std::filesystem::path configPath;
 };
 
 class Engine

@@ -28,10 +28,12 @@ namespace DumpRepair
 	struct Fix
 	{
 		std::optional<std::string> script;
+		std::optional<std::string> configChanges;
+		bool reloadConfig = false;
 		std::map<std::string, std::optional<int>> memberOffsets;
 		std::map<std::string, std::optional<uint64_t>> globals;
 
-		[[nodiscard]] bool IsEmpty() const { return !script && memberOffsets.empty() && globals.empty(); }
+		[[nodiscard]] bool IsEmpty() const { return !script && !configChanges && !reloadConfig && memberOffsets.empty() && globals.empty(); }
 	};
 
 	struct Result

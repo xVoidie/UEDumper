@@ -89,6 +89,8 @@ struct EngineConfig
 
 	[[nodiscard]] std::string ToToml() const;
 
+	[[nodiscard]] std::expected<EngineConfig, std::string> WithChanges(std::string_view text, const std::filesystem::path& configDirectory) const;
+
 	[[nodiscard]] const OffsetLocation* FindOffset(const std::string& name) const;
 
 	void SetOffsetRva(const std::string& name, uint64_t rva, const std::string& module = {});
