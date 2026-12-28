@@ -66,6 +66,13 @@
 			<span class="icon icon-12">&#xf04b;</span><span>Live editor</span>
 		</button>
 
+		<button class="menu-button" data-if="(screen == 'start' &amp;&amp; process_found) || screen == 'editor' || screen == 'live'" data-event-click="script('open_screen')">
+			<span class="icon icon-12">&#xf15b;</span><span>Scripts</span>
+		</button>
+		<button class="menu-button pressed" data-if="screen == 'scripts'" data-event-click="script('close_screen')">
+			<span class="icon icon-12">&#xf060;</span><span>Close scripts</span>
+		</button>
+
 		<button class="menu-button" data-event-click="menu_action('open_settings')"><span>Help</span></button>
 
 		<div class="project-crumb" data-if="project_created || has_packages || screen == 'dumping' || screen == 'failed'">
@@ -79,6 +86,7 @@
 				<span class="icon icon-13">&#xf002;</span><span>Go to object</span><span class="kbd push-right"><span>Ctrl K</span></span>
 			</button>
 			<span class="chip" data-if="engine_short != ''"><span>{{engine_short}}</span></span>
+			<span class="chip live" data-if="script_running &amp;&amp; screen != 'scripts'" data-event-click="script('open_screen')"><span class="dot"></span><span>Script running</span></span>
 			<span class="chip busy" title="An AI agent is using a tool of the MCP server" data-if="mcp_tool != ''"><span class="dot"></span><span>Agent: {{mcp_tool}}</span></span>
 			<span class="chip" data-class-attached="status_state == 'attached'" data-class-live="status_state == 'live'" data-class-busy="status_state == 'busy'">
 				<span class="dot"></span><span>{{status_text}}</span>

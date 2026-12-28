@@ -4,14 +4,18 @@
 #include "Core/Reflection/Database.hpp"
 #include "Core/System/Process.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 
 struct ScriptResult
 {
 	bool succeeded = false;
+	bool stopped = false;
 	std::string output;
 	std::string returnValue;
 	std::string error;
@@ -26,6 +30,8 @@ public:
 		const Reflection::Database* database = nullptr;
 		uint64_t generation = 0;
 	};
+
+	using OutputHandler = std::function<void(const std::string& text)>;
 
 	using ProcessProvider = std::function<const Process*()>;
 
@@ -43,6 +49,12 @@ public:
 
 	void SetTimeLimit(std::chrono::milliseconds limit) { timeLimit = limit; }
 
+	void RemoveTimeLimit() { timeLimit.reset(); }
+
+	void SetOutputHandler(OutputHandler handler) { outputHandler = std::move(handler); }
+
+	void RequestStop() { stopRequested = true; }
+
 private:
 	struct LuaState;
 
@@ -50,6 +62,10 @@ private:
 
 	ProcessProvider processProvider;
 	GameProvider gameProvider;
-	std::chrono::milliseconds timeLimit{ 5000 };
+	void Write(const std::string& text);
+
+	std::optional<std::chrono::milliseconds> timeLimit = std::chrono::milliseconds(5000);
+	OutputHandler outputHandler;
+	std::atomic<bool> stopRequested = false;
 	std::unique_ptr<LuaState> luaState;
 };

@@ -193,7 +193,7 @@ void McpTools::Register(McpServer& server, ScriptEngine& scriptEngine, ScriptEng
 		"Process.FindModule(name), Process.ReadU8/U16/U32/U64/I8/I16/I32/I64/Float/Double/Pointer(address), "
 		"matching Write functions, Process.ReadBytes(address, count), Process.ReadString(address, maxLength), "
 		"Process.ReadWideString(address, maxLength), Process.WriteBytes(address, bytes), Hex(value, width), "
-		"Log(...), print(...). After a dump, game objects are typed by the dump: GetWorld(), "
+		"Sleep(milliseconds), Log(...), print(...). After a dump, game objects are typed by the dump: GetWorld(), "
 		"FindObject(path, className), object.Member reads and writes reflected members by their C++ name, "
 		"object:GetName(), object:GetPathName(), object:IsA(className), object:Cast(className) (nil if it isn't one), "
 		"object:As(className), object:Address(), #array, array[i] (1-based), ipairs(array), EnumName.Value. "

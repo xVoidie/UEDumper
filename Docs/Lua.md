@@ -1,6 +1,18 @@
 # Lua
-`ScriptEngine` (`Source/Script`) runs Lua 5.4 against the attached process. Globals persist between runs, and a run is stopped after 5 seconds. The base, coroutine, string, table, math and utf8 libraries are available; `io`, `os` and `debug` are not.
+`ScriptEngine` (`Source/Script`) runs Lua 5.4 against the attached process. From the command line and MCP, globals persist between runs, and a run is stopped after 5 seconds. The base, coroutine, string, table, math and utf8 libraries are available; `io`, `os` and `debug` are not.
 
+## Scripts in UEDumper
+**Scripts** in the title bar opens an editor for Lua scripts once a game is attached. The scripts are the `.lua` files in the `Scripts` folder next to UEDumper; the examples come with it.
+
+- **Run** (F5 or Ctrl+Enter) saves the script and runs it in the background. What it prints appears below as it is printed.
+- **Stop** (Shift+F5) ends a script. There is no time limit here, so a script can loop for as long as you want: `while true do ... Sleep(100) end`. You can leave the screen while it runs.
+- Every run starts fresh: globals of an earlier run are gone, and the agent's `run_lua` globals are separate.
+- An error marks its line. Click the message to go there.
+- **Export to C++** does the same as `export-lua`, into the open project.
+- Tab and Shift+Tab indent, Ctrl+/ comments lines out, Ctrl+Z and Ctrl+Y undo and redo, Ctrl+S saves. Scripts are also saved when you run them, switch to another one or close UEDumper. Changes made in another editor are picked up.
+- Closing the project, changing the process and starting a dump have to wait until the script is stopped.
+
+## Functions
 | Function | Does |
 |---|---|
 | `Process.IsAttached()`, `Process.Id()`, `Process.Name()` | The attached process |
@@ -17,6 +29,7 @@
 | `Bits.Bswap16/32/64(value)` | Byte swap |
 | `Bits.Clmul(a, b)`, `Bits.ClmulHigh(a, b)` | Low and high 64 bits of the carry-less product (`pclmulqdq`) |
 | `Bits.Pshufb(bytes, control)` | `pshufb` on byte strings: each control byte picks `bytes[control & 0xF]`, or zero when its high bit is set |
+| `Sleep(milliseconds)` | Waits. The game keeps running |
 | `print(...)`, `Log(...)` | Output returned to the caller; `Log` also writes to UEDumper's log |
 
 After a dump, game objects are typed by the dump. Members are read and written by their C++ name; values follow the member's type:

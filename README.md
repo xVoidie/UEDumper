@@ -31,7 +31,7 @@
 <li>MDK: a CMake project that reads the game from another process, built on <a href="https://github.com/xVoidie/MDK-Lib">MDK-Lib</a>.</li>
 <li>Live editor that reads and writes the game's memory.</li>
 <li>Support for Dumpspace, IDA mappings, and FName, GObjects and vtable dumps.</li>
-<li>Lua scripting against the running game, and an exporter that turns scripts into C++ for the MDK and the internal SDK.</li>
+<li>Lua scripting against the running game with a built-in script editor, and an exporter that turns scripts into C++ for the MDK and the internal SDK.</li>
 <li>Checks each dump and pauses it when something is wrong, with the likely cause. You, or an AI agent over MCP, can fix it on the running game and continue. See <a href="Docs/Repair.md">Repairing a dump</a>.</li>
 <li>Command line tool and an MCP server for automation.</li>
 </ul>
@@ -115,7 +115,7 @@
 </li>
 <li>Lua, command line and MCP
 <ul>
-<li>Lua scripts run against the game with its objects typed by the dump, and can be exported to C++ for the MDK and the internal SDK. See <a href="Docs/Lua.md">Docs/Lua.md</a>.</li>
+<li><em>Scripts</em> in the title bar is an editor that runs Lua scripts against the game, with its objects typed by the dump. A script can run until you stop it, and can be exported to C++ for the MDK and the internal SDK. See <a href="Docs/Lua.md">Docs/Lua.md</a>.</li>
 <li><code>UEDumperCLI</code> runs the same dump and generators without the interface. See <a href="Docs/CommandLine.md">Docs/CommandLine.md</a>.</li>
 <li><em>Help &rarr; About &amp; settings &rarr; MCP server</em> starts a local MCP server, so tools like Claude Code can inspect and dump the game. See <a href="Docs/Mcp.md">Docs/Mcp.md</a>.</li>
 <li><em>Help &rarr; About &amp; settings &rarr; Memory provider</em> sends every memory read and write to your own local server, so a driver or DMA card can do the reading. See <a href="Docs/MemoryProvider.md">Docs/MemoryProvider.md</a>.</li>

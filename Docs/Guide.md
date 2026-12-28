@@ -123,7 +123,9 @@ for index, player in ipairs(world.GameState.PlayerArray) do
 end
 ```
 
-UEDumper has no script window. Run scripts from the command line:
+Open **Scripts** in the title bar, pick an example or press **+** for a new script, and press **Run** (F5). The output appears below. A script can loop until you press **Stop**, with `Sleep(milliseconds)` in the loop; [WatchPlayers.lua](../Examples/Lua/WatchPlayers.lua) shows how.
+
+Scripts also run from the command line:
 
 ```sh
 UEDumperCLI run-lua --process MyGame-Win64-Shipping.exe --project Projects/MyGame/MyGame.uedproj --script Players.lua

@@ -8,6 +8,7 @@
 	<link type="text/rcss" href="../Styles/Screens.rcss"/>
 	<link type="text/rcss" href="../Styles/Editor.rcss"/>
 	<link type="text/rcss" href="../Styles/Live.rcss"/>
+	<link type="text/rcss" href="../Styles/Scripts.rcss"/>
 	<link type="text/rcss" href="../Styles/Dialogs.rcss"/>
 </head>
 <body>
@@ -19,6 +20,7 @@
 		<include src="Screens/Dump.rml"/>
 		<include src="Screens/Editor.rml"/>
 		<include src="Screens/Live.rml"/>
+		<include src="Screens/Scripts.rml"/>
 	</div>
 
 	<include src="Parts/LogDock.rml"/>

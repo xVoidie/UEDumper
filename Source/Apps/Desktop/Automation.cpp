@@ -5,8 +5,10 @@
 #include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/DumpWindow.hpp"
+#include "Apps/Desktop/Windows/ScriptWindow.hpp"
 #include "Mcp/McpServer.hpp"
 #include "Mcp/McpTools.hpp"
+#include "Script/Export/CppExporter.hpp"
 #include "Script/ScriptEngine.hpp"
 
 #include <chrono>
@@ -243,6 +245,36 @@ namespace
 		shownTool = std::move(runningTool);
 		State::Dirty("mcp_tool");
 	}
+
+	std::unique_ptr<ScriptEngine> CreateScriptEngine()
+	{
+		const Process* process = State::process ? &*State::process : nullptr;
+		const bool hasGame = !Session::IsBusy() && Session::HasDump() && Session::GetEngine();
+
+		const std::shared_ptr<Engine> engine = hasGame ? Session::GetEngine()->Copy() : nullptr;
+		const auto game = hasGame ? ScriptEngine::GameContext{ engine.get(), &Session::Database(), Session::DumpGeneration() } : ScriptEngine::GameContext{};
+
+		return std::make_unique<ScriptEngine>([process] { return process; }, [engine, game] { return game; });
+	}
+
+	std::expected<std::string, std::string> ExportScript(const std::string& source, const std::string& name)
+	{
+		const auto& config = Session::Config();
+		const auto gWorldRva = Engine::ResolveRva(config, State::process ? &*State::process : nullptr, "GWorld");
+		const auto* gWorldOffset = config.FindOffset("GWorld");
+
+		const auto written = CppExporter::Write(source, Session::Database(), Session::ProjectDirectory(), { CppExporter::ScriptName(name), gWorldRva, gWorldOffset ? gWorldOffset->module : std::string(), true, true });
+
+		if (!written)
+			return std::unexpected(written.error());
+
+		std::string text = "Wrote:\n";
+
+		for (const auto& path : *written)
+			text += State::DisplayPath(path) + "\n";
+
+		return text;
+	}
 }
 
 void Automation::Bind(Rml::DataModelConstructor& constructor)
@@ -269,6 +301,8 @@ void Automation::Bind(Rml::DataModelConstructor& constructor)
 
 void Automation::Initialize()
 {
+	ScriptWindow::SetHandlers({ .createEngine = &CreateScriptEngine, .canExport = &Session::HasDump, .exportScript = &ExportScript });
+
 	scriptEngine = std::make_unique<ScriptEngine>(&AttachedProcess, &CurrentGame);
 	mcpServer = std::make_unique<McpServer>();
 
@@ -296,6 +330,8 @@ void Automation::Update(Rml::DataModelHandle model)
 
 void Automation::Shutdown()
 {
+	ScriptWindow::Shutdown();
+
 	if (mcpServer)
 		mcpServer->Close();
 
@@ -329,6 +365,12 @@ bool Automation::IsToolRunning()
 
 bool Automation::RefuseWhileToolRuns()
 {
+	if (ScriptWindow::IsRunning())
+	{
+		State::ShowToast("Stop the running script first");
+		return true;
+	}
+
 	const auto runningTool = mcpServer ? mcpServer->RunningTool() : std::string();
 	if (runningTool.empty())
 		return false;

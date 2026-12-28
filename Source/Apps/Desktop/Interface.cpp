@@ -20,6 +20,7 @@
 #include "Apps/Desktop/Windows/Palette.hpp"
 #include "Apps/Desktop/Windows/ProcessPicker.hpp"
 #include "Apps/Desktop/Windows/ProjectPicker.hpp"
+#include "Apps/Desktop/Windows/ScriptWindow.hpp"
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Debugger.h>
@@ -105,6 +106,12 @@ namespace
 			}
 
 			if (Palette::HandleKey(key))
+			{
+				event.StopPropagation();
+				return;
+			}
+
+			if (ScriptWindow::HandleKey(event))
 			{
 				event.StopPropagation();
 				return;
@@ -284,6 +291,7 @@ namespace
 		DumpspaceUploadDialog::Bind(constructor);
 		LogWindow::Bind(constructor);
 		Automation::Bind(constructor);
+		ScriptWindow::Bind(constructor);
 
 		model = constructor.GetModelHandle();
 		State::SetModel(model);
@@ -385,6 +393,7 @@ void Interface::Update()
 	EngineConfigDialog::Update();
 	LogWindow::Update(model);
 	Automation::Update(model);
+	ScriptWindow::Update();
 
 	const bool settingsChanged = model.IsVariableDirty("light_theme") || model.IsVariableDirty("log_show_all") || model.IsVariableDirty("mcp_enabled") || model.IsVariableDirty("mcp_port") || model.IsVariableDirty("export_size_asserts") ||
 								 model.IsVariableDirty("export_offset_asserts") || model.IsVariableDirty("export_type_comments") || model.IsVariableDirty("export_offset_comments") || model.IsVariableDirty("export_function_comments");

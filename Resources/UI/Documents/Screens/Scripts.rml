@@ -1,0 +1,59 @@
+		<div class="split script-screen" data-if="screen == 'scripts'">
+			<div class="sidebar">
+				<div class="pane-head">
+					<div class="pane-title">
+						<span>Scripts</span>
+						<button class="icon-button icon-button-small push-right" title="New script" data-event-click="script('new')"><span class="icon icon-13">&#x2b;</span></button>
+					</div>
+				</div>
+				<div class="list">
+					<div class="row" data-for="file : script_files" data-if="!file.example" data-class-selected="file.selected" data-event-click="script('select', file.name)">
+						<span class="label">{{file.name}}</span><span class="count" data-if="file.modified">Not saved</span>
+					</div>
+					<div class="row group"><span class="label">Examples</span></div>
+					<div class="row" data-for="file : script_files" data-if="file.example" data-event-click="script('example', file.name)">
+						<span class="label">{{file.name}}</span>
+					</div>
+				</div>
+			</div>
+
+			<div class="editor">
+				<div class="toolbar script-toolbar">
+					<button class="button button-primary script-run" title="Run the script (F5)" data-if="!script_running" data-attrif-disabled="!process_found" data-event-click="script('run')"><span class="icon icon-12">&#xf04b;</span><span>Run</span></button>
+					<button class="button code-tool" title="Stop the script (Shift+F5)" data-if="script_running" data-attrif-disabled="script_stopping" data-event-click="script('stop')"><span class="icon icon-12">&#xf04d;</span><span>{{script_stopping ? 'Stopping…' : 'Stop'}}</span></button>
+					<input type="text" class="input input-small script-name" title="File name, press Enter to rename" data-value="script_name" data-event-change="script_name = ev.value" data-event-blur="script('rename')"/>
+					<span class="code-status">{{script_status}}</span>
+					<div class="code-tools script-tools">
+						<button class="button code-tool" title="Translate the script into C++ for the MDK and the internal SDK" data-attrif-disabled="!script_can_export" data-event-click="script('export')"><span>Export to C++</span></button>
+						<button class="button code-tool" data-event-click="script('delete')"><span>{{script_delete_armed ? 'Really delete?' : 'Delete'}}</span></button>
+					</div>
+				</div>
+
+				<div class="script-code">
+					<div class="script-gutter">
+						<div class="script-numbers" data-style-top="script_lines_top">
+							<div class="script-number" data-for="line : script_lines" data-class-error="line.error">{{line.number}}</div>
+						</div>
+					</div>
+					<div class="script-text">
+						<div class="script-lines" data-style-top="script_lines_top" data-style-left="script_lines_left">
+							<div class="script-line" data-for="line : script_lines" data-class-error="line.error"><span data-for="token : line.tokens" data-attr-class="'token-' + token.style">{{token.text}}</span></div>
+						</div>
+						<textarea id="script-editor" class="script-editor" wrap="nowrap"></textarea>
+					</div>
+				</div>
+
+				<div class="script-output-head">
+					<span class="title">Output</span><span class="faint">{{script_output_count}}</span>
+					<div class="code-tools script-tools">
+						<button class="button button-small" data-attrif-disabled="script_output_count == 0" data-event-click="script('copy')"><span>Copy</span></button>
+						<button class="button button-small" data-attrif-disabled="script_output_count == 0" data-event-click="script('clear')"><span>Clear</span></button>
+					</div>
+				</div>
+				<div id="script-output" class="script-output">
+					<div class="virtual-spacer" data-style-height="script_output_top"></div>
+					<div class="script-output-line" data-for="line : script_output" data-class-error="line.error" data-event-click="script('jump', line.text)">{{line.text}}</div>
+					<div class="virtual-spacer" data-style-height="script_output_bottom"></div>
+				</div>
+			</div>
+		</div>

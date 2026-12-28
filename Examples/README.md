@@ -29,13 +29,14 @@ Copy one to `Configs/Decryption/` and set `[Decryption] Script` in the game's co
 
 ## Lua
 
-Run with `UEDumperCLI run-lua --process <game> --script <file>`. [Lua](../Docs/Lua.md) describes the API. The member names are those of recent engine versions, so a game on an old or heavily changed engine can lack some of them. Exporting a script tells you which ones, without the game running.
+Open one under **Scripts** in UEDumper, or run it with `UEDumperCLI run-lua --process <game> --script <file>`. [Lua](../Docs/Lua.md) describes the API. The member names are those of recent engine versions, so a game on an old or heavily changed engine can lack some of them. Exporting a script tells you which ones, without the game running.
 
 | File | Shows | Exports to C++ |
 |---|---|---|
 | [Players.lua](Lua/Players.lua) | Every player's name, pawn and location | Yes |
 | [NearbyActors.lua](Lua/NearbyActors.lua) | Pawns within 50 m of the local player | Yes |
 | [TimeDilation.lua](Lua/TimeDilation.lua) | Writes to the game: slows time to half. For single player | Yes |
+| [WatchPlayers.lua](Lua/WatchPlayers.lua) | Prints the number of players every second until you press Stop. Only for **Scripts** in UEDumper, `run-lua` stops it after 5 seconds | No |
 | [InspectMemory.lua](Lua/InspectMemory.lua) | The raw memory of an object, marking pointers to objects and code | No |
 | [FindSignature.lua](Lua/FindSignature.lua) | How many matches a signature has and which globals they lead to | No |
 
