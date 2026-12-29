@@ -1,6 +1,6 @@
 	<div class="layer" data-if="dialog == 'live-search'">
 		<div class="shade" data-event-click="close_dialog"></div>
-		<div class="dialog dialog-wide dialog-tall">
+		<div class="dialog dialog-search dialog-tall">
 			<div class="dialog-head">
 				<h2>Find a path</h2>
 				<span class="faint">from {{inspector_name}} ({{inspector_class}})</span>
@@ -25,8 +25,8 @@
 							<button class="result-row" data-for="member : group.members" data-class-selected="member.selected" data-event-click="live('pick_target', group.struct_name, member.name)">
 								<span class="offset">{{member.offset}}</span>
 								<span data-attr-class="'kind-dot kind-' + member.kind"></span>
-								<span>{{member.name}}</span>
-								<span class="mono faint push-right">{{member.type}}</span>
+								<span class="result-name">{{member.name}}</span>
+								<span class="result-type mono faint">{{member.type}}</span>
 							</button>
 						</div>
 					</div>
@@ -42,17 +42,19 @@
 									<span class="icon icon-12" data-if="path.expanded">&#xf078;</span>
 									<span class="icon icon-12" data-if="!path.expanded">&#xf054;</span>
 									<span class="path-title">{{path.title}}</span>
-									<span class="via mono">{{path.via}}</span>
 									<span class="tag push-right"><span>{{path.levels}}</span></span>
+									<span class="via mono">{{path.via}}</span>
 								</button>
 								<div data-if="path.expanded">
 									<div class="hop" data-for="hop, hopIndex : path.hops">
 										<span class="depth">{{hop.depth}}</span>
 										<span class="icon icon-12" data-if="hop.last">&#xf101;</span>
 										<span class="icon icon-12" data-if="!hop.last">&#xf078;</span>
-										<span class="hop-type"><span data-for="token : hop.tokens" data-attr-class="'token-' + token.style">{{token.text}}</span></span>
-										<span class="member">{{hop.member}}</span>
-										<span class="faint">{{hop.offset}}</span>
+										<div class="hop-text">
+											<span class="hop-type"><span data-for="token : hop.tokens" data-attr-class="'token-' + token.style">{{token.text}}</span></span>
+											<span class="member">{{hop.member}}</span>
+											<span class="faint">{{hop.offset}}</span>
+										</div>
 										<button class="icon-button icon-button-small push-right" data-if="hop.inspectable" data-event-click="live('inspect_hop', pathIndex, hopIndex)">
 											<span class="icon icon-13">&#xf00e;</span>
 										</button>

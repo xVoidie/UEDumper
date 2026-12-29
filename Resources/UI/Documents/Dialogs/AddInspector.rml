@@ -1,6 +1,6 @@
 	<div class="layer" data-if="dialog == 'add-inspector'">
 		<div class="shade" data-event-click="close_dialog"></div>
-		<div class="dialog" data-class-dialog-wide="add_tab == 'objects'">
+		<div class="dialog dialog-inspector" data-class-dialog-wide="add_tab == 'objects'">
 			<div class="dialog-head">
 				<h2>Add inspector</h2>
 				<button class="icon-button push-right" data-event-click="close_dialog"><span class="icon icon-15">&#xf00d;</span></button>

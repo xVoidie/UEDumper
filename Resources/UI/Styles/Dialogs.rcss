@@ -11,8 +11,22 @@
 	max-width: 640dp;
 }
 
+.dialog-inspector {
+	max-width: 720dp;
+}
+
+.dialog-inspector .fact .mono {
+	flex: 1;
+	min-width: 0;
+	word-break: break-word;
+}
+
 .dialog-wide {
 	max-width: 1080dp;
+}
+
+.dialog-search {
+	max-width: 1400dp;
 }
 
 .dialog-tall {
@@ -40,6 +54,10 @@
 .dialog-settings,
 .dialog-config {
 	box-shadow: var(--shadow) 0 8dp 24dp 0;
+}
+
+.dialog-search {
+	box-shadow: none;
 }
 
 .dialog-config .dialog-body scrollbarvertical {
@@ -445,13 +463,24 @@
 }
 
 .result-row {
-	height: 28dp;
-	padding: 0 12dp 0 30dp;
+	min-height: 28dp;
+	padding: 4dp 12dp 4dp 30dp;
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 10dp;
+	gap: 2dp 10dp;
 	color: var(--fg-2);
-	white-space: nowrap;
+}
+
+.result-name,
+.result-type {
+	min-width: 0;
+	word-break: break-word;
+}
+
+.result-type {
+	margin-left: auto;
+	text-align: right;
 }
 
 .result-row:hover {
@@ -494,8 +523,9 @@
 	min-height: 34dp;
 	padding: 7dp 10dp;
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 8dp;
+	gap: 4dp 8dp;
 	background-color: var(--panel);
 	color: var(--fg);
 }
@@ -516,15 +546,14 @@
 }
 
 .path-head .via {
-	flex: 1;
-	min-width: 0;
+	width: 100%;
 	color: var(--fg-2);
 	word-break: break-word;
 }
 
 .hop {
-	height: 30dp;
-	padding: 0 10dp 0 14dp;
+	min-height: 30dp;
+	padding: 5dp 10dp 5dp 14dp;
 	display: flex;
 	align-items: center;
 	gap: 8dp;
@@ -542,6 +571,15 @@
 	flex-shrink: 0;
 	text-align: right;
 	color: var(--fg-3);
+}
+
+.hop-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2dp 8dp;
 }
 
 .hop-type span {
