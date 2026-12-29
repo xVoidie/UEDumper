@@ -50,6 +50,10 @@ void Settings::Load(const std::filesystem::path& path)
 	exportOptions.typeComments = generation["TypeComments"].value_or(true);
 	exportOptions.offsetComments = generation["OffsetComments"].value_or(true);
 	exportOptions.functionComments = generation["FunctionComments"].value_or(true);
+	generateLanguage = Languages::FromKey(generation["Language"].value_or(std::string())).value_or(Language::Cpp);
+
+	if (const auto output = generation["Output"].value_or(std::string()); output == "mdk" || output == "internal_sdk")
+		generateOutput = output;
 
 	const auto port = table["Mcp"]["Port"].value_or(mcpPort);
 
@@ -77,6 +81,8 @@ void Settings::Save()
 				{ "TypeComments", exportOptions.typeComments },
 				{ "OffsetComments", exportOptions.offsetComments },
 				{ "FunctionComments", exportOptions.functionComments },
+				{ "Language", Languages::Get(generateLanguage).key },
+				{ "Output", generateOutput },
 			},
 		},
 	};

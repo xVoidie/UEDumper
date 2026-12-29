@@ -70,7 +70,24 @@ add_custom_command(
     VERBATIM
 )
 
-add_library(uedumper_core STATIC ${UEDUMPER_CORE_SOURCES} "${UEDUMPER_MDK_TEMPLATE_SOURCE}" "${UEDUMPER_SDK_TEMPLATE_SOURCE}")
+file(GLOB_RECURSE UEDUMPER_LANGUAGE_TEMPLATE_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/Resources/Languages/*")
+
+set(UEDUMPER_LANGUAGE_TEMPLATE_SOURCE "${CMAKE_BINARY_DIR}/Generated/LanguageTemplateFiles.cpp")
+
+add_custom_command(
+    OUTPUT "${UEDUMPER_LANGUAGE_TEMPLATE_SOURCE}"
+    COMMAND ${CMAKE_COMMAND}
+        -DEMBED_ROOT=${CMAKE_SOURCE_DIR}/Resources/Languages
+        -DEMBED_OUTPUT=${UEDUMPER_LANGUAGE_TEMPLATE_SOURCE}
+        -DEMBED_HEADER=Core/Export/Languages/LanguageTemplate.hpp
+        -DEMBED_NAMESPACE=LanguageTemplate
+        -P "${CMAKE_SOURCE_DIR}/CMake/EmbedFiles.cmake"
+    DEPENDS ${UEDUMPER_LANGUAGE_TEMPLATE_FILES} "${CMAKE_SOURCE_DIR}/CMake/EmbedFiles.cmake"
+    COMMENT "Embedding the Rust, C# and Lua project templates"
+    VERBATIM
+)
+
+add_library(uedumper_core STATIC ${UEDUMPER_CORE_SOURCES} "${UEDUMPER_MDK_TEMPLATE_SOURCE}" "${UEDUMPER_SDK_TEMPLATE_SOURCE}" "${UEDUMPER_LANGUAGE_TEMPLATE_SOURCE}")
 
 source_group(TREE "${CMAKE_SOURCE_DIR}/Source" PREFIX "Source" FILES ${UEDUMPER_CORE_SOURCES})
 

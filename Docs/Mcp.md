@@ -22,7 +22,7 @@
 | `inspect_object` | Current values of an object's or struct's reflected members, nested structs expanded to a depth |
 | `get_config` | The engine config as TOML, the resolved offsets, every member offset in effect and the loaded decryption hooks |
 | `scan_pattern` | Finds a byte pattern in the main module's code, optionally following the RIP-relative operand |
-| `generate` | Writes the SDK, internal SDK, MDK, Dumpspace files, IDA mappings, FName dump, or the GObjects and vtable dumps (with the game attached), into the project folder |
+| `generate` | Writes the SDK, internal SDK, MDK, Dumpspace files, IDA mappings, FName dump, or the GObjects and vtable dumps (with the game attached), into the project folder. `language` picks C++, [Rust, C# or Lua](Languages.md) for the SDK and MDK |
 | `list_dumpspace_configs` | The engine configs on Dumpspace, optionally filtered by game name. Needs *Config downloads* turned on in the settings |
 | `download_dumpspace_config` | Saves a game's Dumpspace config into `Configs` (named after the attached game or `executable`) and loads it for the attached game, or returns the files with `preview`. Needs *Config downloads* turned on in the settings |
 | `find_offsets` | Searches the attached game for GNames, GObjects, GWorld, WorldSignificanceManagers, ProcessEvent and DrawTransition and compares them with the config; `save` writes them into it and reloads it |

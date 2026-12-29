@@ -1,5 +1,5 @@
 #include "Core/Base/TextHelpers.hpp"
-#include "Script/Export/LuaSyntax.hpp"
+#include "Core/Lua/LuaSyntax.hpp"
 
 #include <array>
 #include <cctype>

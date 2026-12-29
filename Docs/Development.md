@@ -41,10 +41,12 @@ The dumper itself lives in `Source/Core`, built as the static library `uedumper_
 | `Source/Core/Reflection` | The dumped model: `Package`, `Struct`, `Member`, `Enum`, `Function`, `FieldType`, and `Database`, which links types across packages, fills gaps with padding members and tracks user overrides |
 | `Source/Core/Dump` | `PackageGenerator` (walks GObjects into the database), `TypeResolver` (property to C++ type), predefined structs, the FName and struct definition dumps, and `DumpProgress` for progress and cancelling |
 | `Source/Core/Export` | SDK, MDK and Dumpspace generators with the package sorter and the shared `BasicType` definitions |
+| `Source/Core/Export/Languages` | The SDK and MDK in Rust, C# and Lua: `TypeModel` (the dump as language-neutral types), one writer per language and `LanguageGenerator`. The project files come from `Resources/Languages` |
+| `Source/Core/Lua` | `LuaSyntax` (parser for the exportable subset) and `DecryptionTranslator` (turns a decryption script into C++, Rust, C# or Lua, with one `DecryptionDialect` per language) |
 | `Source/Core/Live` | Live editor backend: `LiveMemory` (refreshed memory blocks), `ValueReader` and value views, container readers and layouts |
 | `Source/Core/Project` | `ProjectFile`: saves and loads `.uedproj` projects with the engine config, names and packages |
 | `Source/Script` | `ScriptEngine`: Lua state and the time limit. `ProcessBindings` (the `Process` table), `DecryptionScript` (loads the `[Decryption]` hooks), `GameBindings` (game objects typed by the dump) and `GameTypes` (member lookup shared with the exporter) |
-| `Source/Script/Export` | `LuaSyntax` (parser for the exportable subset) and `CppExporter` (type checks a script against the dump and writes MDK or internal SDK C++) |
+| `Source/Script/Export` | `CppExporter` (type checks a script against the dump and writes MDK or internal SDK C++) and `DecryptionExporter` (describes the engine's hooks to `DecryptionTranslator`) |
 | `Source/Script/Repair` | `DumpRepair` (sets the engine up in steps, and describes, tests and applies fixes) |
 | `Source/Mcp` | `McpServer` (JSON-RPC over HTTP, tool registry, main-thread queue) and `McpTools`, `RepairTools` and `CodeTools` (the tools in [Mcp.md](Mcp.md)) |
 | `Source/Apps/Desktop` | The RmlUi app, built as `UEDumper`: `Main.cpp`, `Interface.*`, `State.*`, `Session.*` (engine config, engine, database and background jobs), `Workspace.*` (the view of the dumped packages), `Settings.*`, `Automation.*` (script engine and MCP server) |

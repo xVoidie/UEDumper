@@ -27,6 +27,7 @@
 
 	<include src="Dialogs/Settings.rml"/>
 	<include src="Dialogs/EngineConfig.rml"/>
+	<include src="Dialogs/Generate.rml"/>
 	<include src="Dialogs/Processing.rml"/>
 	<include src="Dialogs/UndefinedStructs.rml"/>
 	<include src="Dialogs/DefineMembers.rml"/>

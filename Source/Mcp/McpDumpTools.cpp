@@ -8,6 +8,7 @@
 #include "Core/Dump/ObjectDump.hpp"
 #include "Core/Dump/VTableDump.hpp"
 #include "Core/Export/IdaMappingGenerator.hpp"
+#include "Core/Export/Languages/LanguageGenerator.hpp"
 #include "Core/Dumpspace/DumpspaceConfigs.hpp"
 #include "Core/Engine/Engine.hpp"
 #include "Core/Export/DumpspaceGenerator.hpp"
@@ -28,6 +29,7 @@
 #include <algorithm>
 #include <expected>
 #include <format>
+#include <ranges>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -376,17 +378,19 @@ namespace
 		}
 	}
 
-	std::expected<std::filesystem::path, std::string> GenerateOutput(const std::string& output, const McpTools::SessionContext& context, const Reflection::Database& database, DumpProgress& progress)
+	const std::vector<std::string> languageKeys = Languages::all | std::views::transform([](const Languages::Info& info) { return std::string(info.key); }) | std::ranges::to<std::vector>();
+
+	std::expected<std::filesystem::path, std::string> GenerateOutput(const std::string& output, const Language language, const McpTools::SessionContext& context, const Reflection::Database& database, DumpProgress& progress)
 	{
 		const auto& config = *context.config;
 		const auto& directory = context.projectDirectory;
 
 		if (output == "sdk")
 		{
-			if (!SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::Stable, SdkGenerator::RuntimeTarget{}, context.exportOptions, progress))
-				return std::unexpected("Writing the SDK failed. get_log has the details.");
+			if (const auto written = LanguageGenerator::GenerateSdk(database, config, directory, language, context.exportOptions, progress); !written)
+				return std::unexpected(written.error());
 
-			return directory / SdkGenerator::OutputFolderName(FeatureFlags::Sdk::Stable);
+			return directory / Languages::FolderName("SDK", language);
 		}
 
 		if (output == "internal_sdk")
@@ -405,15 +409,15 @@ namespace
 		if (output == "mdk")
 		{
 			const Process* process = context.engine ? &context.engine->GetProcess() : nullptr;
-			const auto testTarget = ExportTargets::Mdk(config, process, context.configDirectory);
+			const auto testTarget = ExportTargets::Mdk(config, process, context.configDirectory, language);
 
 			if (!testTarget)
 				return std::unexpected(testTarget.error());
 
-			if (!MdkGenerator::Generate(database, config, directory, *testTarget, context.exportOptions, progress))
-				return std::unexpected("Writing the MDK failed. get_log has the details.");
+			if (const auto written = LanguageGenerator::GenerateMdk(database, config, directory, language, *testTarget, context.exportOptions, progress); !written)
+				return std::unexpected(written.error());
 
-			return directory / "MDK";
+			return directory / Languages::FolderName("MDK", language);
 		}
 
 		if (output == "dumpspace")
@@ -813,6 +817,7 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 				"properties",
 				{
 					{ "outputs", { { "type", "array" }, { "items", { { "type", "string" }, { "enum", generateOutputs } } }, { "minItems", 1 }, { "description", "Outputs to write" } } },
+					{ "language", { { "type", "string" }, { "enum", languageKeys }, { "description", "Language of sdk and mdk (default cpp); internal_sdk is always C++. Each language gets its own folder, like MDK-Rust" } } },
 				},
 			},
 			{ "required", Json::array({ "outputs" }) },
@@ -832,6 +837,11 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 				return { "Unknown output \"" + output + "\". Use " + Join(generateOutputs) + ".", true };
 		}
 
+		const auto language = Languages::FromKey(arguments.value("language", std::string(Languages::Get(Language::Cpp).key)));
+
+		if (!language)
+			return { "Unknown language. Use " + Join(languageKeys) + ".", true };
+
 		std::string text;
 		bool failed = false;
 
@@ -839,7 +849,7 @@ void McpTools::RegisterDumpTools(McpServer& server, ScriptEngine::ProcessProvide
 		{
 			DumpProgress progress;
 
-			const auto written = GenerateOutput(output, context, database, progress);
+			const auto written = GenerateOutput(output, *language, context, database, progress);
 
 			if (!written)
 			{

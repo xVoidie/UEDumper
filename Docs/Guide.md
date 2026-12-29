@@ -159,6 +159,8 @@ cd MyGame/MDK && ./build.sh
 
 For the internal SDK, use `--internal-sdk`, copy [InternalSDK/Main.cpp](../Examples/Cpp/InternalSDK/Main.cpp) to `MyGame/InternalSDK/Example/Main.cpp` and build in `MyGame/InternalSDK`. Load the DLL into the game with an injector of your choice. The example writes to `SDKExample.log` in the game's working folder. It calls game functions from its own thread, which is fine for trying out simple getters. For anything that changes the game, call from the game's own thread, for example from a ProcessEvent hook.
 
+The SDK and the MDK also come in Rust, C# and Lua: see [Rust, C# and Lua](Languages.md).
+
 On Windows, use `build.bat` instead of `./build.sh`. Generating again replaces the generated files, so keep your own code somewhere else.
 
 ## 8. After a game update

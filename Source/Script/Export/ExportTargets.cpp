@@ -5,7 +5,7 @@
 
 namespace ExportTargets
 {
-	std::expected<MdkGenerator::TestTarget, std::string> Mdk(const EngineConfig& config, const Process* process, const std::filesystem::path& configDirectory)
+	std::expected<MdkGenerator::TestTarget, std::string> Mdk(const EngineConfig& config, const Process* process, const std::filesystem::path& configDirectory, const Language language)
 	{
 		MdkGenerator::TestTarget testTarget;
 
@@ -31,7 +31,7 @@ namespace ExportTargets
 		testTarget.gNamesModule = moduleOf("GNames");
 		testTarget.worldSignificanceManagersModule = moduleOf("WorldSignificanceManagers");
 
-		auto decryption = DecryptionExporter::TranslateForConfig(config, configDirectory);
+		auto decryption = DecryptionExporter::TranslateForConfig(config, configDirectory, language);
 
 		if (!decryption)
 			return std::unexpected(decryption.error());

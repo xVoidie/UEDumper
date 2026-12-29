@@ -6,6 +6,7 @@
 #include "Apps/Desktop/Windows/DumpspaceAccess.hpp"
 #include "Apps/Desktop/Windows/DumpspaceUploadDialog.hpp"
 #include "Apps/Desktop/Windows/EngineConfigDialog.hpp"
+#include "Apps/Desktop/Windows/GenerateDialog.hpp"
 #include "Apps/Desktop/Windows/ProjectPicker.hpp"
 #include "Apps/Desktop/Workspace.hpp"
 #include "Core/Dump/NameDump.hpp"
@@ -14,12 +15,8 @@
 #include "Core/Export/IdaMappingGenerator.hpp"
 #include "Core/Dump/StructDefinitionsDump.hpp"
 #include "Core/Export/DumpspaceGenerator.hpp"
-#include "Core/Export/FeatureFlags.hpp"
-#include "Core/Export/MdkGenerator.hpp"
-#include "Core/Export/SdkGenerator.hpp"
 #include "Core/System/MemoryProvider.hpp"
 #include "Script/DecryptionScript.hpp"
-#include "Script/Export/ExportTargets.hpp"
 #include "Apps/Desktop/Settings.hpp"
 #include "Apps/Desktop/State.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
@@ -61,58 +58,6 @@ namespace
 		}
 
 		State::RunProcessing(title, std::move(work), [toastMessage] { State::ShowToast(toastMessage); });
-	}
-
-	void GenerateSdk(const int featureFlags, const Rml::String& title)
-	{
-		RunExport(title, [featureFlags](DumpProgress& progress, std::string& error)
-		{
-			const auto* engine = Session::GetEngine();
-			const auto& config = engine ? engine->Config() : Session::Config();
-
-			const bool isInternal = featureFlags & FeatureFlags::Sdk::FunctionBodies;
-			auto runtimeTarget = SdkGenerator::RuntimeTarget{};
-
-			if (isInternal)
-			{
-				auto internalTarget = ExportTargets::InternalSdk(config, Session::GetEngine(), Session::ConfigDirectory());
-
-				if (!internalTarget)
-				{
-					error = internalTarget.error();
-					return false;
-				}
-
-				runtimeTarget = std::move(*internalTarget);
-			}
-
-			if (SdkGenerator::Generate(Session::Database(), config, Session::ProjectDirectory(), featureFlags, runtimeTarget, Settings::exportOptions, progress))
-				return true;
-
-			error = "Writing the SDK failed. The log has the details.";
-			return false;
-		}, "SDK written to " + (Session::ProjectDirectory() / SdkGenerator::OutputFolderName(featureFlags)).string());
-	}
-
-	void GenerateMdk()
-	{
-		RunExport("Generating MDK", [](DumpProgress& progress, std::string& error)
-		{
-			const auto* engine = Session::GetEngine();
-			const auto testTarget = ExportTargets::Mdk(Session::Config(), engine ? &engine->GetProcess() : nullptr, Session::ConfigDirectory());
-
-			if (!testTarget)
-			{
-				error = testTarget.error();
-				return false;
-			}
-
-			if (MdkGenerator::Generate(Session::Database(), Session::Config(), Session::ProjectDirectory(), *testTarget, Settings::exportOptions, progress))
-				return true;
-
-			error = "Writing the MDK failed. The log has the details.";
-			return false;
-		}, "MDK written to " + (Session::ProjectDirectory() / "MDK").string());
 	}
 
 	void GenerateDumpspace()
@@ -330,12 +275,8 @@ namespace
 			SaveProject();
 		else if (action == "close_project")
 			CloseProject();
-		else if (action == "generate_sdk")
-			GenerateSdk(FeatureFlags::Sdk::Stable, "Generating SDK");
-		else if (action == "generate_internal_sdk")
-			GenerateSdk(FeatureFlags::Sdk::ExperimentalInternal, "Generating internal SDK");
-		else if (action == "generate_mdk")
-			GenerateMdk();
+		else if (action == "generate")
+			GenerateDialog::Open();
 		else if (action == "generate_dumpspace")
 			GenerateDumpspace();
 		else if (action == "upload_dumpspace")

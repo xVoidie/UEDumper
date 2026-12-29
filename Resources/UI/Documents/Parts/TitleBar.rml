@@ -13,11 +13,7 @@
 				<div data-if="screen != 'start'" class="menu-group">
 					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('save_project')"><span>Save project</span></button>
 					<div class="menu-separator"></div>
-					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate_sdk')"><span>Generate SDK</span></button>
-					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate_internal_sdk')">
-						<span>Generate internal SDK</span><span class="hint">Experimental</span>
-					</button>
-					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate_mdk')"><span>Generate MDK</span></button>
+					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate')"><span>Generate SDK or MDK…</span></button>
 					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate_dumpspace')"><span>Generate Dumpspace files</span></button>
 					<button class="menu-item" data-attrif-disabled="!dsu_ready" data-event-click="menu_action('upload_dumpspace')"><span>Upload to Dumpspace…</span></button>
 					<button class="menu-item" data-attrif-disabled="!has_packages" data-event-click="menu_action('generate_ida_mappings')"><span>Generate IDA mappings</span></button>

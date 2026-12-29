@@ -170,36 +170,6 @@ namespace MdkGenerator
 			}
 		}
 
-		void WarnUnusedFieldHooks(const Reflection::Database& database, const std::vector<std::string>& fieldHooks)
-		{
-			if (fieldHooks.empty())
-				return;
-
-			std::set<std::string> unusedHooks(fieldHooks.begin(), fieldHooks.end());
-
-			for (const auto& package : database.Packages())
-			{
-				for (const auto* structure : package.combinedStructsAndClasses)
-				{
-					for (const auto& member : structure->definedMembers)
-					{
-						const auto path = structure->cppName + "." + member.name;
-
-						unusedHooks.erase(path);
-
-						if (member.type.kind != PropertyKind::ArrayProperty)
-							continue;
-
-						unusedHooks.erase(path + "_Num");
-						unusedHooks.erase(path + "_Max");
-					}
-				}
-			}
-
-			for (const auto& hook : unusedHooks)
-				Logger::Log(LogLevel::Warning, "MDK GEN", "The decryption script hooks %s, but there is no such field in the dump", hook.c_str());
-		}
-
 		bool IsLocated(const MemberDecryption& memberDecryption, const std::string_view structName, const std::string_view hookName)
 		{
 			return hookName.substr(0, hookName.find('.')) == structName && memberDecryption.hookedMembers.contains(std::string(hookName));
@@ -445,26 +415,6 @@ namespace MdkGenerator
 			return stream;
 		}
 
-		int WorldLevelCollectionsOffset(const Reflection::Database& database)
-		{
-			for (const auto& package : database.Packages())
-			{
-				for (const auto* structure : package.combinedStructsAndClasses)
-				{
-					if (!EngineName::Equals(structure->fullName, "/Script/Engine.World"))
-						continue;
-
-					for (const auto& member : structure->definedMembers)
-					{
-						if (EngineName::Equals(member.name, "LevelCollections") && !member.missed)
-							return member.offset;
-					}
-				}
-			}
-
-			return -1;
-		}
-
 		bool WriteRuntimeLayout(const std::filesystem::path& path, const Reflection::Database& database, const EngineConfig& config, const MemberOffsets& offsets, const TestTarget& testTarget)
 		{
 			auto stream = OpenFile(path);
@@ -593,6 +543,56 @@ namespace MdkGenerator
 
 			return true;
 		}
+	}
+
+	void WarnUnusedFieldHooks(const Reflection::Database& database, const std::vector<std::string>& fieldHooks)
+	{
+		if (fieldHooks.empty())
+			return;
+
+		std::set<std::string> unusedHooks(fieldHooks.begin(), fieldHooks.end());
+
+		for (const auto& package : database.Packages())
+		{
+			for (const auto* structure : package.combinedStructsAndClasses)
+			{
+				for (const auto& member : structure->definedMembers)
+				{
+					const auto path = structure->cppName + "." + member.name;
+
+					unusedHooks.erase(path);
+
+					if (member.type.kind != PropertyKind::ArrayProperty)
+						continue;
+
+					unusedHooks.erase(path + "_Num");
+					unusedHooks.erase(path + "_Max");
+				}
+			}
+		}
+
+		for (const auto& hook : unusedHooks)
+			Logger::Log(LogLevel::Warning, "MDK GEN", "The decryption script hooks %s, but there is no such field in the dump", hook.c_str());
+	}
+
+	int WorldLevelCollectionsOffset(const Reflection::Database& database)
+	{
+		for (const auto& package : database.Packages())
+		{
+			for (const auto* structure : package.combinedStructsAndClasses)
+			{
+				if (!EngineName::Equals(structure->fullName, "/Script/Engine.World"))
+					continue;
+
+				for (const auto& member : structure->definedMembers)
+				{
+					if (EngineName::Equals(member.name, "LevelCollections") && !member.missed)
+						return member.offset;
+				}
+			}
+		}
+
+		return -1;
 	}
 
 	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const TestTarget& testTarget, const ExportOptions& options, DumpProgress& progress)

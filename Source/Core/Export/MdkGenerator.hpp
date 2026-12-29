@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace MdkGenerator
 {
@@ -27,6 +28,10 @@ namespace MdkGenerator
 		std::string worldSignificanceManagersModule;
 		DecryptionWriter::DecryptionCode decryption;
 	};
+
+	void WarnUnusedFieldHooks(const Reflection::Database& database, const std::vector<std::string>& fieldHooks);
+
+	[[nodiscard]] int WorldLevelCollectionsOffset(const Reflection::Database& database);
 
 	bool Generate(const Reflection::Database& database, const EngineConfig& config, const std::filesystem::path& outputDirectory, const TestTarget& testTarget, const ExportOptions& options, DumpProgress& progress);
 }

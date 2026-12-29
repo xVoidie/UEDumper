@@ -13,6 +13,7 @@
 #include "Apps/Desktop/Windows/DumpspaceConfigDialog.hpp"
 #include "Apps/Desktop/Windows/DumpspaceUploadDialog.hpp"
 #include "Apps/Desktop/Windows/EngineConfigDialog.hpp"
+#include "Apps/Desktop/Windows/GenerateDialog.hpp"
 #include "Apps/Desktop/Windows/EditorWindow.hpp"
 #include "Apps/Desktop/Windows/HelloWindow.hpp"
 #include "Apps/Desktop/Windows/LiveWindow.hpp"
@@ -283,6 +284,7 @@ namespace
 		HelloWindow::Bind(constructor);
 		DumpWindow::Bind(constructor);
 		EngineConfigDialog::Bind(constructor);
+		GenerateDialog::Bind(constructor);
 		ProjectPicker::Bind(constructor);
 		EditorWindow::Bind(constructor);
 		LiveWindow::Bind(constructor);

@@ -8,6 +8,7 @@
 #include "Core/Dump/ObjectDump.hpp"
 #include "Core/Dump/VTableDump.hpp"
 #include "Core/Export/IdaMappingGenerator.hpp"
+#include "Core/Export/Languages/LanguageGenerator.hpp"
 #include "Core/Dump/PackageGenerator.hpp"
 #include "Core/Detection/OffsetFinder.hpp"
 #include "Core/Dumpspace/DumpspaceConfigs.hpp"
@@ -81,6 +82,8 @@ Common options:
   --vtables                 Write the vtable dump (needs the running game, so not with generate)
   --idmap                   Write the IDA mappings (IDAMappings/mappings.idmap; vtables need the running game)
   --all                     Write all of the above
+  --language LANGUAGE       Language of the SDK and MDK: cpp (default), rust, csharp or lua. The internal SDK
+                            is always C++. Each language gets its own folder, like MDK-Rust
   --no-size-asserts         Leave the size static_asserts out of the SDK and internal SDK
   --no-offset-asserts       Leave the member offset static_asserts out of the SDK and internal SDK
   --no-type-comments        Leave out the comments with each type's path and size (SDK, internal SDK, MDK)
@@ -210,6 +213,7 @@ download-config:
 		bool allOutputs = false;
 		Outputs outputs;
 		ExportOptions exportOptions;
+		Language language = Language::Cpp;
 	};
 
 	struct RepairOptions
@@ -304,6 +308,22 @@ download-config:
 			else if (argument == "--mdk")
 			{
 				options.outputs.mdk = true;
+			}
+			else if (argument == "--language")
+			{
+				const auto value = nextValue();
+				if (!value)
+					return std::nullopt;
+
+				const auto language = Languages::FromKey(*value);
+
+				if (!language)
+				{
+					error = std::format("Unknown language \"{}\". Use cpp, rust, csharp or lua.", *value);
+					return std::nullopt;
+				}
+
+				options.language = *language;
 			}
 			else if (argument == "--dumpspace")
 			{
@@ -483,7 +503,7 @@ download-config:
 	}
 
 	bool WriteOutputs(const Outputs& outputs, const Reflection::Database& database, const EngineConfig& config, const std::unordered_map<uint32_t, std::string>& names, const std::filesystem::path& directory,
-		const ExportOptions& exportOptions, Engine* engine)
+		const ExportOptions& exportOptions, const Language language, Engine* engine)
 	{
 		DumpProgress progress;
 
@@ -501,7 +521,15 @@ download-config:
 			return true;
 		};
 
-		if (outputs.sdk && !run("SDK", directory / SdkGenerator::OutputFolderName(FeatureFlags::Sdk::Stable), [&] { return SdkGenerator::Generate(database, config, directory, FeatureFlags::Sdk::Stable, {}, exportOptions, progress); }))
+		const auto check = [](const std::expected<void, std::string>& written)
+		{
+			if (!written)
+				std::fprintf(stderr, "%s\n", written.error().c_str());
+
+			return written.has_value();
+		};
+
+		if (outputs.sdk && !run("SDK", directory / Languages::FolderName("SDK", language), [&] { return check(LanguageGenerator::GenerateSdk(database, config, directory, language, exportOptions, progress)); }))
 			return false;
 
 		if (outputs.internalSdk && !run("internal SDK", directory / SdkGenerator::OutputFolderName(FeatureFlags::Sdk::ExperimentalInternal), [&]
@@ -521,9 +549,9 @@ download-config:
 		}))
 			return false;
 
-		if (outputs.mdk && !run("MDK", directory / "MDK", [&]
+		if (outputs.mdk && !run("MDK", directory / Languages::FolderName("MDK", language), [&]
 		{
-			const auto testTarget = ExportTargets::Mdk(config, engine ? &engine->GetProcess() : nullptr, ExecutableDirectory() / "Configs");
+			const auto testTarget = ExportTargets::Mdk(config, engine ? &engine->GetProcess() : nullptr, ExecutableDirectory() / "Configs", language);
 
 			if (!testTarget)
 			{
@@ -531,7 +559,7 @@ download-config:
 				return false;
 			}
 
-			return MdkGenerator::Generate(database, config, directory, *testTarget, exportOptions, progress);
+			return check(LanguageGenerator::GenerateMdk(database, config, directory, language, *testTarget, exportOptions, progress));
 		}))
 			return false;
 
@@ -897,7 +925,7 @@ download-config:
 			std::printf("Saved %s\n", projectPath.string().c_str());
 		}
 
-		return WriteOutputs(options.outputs, database, engineConfig, names, projectDirectory, options.exportOptions, engine.get()) ? exitSuccess : exitFailure;
+		return WriteOutputs(options.outputs, database, engineConfig, names, projectDirectory, options.exportOptions, options.language, engine.get()) ? exitSuccess : exitFailure;
 	}
 
 	int SearchCode(const Options& options)
@@ -1358,7 +1386,7 @@ download-config:
 		outputs.objects = false;
 		outputs.vtables = false;
 
-		return WriteOutputs(outputs, database, loaded->config, loaded->names, outputDirectory, options.exportOptions, nullptr) ? exitSuccess : exitFailure;
+		return WriteOutputs(outputs, database, loaded->config, loaded->names, outputDirectory, options.exportOptions, options.language, nullptr) ? exitSuccess : exitFailure;
 	}
 }
 

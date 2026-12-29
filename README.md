@@ -25,7 +25,7 @@
 <li>Runs on Windows and Linux, including games running under Wine or Proton.</li>
 <li>Automatically finds GNames, GObjects, GWorld, ProcessEvent and DrawTransition.</li>
 <li>One engine config file per game instead of recompiling. Configs other users uploaded to Dumpspace can be downloaded and used directly.</li>
-<li>Lua decryption scripts for games that encrypt pointers, indexes or names. They are translated to C++ for the MDK and the internal SDK.</li>
+<li>Lua decryption scripts for games that encrypt pointers, indexes or names. They are translated to C++ for the MDK and the internal SDK, and to Rust, C# or Lua for an MDK in that language.</li>
 <li>SDK generator and editor.</li>
 <li>Internal SDK: a CMake project for a DLL inside the game, with every function callable through ProcessEvent.</li>
 <li>MDK: a CMake project that reads the game from another process, built on <a href="https://github.com/xVoidie/MDK-Lib">MDK-Lib</a>.</li>
@@ -101,7 +101,7 @@
 <li>Once the dump is complete you get a list of all packages. Clicking a package opens it, and every struct, class, enum and member type can be clicked to jump to it. <strong>Alt &larr;/&rarr;</strong> moves through a tab's history.</li>
 <li><strong>Ctrl K</strong> searches every object.</li>
 <li>Unknown bytes can be defined and named with <em>Define</em> and <em>Name</em>. The changes are saved with the project.</li>
-<li>The Project menu saves the project and generates the SDK, internal SDK, MDK, Dumpspace files, IDA mappings and the FName dump. The GObjects and vtable dumps need the game attached. Right-clicking a package saves just that package as a header.</li>
+<li>The Project menu saves the project and generates the SDK, internal SDK and MDK (<em>Generate SDK or MDK</em>, where you also pick the language), Dumpspace files, IDA mappings and the FName dump. The GObjects and vtable dumps need the game attached. Right-clicking a package saves just that package as a header.</li>
 </ul>
 </li>
 <li>Generated files
@@ -109,6 +109,7 @@
 <li><strong>SDK</strong>: headers with every type and the functions as commented signatures.</li>
 <li><strong>Internal SDK</strong>: a CMake project for a library loaded inside the game: a DLL for Windows games (<code>build.sh</code> cross-compiles with MinGW-w64, <code>build.bat</code> uses MSVC) or a shared object for native Linux games (<code>build.sh --linux</code>). Every function is callable and goes through ProcessEvent, with its parameter struct checked by <code>static_assert</code>. <code>SDK/Basic.cpp</code> adds <code>FindObject</code>, <code>GetName</code>, <code>IsA</code> and <code>FName::ToString</code>.</li>
 <li><strong>MDK</strong>: a CMake project with the MDK library, the generated packages and an <code>MDKTest</code> program that attaches to the game and prints the world, the actors, the player and its location.</li>
+<li><strong>Rust, C# and Lua</strong>: the SDK and MDK can also be written in these languages, each in its own folder. See <a href="Docs/Languages.md">Docs/Languages.md</a>.</li>
 <li><strong>Dumpspace</strong>: the JSON files for <a href="https://dumpspace.spuckwaffel.com">Dumpspace</a>, with the engine config and decryption script for an optional config upload. <em>Upload to Dumpspace</em> in the Project menu sends them to Dumpspace, which opens a public pull request for them, so no GitHub account is needed. The engine config and the decryption script each have a checkbox, and the script is only sent when you check it. Pick the game from Dumpspace's list for an update, or type its name for a new game, which also needs a JPEG for its thumbnail. The dialog follows the pull request until it's merged or turned down, and remembers your uploader name.</li>
 <li><strong>IDA mappings</strong>: <code>IDAMappings/mappings.idmap</code> with every type, the globals, the vtables and the native function of every UFunction, for the IDA exec-functions importer plugin.</li>
 </ul>
@@ -144,6 +145,7 @@
 <li><a href="Docs/EngineConfig.md">Engine config</a>: the config file, how the offsets are found, and decryption.</li>
 <li><a href="Docs/CommandLine.md">Command line</a>: every <code>UEDumperCLI</code> command and option.</li>
 <li><a href="Docs/Lua.md">Lua</a>: the scripting API and exporting scripts to C++.</li>
+<li><a href="Docs/Languages.md">Rust, C# and Lua</a>: the SDK and MDK in other languages.</li>
 <li><a href="Docs/Repair.md">Repairing a dump</a>: what is checked, and how to fix a paused dump.</li>
 <li><a href="Docs/Mcp.md">MCP server</a>: the tools it offers.</li>
 <li><a href="Docs/MemoryProvider.md">Memory provider</a>: ready-made providers for DMA cards and memhv, and the protocol for your own, with C++ and Python examples.</li>

@@ -189,6 +189,33 @@
 	flex: none;
 }
 
+.dialog-generate .settings-label {
+	width: 90dp;
+	line-height: 30dp;
+}
+
+.generate-row {
+	align-items: flex-start;
+}
+
+.generate-choice {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6dp;
+}
+
+.generate-folder {
+	line-height: 30dp;
+	word-break: break-word;
+}
+
+.segmented button[disabled] {
+	opacity: 0.4;
+}
+
 .error-text {
 	color: var(--error);
 }

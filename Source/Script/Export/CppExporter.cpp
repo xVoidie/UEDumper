@@ -3,7 +3,7 @@
 #include "Core/Export/Identifier.hpp"
 #include "Core/Export/SdkGenerator.hpp"
 #include "Core/Export/FeatureFlags.hpp"
-#include "Script/Export/LuaSyntax.hpp"
+#include "Core/Lua/LuaSyntax.hpp"
 #include "Script/GameTypes.hpp"
 
 #include <algorithm>
