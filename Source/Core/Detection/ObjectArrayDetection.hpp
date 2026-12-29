@@ -28,5 +28,7 @@ namespace ObjectArrayDetection
 
 	bool DetectObjectArray(const Process& process, uint64_t gObjects, ObjectArrayLayout& layout, const Decryption* decryption = nullptr);
 
+	bool HoldsObjects(const Process& process, uint64_t gObjects, const ObjectArrayLayout& layout, const Decryption* decryption = nullptr);
+
 	std::vector<uint64_t> SampleObjects(const Process& process, uint64_t gObjects, const ObjectArrayLayout& layout, const Decryption* decryption = nullptr);
 }

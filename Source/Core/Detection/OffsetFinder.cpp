@@ -1032,6 +1032,7 @@ namespace
 	{
 		uint64_t address = 0;
 		uint64_t pointerXorKey = 0;
+		uint64_t keyAddress = 0;
 		bool isIndexed = false;
 	};
 
@@ -1098,12 +1099,21 @@ namespace
 		return unindexed;
 	}
 
-	std::map<std::pair<uint64_t, uint64_t>, int> CollectXorLoads(const ModuleImage& image)
+	struct XorLoad
+	{
+		uint64_t listLocation = 0;
+		uint64_t key = 0;
+		uint64_t keyAddress = 0;
+
+		auto operator<=>(const XorLoad&) const = default;
+	};
+
+	std::map<XorLoad, int> CollectXorLoads(const ModuleImage& image)
 	{
 		constexpr size_t loadSize = 7;
 		constexpr size_t longestXorSize = 7;
 
-		std::map<std::pair<uint64_t, uint64_t>, int> loads;
+		std::map<XorLoad, int> loads;
 
 		if (image.GetProcess().IsArm64())
 			return loads;
@@ -1125,6 +1135,40 @@ namespace
 
 				const uint8_t* next = code.data() + offset + loadSize;
 
+				const auto operandAddress = [&](const size_t instructionOffset)
+				{
+					int32_t displacement = 0;
+					std::memcpy(&displacement, code.data() + instructionOffset + 3, sizeof(displacement));
+
+					return region.start + instructionOffset + loadSize + static_cast<int64_t>(displacement);
+				};
+
+				const uint64_t target = operandAddress(offset);
+
+				if (!image.IsData(target))
+					continue;
+
+				const bool isMemoryXor = next[0] == code[offset] && next[1] == 0x33 && next[2] == code[offset + 2];
+
+				if (isMemoryXor)
+				{
+					const uint64_t otherTarget = operandAddress(offset + loadSize);
+
+					if (otherTarget == target || !image.IsData(otherTarget))
+						continue;
+
+					const uint64_t value = image.ReadPointer(target);
+					const uint64_t otherValue = image.ReadPointer(otherTarget);
+
+					if (value != 0 && otherValue != 0)
+					{
+						loads[{ target, otherValue, otherTarget }]++;
+						loads[{ otherTarget, value, target }]++;
+					}
+
+					continue;
+				}
+
 				int32_t key = 0;
 
 				if (next[0] != xorPrefix)
@@ -1139,12 +1183,7 @@ namespace
 				else
 					continue;
 
-				int32_t displacement = 0;
-				std::memcpy(&displacement, code.data() + offset + 3, sizeof(displacement));
-
-				const uint64_t target = region.start + offset + loadSize + static_cast<int64_t>(displacement);
-
-				if (key != 0 && image.IsData(target))
+				if (key != 0)
 					loads[{ target, static_cast<uint64_t>(static_cast<int64_t>(key)) }]++;
 			}
 		}
@@ -1152,26 +1191,25 @@ namespace
 		return loads;
 	}
 
+	constexpr int maximumListOffset = 0x40;
+
 	std::optional<FoundObjectArray> SearchObfuscatedObjectArray(const ModuleImage& image)
 	{
 		constexpr int minimumLoadCount = 2;
-		constexpr int maximumListOffset = 0x40;
 
 		const auto& process = image.GetProcess();
 
 		for (const auto& [load, count] : CollectXorLoads(image))
 		{
-			const auto& [listLocation, key] = load;
-
-			if (count < minimumLoadCount || !image.IsHeapPointer(image.ReadPointer(listLocation) ^ key))
+			if (count < minimumLoadCount || !image.IsHeapPointer(image.ReadPointer(load.listLocation) ^ load.key))
 				continue;
 
 			for (int listOffset = 0; listOffset <= maximumListOffset; listOffset += sizeof(uint64_t))
 			{
-				const uint64_t address = listLocation - listOffset;
+				const uint64_t address = load.listLocation - listOffset;
 
 				ObjectArrayLayout layout;
-				layout.pointerXorKey = key;
+				layout.pointerXorKey = load.key;
 
 				if (!image.IsData(address) || !ObjectArrayDetection::DetectObjectArray(process, address, layout) || layout.objectsOffset != listOffset)
 					continue;
@@ -1179,11 +1217,32 @@ namespace
 				const auto objects = ObjectArray::Read(process, address, layout);
 
 				if (objects && ObjectsKnowTheirIndex(process, *objects))
-					return FoundObjectArray{ address, key, true };
+					return FoundObjectArray{ .address = address, .pointerXorKey = load.key, .keyAddress = load.keyAddress, .isIndexed = true };
 			}
 		}
 
 		return std::nullopt;
+	}
+
+	std::string XorKeyText(const Process& process, const uint64_t key, const uint64_t keyAddress)
+	{
+		if (!keyAddress)
+			return std::format("XOR 0x{:X}", key);
+
+		const auto location = OffsetFinder::FoundAt(process, {}, keyAddress, {});
+		const auto module = location.module.empty() ? std::string() : location.module + "+";
+
+		return std::format("XOR 0x{:X}, read from {}0x{:X}, so it can change when the game restarts", key, module, location.rva);
+	}
+
+	bool LeadsToObjects(const Process& process, const uint64_t gObjects, const ObjectArrayLayout& layout, const Decryption* decryption)
+	{
+		if (ObjectArrayDetection::HoldsObjects(process, gObjects, layout, decryption))
+			return true;
+
+		auto detectedLayout = layout;
+
+		return ObjectArrayDetection::DetectObjectArray(process, gObjects, detectedLayout, decryption) && ObjectArrayDetection::HoldsObjects(process, gObjects, detectedLayout, decryption);
 	}
 
 	uint64_t FirstObject(const Process& process, const uint64_t gObjects, const uint64_t pointerXorKey, const Decryption* decryption)
@@ -1412,7 +1471,7 @@ OffsetFinder::GlobalsSearch OffsetFinder::FindGlobals(const Process& process, co
 		if (found)
 		{
 			const bool hookDecrypts = decryption && decryption->HasHook(DecryptionPoint::GObjectsObjects);
-			const auto method = found->pointerXorKey ? std::format("code that decodes its list pointer with XOR 0x{:X}", found->pointerXorKey) : std::string("a scan of the module's data");
+			const auto method = found->pointerXorKey ? "code that decodes its list pointer with " + XorKeyText(process, found->pointerXorKey, found->keyAddress) : std::string("a scan of the module's data");
 
 			gObjects = found->address;
 			pointerXorKey = hookDecrypts ? 0 : found->pointerXorKey;
@@ -1987,7 +2046,47 @@ OffsetFinder::FoundOffset OffsetFinder::FoundAt(const Process& process, std::str
 	const bool isMainModule = !module || module->baseAddress == process.MainModule().baseAddress;
 	const uint64_t moduleBase = isMainModule ? process.MainModule().baseAddress : module->baseAddress;
 
-	return { std::move(name), address - moduleBase, std::move(method), vtableIndex, isMainModule ? std::string() : module->name };
+	return { std::move(name), address - moduleBase, std::move(method), vtableIndex, isMainModule ? std::string() : module->name, std::nullopt };
+}
+
+void OffsetFinder::UpdatePointerXorKey(const Process& process, const uint64_t gObjects, EngineConfig& config, const Decryption* decryption)
+{
+	const bool hookDecrypts = decryption && decryption->HasHook(DecryptionPoint::GObjectsObjects);
+
+	if (hookDecrypts || process.IsArm64() || LeadsToObjects(process, gObjects, config.objectArray, decryption))
+		return;
+
+	const auto decodesWith = [&](const uint64_t key)
+	{
+		auto layout = config.objectArray;
+		layout.pointerXorKey = key;
+
+		return LeadsToObjects(process, gObjects, layout, decryption);
+	};
+
+	if (config.objectArray.pointerXorKey && decodesWith(0))
+	{
+		config.objectArray.pointerXorKey = 0;
+		Logger::Log(LogLevel::Info, "FINDER", "The list pointer of GObjects isn't encoded, so the saved XOR key is left out");
+		return;
+	}
+
+	ImageCache images(process);
+
+	for (const auto& module : SearchModules(process, "CoreUObject"))
+	{
+		for (const auto& [load, count] : CollectXorLoads(images.Image(module)))
+		{
+			const bool isInHeader = load.listLocation >= gObjects && load.listLocation - gObjects <= maximumListOffset;
+
+			if (!isInHeader || !decodesWith(load.key))
+				continue;
+
+			config.objectArray.pointerXorKey = load.key;
+			Logger::Log(LogLevel::Info, "FINDER", "The list pointer of GObjects is decoded with %s", XorKeyText(process, load.key, load.keyAddress).c_str());
+			return;
+		}
+	}
 }
 
 void OffsetFinder::Apply(EngineConfig& config, const FoundOffset& found)
@@ -2152,7 +2251,7 @@ std::optional<OffsetFinder::GlobalsSearch> OffsetFinder::FindOnProvider(const Pr
 	for (const auto& found : offsets->found)
 	{
 		if (std::ranges::contains(usedOffsets, found.name) && !config.IsOffsetIgnored(found.name))
-			search.found.push_back({ found.name, found.rva, found.method, found.vtableIndex, found.module });
+			search.found.push_back({ found.name, found.rva, found.method, found.vtableIndex, found.module, std::nullopt });
 	}
 
 	for (const auto& failure : offsets->failures)

@@ -48,6 +48,8 @@ namespace OffsetFinder
 
 	[[nodiscard]] FoundOffset FoundAt(const Process& process, std::string name, uint64_t address, std::string method, int vtableIndex = -1);
 
+	void UpdatePointerXorKey(const Process& process, uint64_t gObjects, EngineConfig& config, const Decryption* decryption);
+
 	void Apply(EngineConfig& config, const FoundOffset& found);
 
 	[[nodiscard]] GlobalsSearch FindAll(const Process& process, const EngineConfig& config, const std::shared_ptr<Decryption>& decryption);

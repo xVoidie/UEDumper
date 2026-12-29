@@ -164,7 +164,12 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 				config.namePool = NamePoolLayout::Default(config.version, config.features.casePreservingName);
 
 			if (config.detectObjectArray)
+			{
+				const auto pointerXorKey = config.objectArray.pointerXorKey;
+
 				config.objectArray = ObjectArrayLayout::Default(config.version, config.features.stats);
+				config.objectArray.pointerXorKey = pointerXorKey;
+			}
 		}
 
 		if (version)
@@ -238,6 +243,8 @@ std::expected<std::unique_ptr<Engine>, std::string> Engine::Create(const Process
 		return std::unexpected("The dump was cancelled.");
 
 	beginStep("Reading the layout of the name table and the object list");
+
+	OffsetFinder::UpdatePointerXorKey(process, *gObjects, config, decryption.get());
 
 	std::string detectionSummary = "Layouts and member offsets from the engine config.";
 

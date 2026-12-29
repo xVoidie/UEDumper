@@ -65,15 +65,6 @@ namespace
 		return Decrypt(decryption, DecryptionPoint::GObjectsChunk, chunk, objectsAddress);
 	}
 
-	bool HoldsObjects(const Process& process, const uint64_t gObjects, const ObjectArrayLayout& layout, const Decryption* decryption)
-	{
-		const auto objects = ObjectArrayDetection::SampleObjects(process, gObjects, layout, decryption);
-
-		const auto objectHits = std::ranges::count_if(objects, [&process](const uint64_t objectAddress) { return ObjectArrayDetection::HasImageVtable(process, objectAddress); });
-
-		return objectHits >= minimumObjectHits && objectHits * 2 >= std::ssize(objects);
-	}
-
 	struct CountOffsets
 	{
 		int32_t numElements = 0;
@@ -229,7 +220,7 @@ namespace
 				candidate.maxChunksOffset = counts.maxChunksOffset;
 				candidate.elementsPerChunk = counts.elementsPerChunk;
 
-				if (!HoldsObjects(process, gObjects, candidate, decryption))
+				if (!ObjectArrayDetection::HoldsObjects(process, gObjects, candidate, decryption))
 					continue;
 
 				Logger::Log(LogLevel::Info, "DETECTION", "The object array header is not the engine's: Objects +0x%X, NumElements +0x%X, MaxElements +0x%X, NumChunks +0x%X, MaxChunks +0x%X", candidate.objectsOffset,
@@ -559,6 +550,15 @@ bool ObjectArrayDetection::DetectObjectArray(const Process& process, const uint6
 
 	layout = candidate;
 	return true;
+}
+
+bool ObjectArrayDetection::HoldsObjects(const Process& process, const uint64_t gObjects, const ObjectArrayLayout& layout, const Decryption* decryption)
+{
+	const auto objects = SampleObjects(process, gObjects, layout, decryption);
+
+	const auto objectHits = std::ranges::count_if(objects, [&process](const uint64_t objectAddress) { return HasImageVtable(process, objectAddress); });
+
+	return objectHits >= minimumObjectHits && objectHits * 2 >= std::ssize(objects);
 }
 
 std::vector<uint64_t> ObjectArrayDetection::SampleObjects(const Process& process, const uint64_t gObjects, const ObjectArrayLayout& layout, const Decryption* decryption)
