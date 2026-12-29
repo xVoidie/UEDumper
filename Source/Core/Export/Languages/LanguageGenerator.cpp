@@ -248,7 +248,10 @@ namespace
 		auto constants = TypeConstants(model, database, offsets);
 
 		if (target)
-			constants.append_range(RuntimeConstants(database, config, offsets, *target));
+		{
+			const auto runtimeConstants = RuntimeConstants(database, config, offsets, *target);
+			constants.insert(constants.end(), runtimeConstants.begin(), runtimeConstants.end());
+		}
 
 		std::ostringstream layout;
 		writer.writeLayout(layout, constants);

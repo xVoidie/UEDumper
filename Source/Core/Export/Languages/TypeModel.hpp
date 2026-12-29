@@ -148,7 +148,11 @@ namespace Languages
 	class NameSet
 	{
 	public:
-		explicit NameSet(const std::span<const std::string_view> reserved = {}) : used(reserved.begin(), reserved.end()) {}
+		explicit NameSet(const std::span<const std::string_view> reserved = {})
+		{
+			for (const auto name : reserved)
+				used.emplace(name);
+		}
 
 		[[nodiscard]] std::string Add(std::string name);
 

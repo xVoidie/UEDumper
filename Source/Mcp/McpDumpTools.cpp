@@ -29,7 +29,6 @@
 #include <algorithm>
 #include <expected>
 #include <format>
-#include <ranges>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -378,7 +377,17 @@ namespace
 		}
 	}
 
-	const std::vector<std::string> languageKeys = Languages::all | std::views::transform([](const Languages::Info& info) { return std::string(info.key); }) | std::ranges::to<std::vector>();
+	std::vector<std::string> LanguageKeys()
+	{
+		std::vector<std::string> keys;
+
+		for (const auto& info : Languages::all)
+			keys.emplace_back(info.key);
+
+		return keys;
+	}
+
+	const std::vector<std::string> languageKeys = LanguageKeys();
 
 	std::expected<std::filesystem::path, std::string> GenerateOutput(const std::string& output, const Language language, const McpTools::SessionContext& context, const Reflection::Database& database, DumpProgress& progress)
 	{
